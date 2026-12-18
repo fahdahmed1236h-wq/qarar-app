@@ -86,6 +86,7 @@
         '<div><div style="font-size:11px;color:var(--muted);margin-bottom:4px">بيع/يوم</div><input id="qDaily" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:13px"></div>' +
         '<button class="btn primary" id="qAdd" style="padding:9px 14px">أضف</button></div>' +
         '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">' +
+        (window.QCatalog && QCatalog.has((w.profile && w.profile.activity) || '') ? '<button class="btn primary" id="sCat">افتح كتالوج ' + esc(w.profile.activity) + ' (' + fmt(QCatalog.count(w.profile.activity)) + ' صنف)</button>' : '') +
         '<input type="file" id="sFile" accept=".xlsx,.xls,.csv" style="display:none">' +
         '<button class="btn" id="sUpload">ارفع إكسل / CSV</button>' +
         '<span id="sFileState" style="font-size:11.5px;color:var(--dim)">مفيش ملف مرفوع.</span></div>' +
@@ -182,6 +183,22 @@
   }
 
   function bind() {
+    var sc = $('sCat');
+    if (sc) sc.onclick = function () {
+      var act = (w.profile && w.profile.activity) || '';
+      if (!window.QCatalog || !QCatalog.has(act)) return;
+      QCatalog.open(act, function (picked) {
+        var n = 0;
+        picked.forEach(function (x) {
+          if (w.items.some(function (i) { return i.name === x.n; })) return;
+          w.items.push({ name: x.n, price: x.p, cost: x.co, stock: 0, daily: 0, unit: x.u, cat: x.c });
+          n++;
+        });
+        saveDraft();
+        render();
+        try { if (window.QUI && window.QUI.toast) window.QUI.toast('اتضاف ' + fmt(n) + ' صنف للخطوة'); } catch (e) {}
+      });
+    };
     if (window.QVerticals && window.QVerticals.bindChoose) {
       window.QVerticals.bindChoose(function (d) {
         var a = $('sAct'); if (a) a.value = d.name;
