@@ -229,3 +229,39 @@ td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
   .qm-card [style*="grid-template-columns:1fr 1fr"]{grid-template-columns:minmax(0,1fr)!important}
   .qm-card td,.qm-card th{white-space:normal!important;overflow-wrap:anywhere}
 }
+
+/* ==========================================================================
+   نقطة الفصل الوحيدة: 600px
+   فوقها = وضع كمبيوتر (شريط جانبي ثابت · جداول حقيقية · مساحة واسعة)
+   وتحتها = وضع موبايل (شريط مخفي · كروت بدل الجداول)
+   ========================================================================== */
+@media (min-width:601px){
+  /* كمبيوتر: مساحة أوسع ونصوص أكبر شوية، والجداول تفضل جداول */
+  #view table:not(.qcards){display:table;width:100%}
+  #view table.qcards{display:table;border-collapse:collapse}
+  #view table.qcards thead{display:table-header-group}
+  #view table.qcards tbody{display:table-row-group}
+  #view table.qcards tbody tr{display:table-row;background:transparent;border:0;padding:0;margin:0;box-shadow:none}
+  #view table.qcards tbody td{display:table-cell;padding:10px 12px;border-bottom:1px solid var(--border);font-size:13.5px}
+  #view table.qcards tbody td::before{content:none!important}
+  #view table.qcards tbody td select,#view table.qcards tbody td input{min-width:0;width:100%}
+  .tbl-wide{min-width:0}
+  /* الشريط الجانبي ثابت والزر ☰ مش موجود */
+  .sidebar{position:sticky;top:0;height:100vh}
+  #mobMenu,#mobBackdrop{display:none!important}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))!important}
+  #view{padding:22px 26px 40px}
+  .coach-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media (max-width:600px){
+  .coach-grid{grid-template-columns:1fr!important}
+}
+
+/* أرقام كبيرة في كارت المؤشر: الكارت ياخد عرض أدنى أوسع، والرقم يتصغّر لو لزم */
+@media (min-width:601px){
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))!important}
+  .kpi .v{white-space:nowrap;max-width:100%;overflow:visible}
+}
+@media (max-width:600px){
+  .kpi .v{white-space:nowrap;max-width:100%}
+}
