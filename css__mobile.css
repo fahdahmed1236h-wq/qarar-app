@@ -222,3 +222,10 @@ td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
   #view td,#view th{white-space:normal!important;overflow-wrap:anywhere}
   #view td.num,#view th.num,#view td .num{white-space:nowrap!important;overflow-wrap:normal}
 }
+
+/* النوافذ (qm-card) بره #view — نفس قواعد الموبايل تنطبق عليها */
+@media (max-width:600px){
+  .qm-card [style*="grid-template-columns"]:has(input,select,textarea){grid-template-columns:minmax(0,1fr)!important}
+  .qm-card [style*="grid-template-columns:1fr 1fr"]{grid-template-columns:minmax(0,1fr)!important}
+  .qm-card td,.qm-card th{white-space:normal!important;overflow-wrap:anywhere}
+}
