@@ -196,6 +196,7 @@
     var d = db(), inv = byId(id, d);
     if (!inv) return { ok: false, msg: 'الفاتورة مش موجودة' };
     if (inv.status === 'ملغية') return { ok: false, msg: 'الفاتورة ملغية، مينفعش تتعدل' };
+    if (inv.src === 'retail') return { ok: false, msg: 'فاتورة الكاشير بتتعدل وتتحصّل من شاشة الكاشير' };
     if (o.lines) {
       var lines = cleanLines(o.lines);
       if (!lines.length) return { ok: false, msg: 'الفاتورة لازم يكون فيها بند واحد على الأقل' };
@@ -229,6 +230,7 @@
     var d = db(), inv = byId(id, d);
     if (!inv) return { ok: false, msg: 'الفاتورة مش موجودة' };
     if (inv.status === 'ملغية') return { ok: false, msg: 'الفاتورة ملغية بالفعل' };
+    if (inv.src === 'retail') return { ok: false, msg: 'فاتورة الكاشير بتتعدل وتتحصّل من شاشة الكاشير' };
     var why = String(reason || '').trim();
     if (!why) return { ok: false, msg: 'اكتب سبب الإلغاء (مرتجع / خطأ في البنود / إلغاء العميل)' };
     inv.status = 'ملغية';
@@ -244,6 +246,7 @@
     var d = db(), inv = byId(id, d);
     if (!inv) return { ok: false, msg: 'الفاتورة مش موجودة' };
     if (inv.status === 'ملغية') return { ok: false, msg: 'الفاتورة ملغية، مينفعش يتسجل عليها دفع' };
+    if (inv.src === 'retail') return { ok: false, msg: 'فاتورة الكاشير بتتعدل وتتحصّل من شاشة الكاشير' };
     var c = calc(inv);
     if (c.due <= 0) return { ok: false, msg: 'الفاتورة مدفوعة بالكامل' };
     var amt = r2(num(amount));
@@ -268,9 +271,49 @@
   function byId(id, d) {
     d = d || db();
     var q = String(id || '');
-    return d.items.filter(function (x) { return x.id === q || x.no === q; })[0] || null;
+    var hit = d.items.filter(function (x) { return x.id === q || x.no === q; })[0] || null;
+    if (hit) return hit;
+    return all().filter(function (x) { return x.id === q || x.no === q || x.ref === q; })[0] || null;
   }
-  function all() { return db().items.slice(); }
+  /* ===== دمج فواتير الكاشير مع فواتير الوحدة: مصدر واحد للأرقام ===== */
+  function retailList() {
+    try {
+      var r = (window.QRetail && window.QRetail.invoices) ? window.QRetail.invoices() : [];
+      return Array.isArray(r) ? r : [];
+    } catch (e) { return []; }
+  }
+  function fromRetail(r) {
+    if (!r) return null;
+    var lines = (r.lines || []).map(function (l) {
+      return { name: String(l.label || l.sku || 'بند'), qty: num(l.qty), price: num(l.price), disc: num(l.disc) };
+    });
+    if (!lines.length) return null;
+    var pays = (r.payments || []).map(function (p) {
+      return { at: r.at, amount: num(p.amount), method: String(p.method || 'كاش'), by: String(r.by || '') };
+    });
+    var paid = r2(pays.reduce(function (a, p) { return a + p.amount; }, 0));
+    return {
+      id: 'RT-' + String(r.id || r.no), n: 0, no: String(r.no || r.id || ''),
+      at: String(r.at || nowIso()), date: String(r.at || '').slice(0, 10), due: '',
+      customer: { name: String(r.client || '').trim(), phone: '', address: '' },
+      lines: lines, discount: 0, taxPct: 0, paid: paid,
+      method: (pays[0] && pays[0].method) || 'كاش', note: '', status: r.closed === false ? 'سارية' : 'سارية',
+      cancel: null, payments: pays, orderId: '', source: 'كاشير', by: String(r.by || ''), shopSnap: null,
+      src: 'retail', ref: String(r.id || '')
+    };
+  }
+  function all() {
+    var own = db().items.slice();
+    var seen = {};
+    own.forEach(function (x) { if (x && x.no) seen[String(x.no)] = 1; });
+    retailList().forEach(function (r) {
+      var m = fromRetail(r);
+      if (!m) return;
+      if (seen[m.no]) return;
+      own.push(m);
+    });
+    return own;
+  }
   function get(id) { return byId(id); }
 
   /* ===== فاتورة من طلب موجود ===== */
