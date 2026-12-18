@@ -231,6 +231,7 @@
     start: "ابدأ من هنا",
     expenses: "المصاريف",
     invoices: "الفواتير",
+    crm: "العملاء والموردين",
     cashbox: "الخزنة",
     purchasing: "دفتر الموردين",
     "clinic-setup": "إعدادات العيادة",
@@ -651,6 +652,7 @@
       { id: "growth", t: "خطط", ic: "plan" },
       { id: "expenses", t: "مصاريف", ic: "money" },
       { id: "invoices", t: "فواتير", ic: "money" },
+      { id: "crm", t: "العملاء والموردين", ic: "customers" },
       { id: "cashier", t: "كاشير سريع", ic: "orders" },
       { id: "dayclose", t: "قفل اليوم", ic: "money" },
     ],
@@ -2660,6 +2662,9 @@
       },
       invoices: function () {
         return window.QInvoices ? window.QInvoices.render() : "";
+      },
+      crm: function () {
+        return window.QCRM ? window.QCRM.render() : "";
       },
       growth: function () {
         return window.QGrowth ? window.QGrowth.render() : "";

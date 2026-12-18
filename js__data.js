@@ -192,9 +192,20 @@
         cashNote = 'محصّل ناقص مصروفات — المشتريات المدفوعة مش مسجلة';
       }
     }
+    /* رقم «مستحق» واحد في التطبيق كله: لو ملف العملاء والموردين فيه سجلات، هو المرجع.
+       مش بنجمع الاتنين — ده كان هيعمل حساب مزدوج. لو ملف CRM فاضي، بنرجع للحساب القديم. */
+    var recv = Math.round(due), pay = Math.round(D.suppliers.reduce(function (a, s) { return a + s.balance; }, 0));
+    try {
+      var CRM = window.QCRM;
+      if (CRM && CRM.totals) {
+        var ct = CRM.totals();
+        if (ct && ct.customers) recv = Math.round(ct.dueFromCustomers);
+        if (ct && ct.suppliers) pay = Math.round(ct.dueToSuppliers);
+      }
+    } catch (e) {}
     return {
       revenue: Math.round(revenue), cost: Math.round(cost), margin: revenue ? (revenue - cost) / revenue : 0,
-      ordersMonth: mOrders.length, receivables: Math.round(due), payables: Math.round(D.suppliers.reduce(function (a, s) { return a + s.balance; }, 0)),
+      ordersMonth: mOrders.length, receivables: recv, payables: pay,
       lowCount: low.length, stockValue: Math.round(stockVal), cash: cash,
       cashKnown: cash !== null, cashSource: cashSource, cashNote: cashNote,
       items: D.items.length, customers: D.customers.length, suppliers: D.suppliers.length,
