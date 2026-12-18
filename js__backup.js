@@ -374,7 +374,7 @@
     }).join('');
     return '<div class="page-head"><div><h1>النسخة الاحتياطية</h1>' +
       '<div class="desc">نسخة واحدة فيها كل حاجة: الخزنة، دفتر الموردين، المخزون، الطلبات، الصلاحيات، سجل التعديلات، وحساب الجهاز. تنزيل ملف واحد واسترجاعه في أي متصفح.</div></div>' +
-      '<div style="display:flex;gap:8px;align-items:center"><span class="chip teal">مشفّرة AES-GCM</span><span class="chip ' + (last ? 'teal' : 'red') + '">' +
+      '<div style="display:flex;gap:8px;align-items:center"><span class="chip teal">مشفّرة بتشفير قوي</span><span class="chip ' + (last ? 'teal' : 'red') + '">' +
       (last ? 'آخر نسخة: ' + esc(arDT(last.at)) : 'لسه مفيش نسخة') + '</span></div></div>' +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
       kpi('أقسام البيانات', fmt(Object.keys(scan()).length), 'كل اللي بيتنقل معاك في ملف واحد', 'green') +
@@ -415,7 +415,7 @@
   function askPass(note, onOk) {
     window.QUI.modal({
       title: 'كلمة سر النسخة',
-      sub: 'الملف بيتشفر على جهازك بـ AES-GCM 256. من غير الكلمة دي الملف مايتفتحش — ولا إحنا نقدر نفتحه.',
+      sub: 'الملف بيتشفر على جهازك بتشفير قوي 256. من غير الكلمة دي الملف مايتفتحش — ولا إحنا نقدر نفتحه.',
       okText: 'أنشئ النسخة',
       body: (note || '') + '<label><div class="fl">كلمة السر (8 حروف على الأقل)</div><input class="input" id="bkPass" type="password" autocomplete="new-password" style="letter-spacing:2px"></label>' +
         '<label style="display:block;margin-top:10px"><div class="fl">أكّدها</div><input class="input" id="bkPass2" type="password" autocomplete="new-password" style="letter-spacing:2px"></label>' +

@@ -559,7 +559,7 @@
     return { ok: true };
   }
 
-  /* ============================ تصدير CSV ============================ */
+  /* ============================ تصدير ملف ============================ */
   function csvCell(v) {
     var s = digits(String(v == null ? '' : v)).replace(/\u2066|\u2069/g, '');
     if (/^[=+\-@\t]/.test(s)) s = "'" + s;            /* منع حقن صيغ في إكسل */
@@ -1175,7 +1175,7 @@
       '<button class="qtab' + (isSup ? ' on' : '') + '" data-crm-tab="suppliers" role="tab">الموردين (' + fmt(allS.length) + ')</button>' +
       '</div>';
     var actions = '<button class="btn sm primary" data-crm-new="' + (isSup ? 'supplier' : 'customer') + '">+ ' + (isSup ? 'مورد جديد' : 'عميل جديد') + '</button>' +
-      '<button class="btn sm" data-crm-csv="' + (isSup ? 'suppliers' : 'customers') + '">تصدير CSV</button>';
+      '<button class="btn sm" data-crm-csv="' + (isSup ? 'suppliers' : 'customers') + '">تصدير ملف</button>';
     var kpis = isSup
       ? kpi('موردين', fmt(allS.length), 'ملفات مسجلة') +
         kpi('مستحق لهم', money(dueS), 'اللي ليهم علينا') +

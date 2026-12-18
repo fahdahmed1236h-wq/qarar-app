@@ -146,7 +146,7 @@
       var body = m.role === 'card' ? m.text
         : esc(m.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\n{2,}/g, '\n').replace(/\n/g, '<br>');
       return '<div class="asg-msg ' + (m.role === 'user' ? 'me' : 'bot') + (m.role === 'card' ? ' card' : '') + '"><div class="asg-b">' + body + '</div>' +
-        '<div class="asg-t">' + (m.role === 'user' ? 'إنت' : 'Echo AI') + '</div></div>';
+        '<div class="asg-t">' + (m.role === 'user' ? 'إنت' : 'المساعد الذكي') + '</div></div>';
     }).join('') || '<div class="asg-empty">ابدأ بسؤال زي «إيه اللي بيخلص عندي؟» — الرد كله بأرقام محلك.</div>';
     var chips = [
       ['اعملي خطة الشهر', 'خطة الشهر كاملة بأرقامي'],
@@ -155,7 +155,7 @@
       ['مين بيكلفني أكتر من قيمته؟', 'إنتاجية الموظفين'],
       ['إيه اللي بيوقّف فلوسي؟', 'العوائق والكاش']
     ].map(function (c) { return '<button class="qchip asg-chip" data-q="' + esc(c[0]) + '" title="' + esc(c[1]) + '">' + esc(c[0]) + '</button>'; }).join('');
-    return '<div class="page-head"><div><h1>Echo AI</h1><div class="desc">مستشار تشغيل على بيانات محلك — كل خطة بأرقامك: الوضع، القرار، الخطوات، الأثر بالجنيه، والمخاطرة.</div></div></div>' +
+    return '<div class="page-head"><div><h1>المساعد الذكي</h1><div class="desc">مستشار تشغيل على بيانات محلك — كل خطة بأرقامك: الوضع، القرار، الخطوات، الأثر بالجنيه، والمخاطرة.</div></div></div>' +
       '<div class="panel asg"><div class="asg-log" id="asgLog">' + msgs + '</div>' +
       '<div class="asg-chips">' + chips + '</div>' +
       '<div class="asg-in"><input class="input" id="asgInput" placeholder="اسأل عن مخزونك، مبيعاتك، مرتباتك…"><button class="btn primary" id="asgSend">إرسال</button></div>' +

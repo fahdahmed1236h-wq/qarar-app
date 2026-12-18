@@ -55,13 +55,13 @@
         var share = c.ranked.length ? Math.round((c.aCount / c.ranked.length) * 100) : 0;
         return { line: c.aCount + ' صنف (A) بيعملوا 80٪ من مبيعتك — يعني ' + share + '٪ من الأصناف. جردهم كل أسبوع، والباقي شهري.', v: c.aCount, u: 'صنف A' };
       } },
-    { n: 2, id: 'xyz', fam: 'inv', name: 'XYZ', why: 'قسّم الأصناف بتقلب الطلب: X طلبه ثابت، Y متقلب، Z عشوائي. مع ABC بتطلع 9 فئات، كل فئة ليها سياسة طلب.',
+    { n: 2, id: 'xyz', fam: 'inv', name: 'تقسيم الأصناف', why: 'قسّم الأصناف بتقلب الطلب: X طلبه ثابت، Y متقلب، Z عشوائي. مع ABC بتطلع 9 فئات، كل فئة ليها سياسة طلب.',
       calc: function (c) {
         var x = 0, y = 0, z = 0, none = 0;
         c.items.forEach(function (it) { var v = c.cvOf(it.id); if (v === null) none++; else if (v < 0.5) x++; else if (v < 1) y++; else z++; });
         return { line: 'X: ' + x + ' صنف · Y: ' + y + ' · Z: ' + z + (none ? ' · ' + none + ' صنف مبيعاته قليلة' : '') + '. Z محتاج مخزون أمان أعلى.', v: z, u: 'صنف Z' };
       } },
-    { n: 3, id: 'eoq', fam: 'inv', name: 'EOQ — الكمية الاقتصادية', why: 'أرخص كمية تطلبها في المرة: توازن بين تكلفة الطلب وتكلفة التخزين.',
+    { n: 3, id: 'eoq', fam: 'inv', name: 'الكمية الاقتصادية', why: 'أرخص كمية تطلبها في المرة: توازن بين تكلفة الطلب وتكلفة التخزين.',
       calc: function (c) {
         var it = c.items.slice().sort(function (a, b) { return b.daily * b.price - a.daily * a.price; })[0];
         if (!it || !it.daily) return null;
@@ -69,41 +69,41 @@
         var eoq = Math.sqrt((2 * D * ORDER_COST) / H);
         return { line: 'لـ«' + it.name + '»: اطلب ' + fmt(Math.round(eoq)) + ' وحدة كل مرة (بيعك اليومي ' + fmt(it.daily) + ').', v: Math.round(eoq), u: 'وحدة' };
       } },
-    { n: 4, id: 'rop', fam: 'inv', name: 'ROP + مخزون أمان', why: 'اطلب قبل ما تخلص بمدة التوريد + هامش أمان، مش لما توصل صفر.',
+    { n: 4, id: 'rop', fam: 'inv', name: 'نقطة إعادة الطلب + مخزون أمان', why: 'اطلب قبل ما تخلص بمدة التوريد + هامش أمان، مش لما توصل صفر.',
       calc: function (c) {
         var soon = c.items.filter(function (i) { return i.days < 7; }).sort(function (a, b) { return a.days - b.days; })[0] || c.items[0];
         if (!soon) return null;
         var rop = Math.round(soon.daily * soon.lead), safe = Math.round(soon.daily * 3);
-        return { line: '«' + soon.name + '»: اطلب لما توصل ' + fmt(rop) + '، ومخزون الأمان ' + fmt(safe) + ' (توريد ' + soon.lead + ' يوم).', v: rop, u: 'نقطة الطلب' };
+        return { line: '«' + soon.name + '»: اطلب لما توصل ' + fmt(rop) + '، ومخزون الأمان ' + fmt(safe) + ' (توريد ' + (soon.lead == null ? 0 : soon.lead) + ' يوم).', v: rop, u: 'نقطة الطلب' };
       } },
-    { n: 5, id: 'minmax', fam: 'inv', name: 'Min–Max', why: 'حد أدنى وحد أقصى بسيط: لما توصل للحد الأدنى اطلب لحد الأقصى — أسهل طريقة للمحلات الصغيرة.',
+    { n: 5, id: 'minmax', fam: 'inv', name: 'حد أدنى وأقصى', why: 'حد أدنى وحد أقصى بسيط: لما توصل للحد الأدنى اطلب لحد الأقصى — أسهل طريقة للمحلات الصغيرة.',
       calc: function (c) {
         var it = c.items.slice().sort(function (a, b) { return b.daily - a.daily; })[0];
         if (!it) return null;
         var mn = Math.round(it.daily * it.lead), mx = Math.round(it.daily * (it.lead + 10));
         return { line: 'مثال على «' + it.name + '»: لما يوصل ' + fmt(mn) + ' اطلب لحد ' + fmt(mx) + '.', v: mn + '→' + mx, u: 'حد أدنى/أقصى' };
       } },
-    { n: 6, id: 'jit', fam: 'inv', name: 'JIT — في الوقت', why: 'مخزون قليل جدًا وطلب قبل ما يخلص بيوم. بيحرر كاش، بس خطر لو المورد بيتأخر.',
+    { n: 6, id: 'jit', fam: 'inv', name: 'التوريد في وقته', why: 'مخزون قليل جدًا وطلب قبل ما يخلص بيوم. بيحرر كاش، بس خطر لو المورد بيتأخر.',
       calc: function (c) {
         var risky = c.D.suppliers.filter(function (s) { return s.lead > 7; });
         return { line: 'عندك ' + risky.length + ' مورد مدة توريده أكتر من 7 أيام — JIT معاهم مخاطرة. استخدمه مع الموردين السريعين بس.', v: risky.length, u: 'مورد بطيء' };
       } },
-    { n: 7, id: 'jic', fam: 'inv', name: 'JIC — خزّن للأمان', why: 'خزّن ضعف الكمية قبل المواسم والأزمات عشان ماتقفش.',
+    { n: 7, id: 'jic', fam: 'inv', name: 'التخزين للأمان', why: 'خزّن ضعف الكمية قبل المواسم والأزمات عشان ماتقفش.',
       calc: function (c) {
         var stockVal = c.M.stockValue;
         return { line: 'مخزونك الحالي بيساوي ' + money(stockVal) + '. لو خزّنت ضعف الكمية للموسم، ده هيحبس ' + money(stockVal) + ' زيادة في البضاعة.', v: Math.round(stockVal), u: 'كاش إضافي' };
       } },
-    { n: 8, id: 'kanban', fam: 'inv', name: 'Kanban / كارتين', why: 'كارتين للصنف: لما الأول يخلص اطلب، والتاني يكفي لحد ما الطلب يوصل.',
+    { n: 8, id: 'kanban', fam: 'inv', name: 'نظام الكارتين', why: 'كارتين للصنف: لما الأول يخلص اطلب، والتاني يكفي لحد ما الطلب يوصل.',
       calc: function (c) {
         var n = c.items.filter(function (i) { return i.days < 7; }).length;
         return { line: n + ' صنف محتاج «كارت تاني» دلوقتي (تغطية أقل من 7 أيام).', v: n, u: 'كارت' };
       } },
-    { n: 9, id: 'fifo', fam: 'inv', name: 'FIFO — الأول يخرج الأول', why: 'اللي دخل الأول يتباع الأول — للأكل والأدوية عشان ماتبوظش.',
+    { n: 9, id: 'fifo', fam: 'inv', name: 'الأول داخل أول خارج', why: 'اللي دخل الأول يتباع الأول — للأكل والأدوية عشان ماتبوظش.',
       calc: function (c) {
         var exp = c.items.filter(function (i) { return i.expiry <= 30; });
-        return { line: exp.length + ' صنف صلاحيته أقل من 30 يوم — لازم يخرج قبل غيره (FEFO أدق ليهم).', v: exp.length, u: 'صنف' };
+        return { line: exp.length + ' صنف صلاحيته أقل من 30 يوم — لازم يخرج قبل غيره (الأقرب انتهاءً أدق ليهم).', v: exp.length, u: 'صنف' };
       } },
-    { n: 10, id: 'fefo', fam: 'inv', name: 'FEFO — الأقرب انتهاء يخرج الأول', why: 'الأقرب صلاحية يتباع الأول — للصيدلية والمخبز والألبان.',
+    { n: 10, id: 'fefo', fam: 'inv', name: 'الأقرب انتهاءً يخرج الأول', why: 'الأقرب صلاحية يتباع الأول — للصيدلية والمخبز والألبان.',
       calc: function (c) {
         var list = c.items.filter(function (i) { return i.expiry <= 45; }).sort(function (a, b) { return a.expiry - b.expiry; });
         var val = sum(list, function (i) { return i.stock * i.cost; });
@@ -161,7 +161,7 @@
         var vital = c.items.filter(function (i) { return i.days < 7; }).length;
         return { line: vital + ' صنف تغطيته أقل من أسبوع — دول «حيوي» لازم يتأمنوا قبل أي حاجة.', v: vital, u: 'صنف حيوي' };
       } },
-    { n: 24, id: 'sde', fam: 'inv', name: 'SDE — صعب/متوسط/سهل التوريد', why: 'بعض الأصناف موردها واحد أو توريدها بطيء — دول محتاجين مخزون أمان أعلى.',
+    { n: 24, id: 'sde', fam: 'inv', name: 'سهل/متوسط/صعب التوريد', why: 'بعض الأصناف موردها واحد أو توريدها بطيء — دول محتاجين مخزون أمان أعلى.',
       calc: function (c) {
         var hard = c.D.suppliers.filter(function (s) { return s.lead >= 10; }).length;
         return { line: hard + ' مورد مدة توريده 10 أيام أو أكتر — أصنافه محتاجة مخزون أمان أعلى.', v: hard, u: 'مورد' };
@@ -231,7 +231,7 @@
       calc: function () { return { line: 'محتاج قرار منك: خدمة واحدة تنافس بيها. التطبيق بيقيس أثرها بعد ما تشتغل.', v: '—', u: 'قرار' }; } },
     { n: 39, id: 'eos', fam: 'biz', name: 'EOS — اجتماع 15 دقيقة', why: 'اجتماع أسبوعي قصير: مشاكل، أهداف، مهام — بنفس الشات والمهام في التطبيق.',
       calc: function (c) { return { line: 'استخدم «المهام والشات»: كل مهمة ليها شاتها — ' + fmt(c.D.team.length) + ' عضو في الفريق.', v: c.D.team.length, u: 'عضو' }; } },
-    { n: 40, id: 'scrum', fam: 'biz', name: 'Scrum / Kanban', why: 'شغل على شكل مهام: هعمل / بعمل / خلص — واضح للكل.',
+    { n: 40, id: 'scrum', fam: 'biz', name: 'شغل بالمهام', why: 'شغل على شكل مهام: هعمل / بعمل / خلص — واضح للكل.',
       calc: function (c) {
         var open = c.D.team.reduce(function (a, t) { return a + (t.open || 0); }, 0);
         return { line: open + ' مهمة مفتوحة على ' + fmt(c.D.team.length) + ' عضو.', v: open, u: 'مهمة' };

@@ -1,4 +1,4 @@
-/* QARAR 2 — طبقة التنفيذ: Echo AI يفهم أمر طبيعي، يعرض معاينة، ينفّذ بعد تأكيد، ويسجّل + يتراجع.
+/* QARAR 2 — طبقة التنفيذ: المساعد الذكي يفهم أمر طبيعي، يعرض معاينة، ينفّذ بعد تأكيد، ويسجّل + يتراجع.
    كل حاجة محلية على الجهاز. مفيش تنفيذ من غير تأكيد المستخدم. */
 (function () {
   var LK = 'acts.log';
@@ -26,7 +26,7 @@
   function todayLog() { var t = new Date().toISOString().slice(0, 10); return load().items.filter(function (x) { return String(x.at).slice(0, 10) === t; }); }
   function logPanel() {
     var items = load().items.slice(0, 20);
-    return '<div class="panel" style="padding:14px;margin-top:12px"><h3 style="margin:0 0 8px">سجل نشاط Echo AI</h3>' +
+    return '<div class="panel" style="padding:14px;margin-top:12px"><h3 style="margin:0 0 8px">سجل نشاط المساعد الذكي</h3>' +
       (items.length ? '<div style="font-size:12.5px;line-height:1.9">' + items.map(function (x) {
         return '<div>• ' + esc(x.text) + ' <span style="color:var(--dim);font-size:11px">(' + esc(arD(String(x.at).slice(0, 10))) + ')</span></div>';
       }).join('') + '</div>' : '<div style="color:var(--dim);font-size:12.5px">مفيش تغييرات لسه.</div>') + '</div>';
@@ -146,7 +146,7 @@
       var e = findEmp(who);
       if (e && e.amb) return { kind: 'ask', text: 'فيه أكتر من موظف بالاسم ده: ' + e.amb.map(function (x) { return x.code + ' ' + x.name; }).join(' · ') + '. اكتب الكود.' };
       if (!e) return { kind: 'reply', text: 'مفيش موظف بالاسم أو الكود «' + who + '». اكتب الكود (زي EMP-01) أو الاسم بالظبط.' };
-      var title = (mTask[3] || 'مهمة من Echo AI').trim();
+      var title = (mTask[3] || 'مهمة من المساعد الذكي').trim();
       var due = whenOf(mTask[2] || '');
       return { kind: 'preview', text: 'هعيّن مهمة لـ' + e.code + ' ' + e.name + ': «' + title + '» مستحقة ' + arD(due) + ' — أأكد؟',
         action: { type: 'task', label: 'مهمة لـ' + e.code, before: null,

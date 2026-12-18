@@ -204,7 +204,7 @@
         '<div><div class="fl">حجم المخزن قبل / بعد</div><div style="font-size:13px">' + fmt(r.bytesBefore || 0) + ' → ' + fmt(r.bytesAfter || 0) + ' بايت</div></div>' +
         '<div><div class="fl">النسخة التلقائية قبل الترحيل</div><div style="font-size:12.5px">' + (r.backup && r.backup.ok ? 'اتاخدت ' + fmt(r.backup.bytes || 0) + ' بايت' : (r.backup ? 'فشلت: ' + esc(r.backup.msg || '') : '—')) + '</div></div></div>' +
         ((r.reasons || []).length ? '<div style="padding:0 14px 12px;font-size:11.5px;color:var(--danger-text)">' + r.reasons.map(function (x) { return esc(x); }).join(' · ') + '</div>' : '')
-      : '<div style="padding:14px;font-size:12px;color:var(--text-2)">لسه مفيش ترحيل اتعمل. الصور القديمة (base64) بتتحول لمخزن الملفات، والنظام بياخد نسخة احتياطية تلقائية قبلها.</div>';
+      : '<div style="padding:14px;font-size:12px;color:var(--text-2)">لسه مفيش ترحيل اتعمل. الصور القديمة (نص مضمن) بتتحول لمخزن الملفات، والنظام بياخد نسخة احتياطية تلقائية قبلها.</div>';
     return '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>صور الإثبات</h2><div class="spacer"></div>' +
       (r ? '<span class="tag ok">آخر ترحيل ' + esc(window.QAr.date(new Date(r.at))) + '</span>' : '<span class="tag">مستني</span>') + '</div>' +
       body +

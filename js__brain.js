@@ -1,4 +1,4 @@
-/* QARAR 2 — SMART BRAIN: اقتراحات وتنبؤات محسوبة من بيانات المحل نفسها. مفيش موديل ولا سيرفر — حساب مباشر. */
+/* QARAR 2 — العقل الحسابي: اقتراحات وتنبؤات محسوبة من بيانات المحل نفسها. مفيش موديل ولا سيرفر — حساب مباشر. */
 (function () {
   function fmt(n) { return (Math.round(n) || 0).toLocaleString('en-US'); }
   function money(n) { var v = Math.round(n || 0); return '\u2066' + (v < 0 ? '-' : '') + fmt(Math.abs(v)) + '\u2069 ج'; }
@@ -91,7 +91,7 @@
 
   function panel() {
     var L = items();
-    return '<div class="panel" style="margin-top:16px"><div class="panel-head"><h2>SMART BRAIN</h2><div class="spacer"></div>' +
+    return '<div class="panel" style="margin-top:16px"><div class="panel-head"><h2>العقل الحسابي</h2><div class="spacer"></div>' +
       '<span class="chip gold">نسخة تجريبية</span><span class="chip">' + fmt(L.length) + ' اقتراح</span></div>' +
       '<div style="padding:12px 14px;font-size:11.5px;color:var(--text-2);line-height:1.8">كل سطر هنا محسوب من بيانات محلك (مخزون، طلبات، ديون، شغل، مرتبات) — مفيش موديل ولا سيرفر ولا تخمين.</div>' +
       L.map(function (x) {
