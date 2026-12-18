@@ -297,7 +297,7 @@
     }
     return 'retail';
   }
-  function openOther(onPick) {
+  function openOther(onPick, paint) {
     var host = document.getElementById('suActHost') || document.getElementById('tcWrap');
     if (!host) return;
     var fam = 'retail';
@@ -328,7 +328,7 @@
       fam = guessFamily(n);
       var f = FAM[fam] || FAM.retail;
       TC.sel = n;
-      paint();
+      try { if (paint) paint(); } catch (eP) {}
       if (onPick) onPick({ id: '', name: n, famName: f.name, core: f.core });
     };
   }
@@ -356,7 +356,7 @@
         };
       });
       var oth = document.querySelector('[data-tcother]');
-      if (oth) oth.onclick = function () { openOther(onPick); };
+      if (oth) oth.onclick = function () { openOther(onPick, paint); };
     }
     var inp = document.getElementById('tcSearch');
     if (inp) inp.oninput = function () { TC.q = this.value; var v = this.value; paint(); var n = document.getElementById('tcSearch'); if (n) { n.value = v; n.focus(); } };
