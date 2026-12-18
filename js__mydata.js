@@ -116,7 +116,7 @@
         '<td style="width:110px" data-l="الحالة"><select class="input" data-' + key + '="' + esc(x.id) + '" data-f="state"' + (locked ? ' disabled' : '') + '>' + ITEM_STATES.map(function (k) { return '<option' + (x.state === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select>' +
         '<div style="font-size:10px;color:var(--text-3);margin-top:3px">' + (x.stateLog && x.stateLog.length ? 'آخر تغيير: ' + esc(window.QAr.date(new Date(x.stateLog[x.stateLog.length - 1].at))) : '') + '</div></td>' +
         '<td style="width:1%" data-l="">' + (locked ? '<button class="btn sm ghost" data-' + key + 'settle="' + esc(x.id) + '">تسوية</button>' : '<button class="btn sm ghost" data-del' + key + '="' + esc(x.id) + '">حذف</button>') + '</td></tr>';
-    }).join('') || '<tr><td colspan="9" style="padding:14px;color:var(--text-2)">مفيش بنود.</td></tr>';
+    }).join('') || '<tr><td colspan="9" style="padding:14px;color:var(--text-2)">مفيش بنود في «' + title + '» لسه.</td></tr>';
     return '<div><div class="fl" style="margin-bottom:6px">' + title + '</div>' +
       '<div class="tbl-wrap" style="max-height:none;overflow-x:auto"><table class="q-numrtl qcards tbl-wide"><thead><tr>' +
       '<th>البيان والمرجع</th><th>مبلغ افتتاحي</th><th>تسويات وحركات</th><th>الرصيد الحالي</th><th>النوع</th><th>الطرف</th><th>الاستحقاق</th><th>الحالة</th><th></th>' +
