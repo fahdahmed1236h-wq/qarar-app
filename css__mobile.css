@@ -322,3 +322,8 @@ td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
 .asg-hint{padding:0 12px 12px;font-size:11px;color:var(--text-2)}
 .asg-empty{padding:18px;text-align:center;color:var(--text-2);font-size:12.5px}
 @media (max-width:600px){ .asg-log{max-height:52vh} .asg-msg{max-width:92%} }
+
+/* ===== Echo AI: أزرار الخطط الجاهزة ===== */
+.asg-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px}
+.asg-chip{font-size:12px;padding:6px 10px;border-radius:999px}
+.asg-b b{color:#fff;font-weight:700}

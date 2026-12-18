@@ -41,7 +41,25 @@
   }
 
   /* ===== ردود محلية على أرقام المحل (بتشتغل أوفلاين) ===== */
+  /* ===== توجيه الأسئلة لمحرك الخطط (أرقام حقيقية) ===== */
+  function askAdvisor(q) {
+    var A = window.QAdvisor; if (!A) return null;
+    var s = norm(q);
+    var has = function () { for (var i = 0; i < arguments.length; i++) { if (s.indexOf(norm(arguments[i])) > -1) return true; } return false; };
+    if (has('خطه الشهر', 'خطة الشهر', 'خطه شهريه', 'الشهر كله', 'اعملي خطه', 'اعمل خطه', 'خطط الشهر')) return A.planMonth();
+    if (has('الاسبوع', 'اجيب ايه', 'اشتري ايه', 'طلبات بضاعه', 'طلب بضاعه')) return A.planWeek();
+    if (has('ارفع سعر', 'اسعار', 'سعر ايه', 'هامش', 'تسعير')) return A.planPrice();
+    if (has('موظف', 'موظفين', 'مرتب', 'مرتبات', 'رواتب', 'انتاجيه')) return A.planStaff();
+    if (has('كاش', 'فلوس', 'سيوله', 'توقع', '٣٠ يوم', '30 يوم')) return A.planCash();
+    if (has('بيوقف فلوسي', 'بيوقف', 'عائق', 'مشكله', 'خساره')) return A.planBlockers();
+    if (has('قائمه', 'نجوم', 'كلاب', 'افضل صنف', 'احسن صنف')) return A.planPortfolio();
+    if (has('ذروه', 'وقت الزحمه', 'امتي الزحمه', 'ساعات')) return A.peak();
+    return null;
+  }
+
   function answerLocal(q) {
+    var adv = askAdvisor(q);
+    if (adv) return adv;
     var C = context(), s = norm(q);
     var has = function () { for (var i = 0; i < arguments.length; i++) { if (s.indexOf(norm(arguments[i])) > -1) return true; } return false; };
 
@@ -106,13 +124,22 @@
   function render() {
     var d = load();
     var msgs = d.items.map(function (m) {
-      return '<div class="asg-msg ' + (m.role === 'user' ? 'me' : 'bot') + '"><div class="asg-b">' + esc(m.text).replace(/\n/g, '<br>') + '</div>' +
+      var body = esc(m.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+      return '<div class="asg-msg ' + (m.role === 'user' ? 'me' : 'bot') + '"><div class="asg-b">' + body + '</div>' +
         '<div class="asg-t">' + (m.role === 'user' ? 'إنت' : 'Echo AI') + '</div></div>';
     }).join('') || '<div class="asg-empty">ابدأ بسؤال زي «إيه اللي بيخلص عندي؟» — الرد كله بأرقام محلك.</div>';
-    return '<div class="page-head"><div><h1>Echo AI</h1><div class="desc">محادثة على بيانات محلك — بتشتغل من غير نت، وبتفهم أرقامك.</div></div></div>' +
+    var chips = [
+      ['اعملي خطة الشهر', 'خطة الشهر كاملة بأرقامي'],
+      ['أجيب إيه الأسبوع ده؟', 'طلبات البضاعة'],
+      ['أرفع سعر إيه؟', 'الأسعار والهامش'],
+      ['مين بيكلفني أكتر من قيمته؟', 'إنتاجية الموظفين'],
+      ['إيه اللي بيوقّف فلوسي؟', 'العوائق والكاش']
+    ].map(function (c) { return '<button class="qchip asg-chip" data-q="' + esc(c[0]) + '" title="' + esc(c[1]) + '">' + esc(c[0]) + '</button>'; }).join('');
+    return '<div class="page-head"><div><h1>Echo AI</h1><div class="desc">مستشار تشغيل على بيانات محلك — كل خطة بأرقامك: الوضع، القرار، الخطوات، الأثر بالجنيه، والمخاطرة.</div></div></div>' +
       '<div class="panel asg"><div class="asg-log" id="asgLog">' + msgs + '</div>' +
+      '<div class="asg-chips">' + chips + '</div>' +
       '<div class="asg-in"><input class="input" id="asgInput" placeholder="اسأل عن مخزونك، مبيعاتك، مرتباتك…"><button class="btn primary" id="asgSend">إرسال</button></div>' +
-      '<div class="asg-hint">أمثلة: إيه اللي بيخلص عندي؟ · أعمل إيه الشهر ده؟ · مين بياخد أعلى مرتب؟ · حضون النهاردة؟</div></div>';
+      '<div class="asg-hint">جرّب: اعملي خطة الشهر · أجيب إيه الأسبوع ده؟ · أرفع سعر إيه؟ · إيه اللي بيوقّف فلوسي؟</div></div>';
   }
 
   function bind() {
@@ -129,9 +156,12 @@
     }
     btn.onclick = send;
     inp.onkeydown = function (e) { if (e.key === 'Enter') send(); };
+    Array.prototype.forEach.call(document.querySelectorAll('.asg-chip'), function (c) {
+      c.onclick = function () { inp.value = c.getAttribute('data-q'); send(); };
+    });
     var log = document.getElementById('asgLog');
     if (log) log.scrollTop = log.scrollHeight;
   }
 
-  window.QAssistant = { render: render, bind: bind, ask: answerLocal, context: context };
+  window.QAssistant = { render: render, bind: bind, ask: answerLocal, context: context, advisor: askAdvisor };
 })();
