@@ -350,3 +350,12 @@ td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
   .side-ghead{padding:2px 8px 8px}
   .side-ghead .mono{font-size:11px}
 }
+
+/* إصلاح: بين ٦٠١ و٩٠٠ بكسل القائمة كانت position:sticky بارتفاع الشاشة فوق المحتوى
+   (قاعدة min-width:601px فوق) والـ.app عمود واحد → فراغ كبير فوق كل شاشة.
+   هنا بنرجّعها درج مخفي زي وضع الموبايل. */
+@media (min-width:601px) and (max-width:900px){
+  .sidebar{position:fixed;inset:0 0 0 auto;width:252px;height:100vh;transform:translateX(100%);transition:.2s;z-index:60}
+  .sidebar.open{transform:none}
+  #mobMenu{display:grid!important}
+}

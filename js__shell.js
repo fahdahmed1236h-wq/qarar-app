@@ -636,6 +636,7 @@
     }
   }
   function C(t) {
+    if (typeof EXTRA !== "undefined" && EXTRA && EXTRA[t]) return !0;
     var i = n && n.role;
     if (!i || "owner" === i || "manager" === i) return !0;
     var e = window.QIDs && window.QIDs.roles[i];
@@ -814,6 +815,23 @@
   /* ===== القائمة: بحث + مجموعات بتتفتح وتتقفل + وصول لأي شاشة ===== */
   var NAVQ = "";
   var NAVKEY = "qarar2.nav.closed";
+  /* شاشات تسجّلها الوحدات من برّه بدل ما تلف على الـclosure بـ MutationObserver */
+  var EXTRA = {};
+  window.QShell = window.QShell || {};
+  window.QShell.registerScreen = function (id, opt) {
+    opt = opt || {};
+    if (!id) return false;
+    EXTRA[id] = {
+      id: id,
+      label: String(opt.label || id),
+      group: String(opt.group || "أدوات"),
+      icon: opt.icon || "tools",
+      when: typeof opt.when === "function" ? opt.when : null,
+      render: typeof opt.render === "function" ? opt.render : function () { return ""; }
+    };
+    return true;
+  };
+  window.QShell.screens = function () { return Object.keys(EXTRA); };
   function navNorm(t) {
     return String(null == t ? "" : t)
       .replace(/[\u064B-\u0652\u0640]/g, "")
@@ -844,6 +862,18 @@
   function renderNav(groups, counts) {
     var host = a("navList");
     if (!host) return;
+    try {
+      Object.keys(EXTRA).forEach(function (k) {
+        var e = EXTRA[k];
+        if (!e) return;
+        var target = null;
+        groups.forEach(function (g) { if (g && g.g === e.group) target = g; });
+        if (!target) { target = { g: e.group, items: [] }; groups.push(target); }
+        if (!target.items.some(function (it) { return it.id === k; })) {
+          target.items.push({ id: k, t: e.label, ic: e.icon, when: e.when || undefined });
+        }
+      });
+    } catch (err) {}
     var vis = groups
       .map(function (t) {
         return {
@@ -4481,7 +4511,7 @@
       ((window.__gtype = r.slice(6)), (r = "gtype")),
       0 === r.indexOf("expenses:") &&
         ((window.__expType = r.slice(9)), (r = "expenses")),
-      tt[r] || "settings" === r || (r = "hub"));
+      tt[r] || EXTRA[r] || "settings" === r || (r = "hub"));
     try {
       window.QUI && window.QUI.closeAll && window.QUI.closeAll();
     } catch (t) {}
@@ -4518,7 +4548,7 @@
         void window.scrollTo(0, 0)
       );
     a("view").innerHTML =
-      "settings" === r ? Y(window.QAuth.session()) : tt[r]();
+      "settings" === r ? Y(window.QAuth.session()) : (tt[r] || function () { return EXTRA[r] && EXTRA[r].render ? EXTRA[r].render() : ""; })();
     try {
       window.QDataGuard && window.QDataGuard.afterRender();
     } catch (t) {}
@@ -5322,6 +5352,21 @@
       go: function (t) {
         et(t);
       },
+      registerScreen: function (id, opt) {
+        opt = opt || {};
+        if (!id) return false;
+        EXTRA[id] = {
+          id: id,
+          label: String(opt.label || id),
+          group: String(opt.group || "أدوات"),
+          icon: opt.icon || "tools",
+          when: typeof opt.when === "function" ? opt.when : null,
+          render: typeof opt.render === "function" ? opt.render : function () { return ""; }
+        };
+        try { _(); } catch (e) {}
+        return true;
+      },
+      screens: function () { return Object.keys(EXTRA); },
       catHint: W,
       unitFor: V,
       start: function (e) {
