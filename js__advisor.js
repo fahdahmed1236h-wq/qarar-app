@@ -120,28 +120,31 @@
     if (I.needOrder.length) {
       var lost = Math.round(I.lostPerDay * 30);
       impact += lost;
-      steps.push('١) طلب بضاعة دلوقتي (' + fmt(I.needOrder.length) + ' صنف تحت نقطة الطلب): ' +
+      steps.push('اطلب بضاعة دلوقتي (' + fmt(I.needOrder.length) + ' صنف تحت نقطة الطلب): ' +
         I.needOrder.slice(0, 5).map(function (i) { return i.n + ' (' + fmt(i.buyQty) + ' ' + i.unit + ')'; }).join(' · ') +
         (I.needOrder.length > 5 ? ' وغيره' : '') + '.');
     }
     if (P.thin.length) {
       impact += P.gainMonth;
-      steps.push('٢) راجع سعر ' + fmt(P.thin.length) + ' صنف هامشهم أقل من ٢٠٪: ' +
+      steps.push('راجع سعر ' + fmt(P.thin.length) + ' صنف هامشهم أقل من ٢٠٪: ' +
         P.thin.slice(0, 3).map(function (i) { return i.n + ' (هامش ' + pct(i.margin * 100) + ')'; }).join(' · ') +
         '. لو رفعتهم لهامش ٢٥٪ تدخل ' + money(P.gainMonth) + ' في الشهر.');
     }
     if (I.dead.length) {
-      steps.push('٣) مخزون راكد: ' + fmt(I.dead.length) + ' صنف بضاعة بـ ' + money(I.deadCash) +
+      steps.push('مخزون راكد: ' + fmt(I.dead.length) + ' صنف بضاعة بـ ' + money(I.deadCash) +
         ' قاعد من غير حركة. اعمل عليهم عرض (خصم ١٥٪) بدل ما الفلوس تقعد.');
     }
     if (A.dues > 0) {
       impact += Math.round(A.dues);
-      steps.push('٤) حصّل ' + money(A.dues) + ' من العملاء — دي فلوس في إيد غيرك مش في الدرج.');
+      steps.push('حصّل ' + money(A.dues) + ' من العملاء — دي فلوس في إيد غيرك مش في الدرج.');
     }
     if (L.has && L.payrollShare > 0.35) {
-      steps.push('٥) المرتبات ' + pct(L.payrollShare * 100) + ' من المبيعات. إنتاجية الفرد ' + money(L.revPerHead) +
-        ' في الشهر مقابل متوسط مرتب ' + money(L.avgSalary) + '. اللي مرتبه أعلى من المتوسط بـ٣٠٪ وأقل إنتاجية، ده اللي يتكلم معاه الأول.');
+      steps.push('المرتبات ' + (L.payrollShare > 1 ? (Math.round(L.payrollShare * 10) / 10) + ' ضعف المبيعات' : pct(L.payrollShare * 100) + ' من المبيعات') +
+        '. إنتاجية الفرد ' + money(L.revPerHead) + ' في الشهر مقابل متوسط مرتب ' + money(L.avgSalary) +
+        '. اللي مرتبه أعلى من المتوسط بـ٣٠٪ وأقل إنتاجية، ده اللي يتكلم معاه الأول.');
     }
+    var ARN2 = ['١', '٢', '٣', '٤', '٥', '٦', '٧'];
+    steps = steps.map(function (t, i) { return (ARN2[i] || (i + 1)) + ') ' + t; });
     out.push('**القرار المقترح**');
     out.push(steps.length ? 'ابدأ بالخطوة ١ و٢ الأسبوع ده — دول أسرع أثر.' : 'مفيش قرار عاجل: المخزون فوق نقطة الطلب والهامش مقبول. راقب أسبوع.');
     out.push('');
@@ -222,7 +225,7 @@
     if (I.deadCash > 0) rows.push('• مخزون راكد: ' + money(I.deadCash) + ' محبوس في ' + fmt(I.dead.length) + ' صنف مش بيتباع.');
     if (A.dues > 0) rows.push('• مستحقات: ' + money(A.dues) + ' عند العملاء — مش في الدرج.');
     if (P.thin.length) rows.push('• هوامش ضعيفة: ' + fmt(P.thin.length) + ' صنف تحت ٢٠٪ — بتشتغل وبتكسب قليل.');
-    if (L.has && L.payrollShare > 0.35) rows.push('• مرتبات: ' + pct(L.payrollShare * 100) + ' من المبيعات — أعلى من الحد الصحي.');
+    if (L.has && L.payrollShare > 0.35) rows.push('• مرتبات: ' + (L.payrollShare > 1 ? (Math.round(L.payrollShare * 10) / 10) + ' ضعف المبيعات' : pct(L.payrollShare * 100) + ' من المبيعات') + ' — أعلى من الحد الصحي.');
     if (!A.ordersMonth) rows.push('• مفيش طلبات مسجلة الشهر ده — كل الأرقام ناقصة.');
     return '**إيه اللي بيوقّف فلوسي**\n' + (rows.length ? rows.join('\n') : 'مفيش عائق واضح دلوقتي بأرقامك.') +
       '\n\nأكبر واحد فيهم ابدأ بيه النهاردة.';
