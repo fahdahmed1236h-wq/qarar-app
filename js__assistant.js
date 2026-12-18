@@ -124,7 +124,7 @@
   function render() {
     var d = load();
     var msgs = d.items.map(function (m) {
-      var body = esc(m.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+      var body = esc(m.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\n{2,}/g, '\n').replace(/\n/g, '<br>');
       return '<div class="asg-msg ' + (m.role === 'user' ? 'me' : 'bot') + '"><div class="asg-b">' + body + '</div>' +
         '<div class="asg-t">' + (m.role === 'user' ? 'إنت' : 'Echo AI') + '</div></div>';
     }).join('') || '<div class="asg-empty">ابدأ بسؤال زي «إيه اللي بيخلص عندي؟» — الرد كله بأرقام محلك.</div>';
