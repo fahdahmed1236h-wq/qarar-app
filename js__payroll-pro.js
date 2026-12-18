@@ -119,6 +119,23 @@
     var paid = { ok: false, msg: 'مفيش حركة خزنة' };
     try { if (expId && window.QExpenses && window.QExpenses.pay) paid = window.QExpenses.pay(expId, { method: 'كاش' }); } catch (e) { paid = { ok: false, msg: String(e.message || e) }; }
 
+    /* 2ب) تاريخ الاستحقاق: المصروف وحركة الخزنة بيتسجلوا على آخر يوم في الشهر، مش يوم الاعتماد */
+    try {
+      var dueIso = monthEnd(month);
+      if (expId && window.QStore) {
+        var ex = window.QStore.kv('expenses.v1') || { items: [] };
+        (ex.items || []).forEach(function (r) { if (r.id === expId) r.paidAt = dueIso; });
+        window.QStore.setKv('expenses.v1', ex);
+      }
+      if (expId && window.QCashbox && window.QCashbox.load) {
+        var cb = window.QCashbox.load();
+        (cb.moves || []).forEach(function (m) {
+          if (m.tag === 'exp-' + expId) m.ts = dueIso + 'T12:00:00.000Z';
+        });
+        window.QCashbox.save(cb);
+      }
+    } catch (e) {}
+
     /* 3) تصفير السلف المخصومة عشان ما تتخصمش الشهر الجاي */
     try {
       var P = window.QPay.load(), touched = 0;
