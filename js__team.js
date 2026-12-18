@@ -142,7 +142,9 @@
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">' +
           '<div style="flex:2;min-width:180px"><label>المهمة</label><input class="input" id="ttTitle" placeholder="مثال: جرد رف المشروبات"></div>' +
           '<div style="flex:1;min-width:140px"><label>الموظف</label><select class="input" id="ttEmp">' + opts + '</select></div>' +
-          '<div style="flex:1;min-width:130px"><label>مستحقة</label><input class="input" id="ttDue" placeholder="YYYY-MM-DD" value="' + todayISO() + '"></div>' +
+          '<div style="flex:1;min-width:130px"><label>مستحقة</label><input class="input" id="ttDue" value="' + todayISO() + '" readonly style="cursor:pointer"><div style="display:flex;gap:4px;margin-top:4px">' +
+            '<button type="button" class="qchip" data-due="0">النهاردة</button><button type="button" class="qchip" data-due="1">بكرة</button><button type="button" class="qchip" data-due="3">+٣ أيام</button></div>' +
+            '<div id="ttDueAr" style="font-size:11px;color:var(--dim);margin-top:4px">' + arD(todayISO()) + '</div></div>' +
           '<div style="flex:1;min-width:110px"><label>الأولوية</label><select class="input" id="ttPrio"><option>عادي</option><option>مهم</option><option>عاجل</option></select></div>' +
           '<button class="btn primary" id="ttAdd">أضف مهمة</button>' +
         '</div>' +
@@ -153,6 +155,15 @@
   }
 
   function bind() {
+    [].forEach.call(document.querySelectorAll('[data-due]'), function (b) {
+      b.onclick = function () {
+        var n = Number(b.getAttribute('data-due')) || 0, iso = todayISO(n);
+        var f = document.getElementById('ttDue'); if (f) f.value = iso;
+        var ar = document.getElementById('ttDueAr'); if (ar) ar.textContent = arD(iso);
+        [].forEach.call(document.querySelectorAll('[data-due]'), function (x) { x.classList.remove('on'); });
+        b.classList.add('on');
+      };
+    });
     var addBtn = document.getElementById('ttAdd');
     if (addBtn) addBtn.onclick = function () {
       var r = add({ title: (document.getElementById('ttTitle') || {}).value, code: (document.getElementById('ttEmp') || {}).value,

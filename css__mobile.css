@@ -336,3 +336,10 @@ td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
 .asg-chip{font-size:12px;padding:6px 10px;border-radius:999px}
 .asg-b b{color:inherit;font-weight:800}
 .asg-msg.bot .asg-b{line-height:1.75}
+
+/* ===== مهام الفريق على الموبايل: كل حقل في سطر كامل ===== */
+@media (max-width:600px){
+  #ttTitle,#ttEmp,#ttDue,#ttPrio{min-width:0}
+  .panel [style*="min-width:180px"],.panel [style*="min-width:140px"],.panel [style*="min-width:130px"],.panel [style*="min-width:110px"]{flex:1 1 100%!important;min-width:100%!important}
+  #ttAdd{width:100%}
+}
