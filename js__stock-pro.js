@@ -618,7 +618,7 @@
       '<button class="sp-chip' + (ST.movedOnly ? ' on' : '') + '" data-sp-act="toggle" data-v="movedOnly">اللي عليه حركة بس</button>' +
       '<button class="sp-chip' + (ST.badOnly ? ' on' : '') + '" data-sp-act="toggle" data-v="badOnly">اللي مش متوازن</button>' +
       '</div></div>' +
-      (rows.length ? '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl sp-tbl"><thead><tr>' +
+      (rows.length ? '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl qcards sp-tbl"><thead><tr>' +
         '<th>الكود</th><th>الصنف</th><th>رصيد أول</th>' +
         '<th>داخل</th><th>خارج</th><th>تسويات</th>' +
         '<th>رصيد آخر</th><th>متوسط التكلفة</th><th>القيمة</th><th class="no-print"></th>' +
@@ -680,7 +680,7 @@
       kpi('رصيد آخر', qtyF(L.closing), arDate(ST.to), 'green') +
       kpi('القيمة', money(L.value), 'كمية × متوسط التكلفة', 'green') +
       '</div>' + warn +
-      '<div class="tbl-wrap" style="max-height:none;margin-top:12px"><table class="q-numrtl sp-tbl"><thead><tr>' +
+      '<div class="tbl-wrap" style="max-height:none;margin-top:12px"><table class="q-numrtl qcards sp-tbl"><thead><tr>' +
       '<th style="width:14%">التاريخ</th><th style="width:12%">النوع</th><th style="width:14%">المرجع</th>' +
       '<th style="width:9%">داخل</th><th style="width:9%">خارج</th><th style="width:10%">الرصيد</th><th>السبب</th>' +
       '</tr></thead><tbody>' +
@@ -771,7 +771,7 @@
       '<div class="panel"><div class="panel-head"><h2>ورقة الجرد</h2><div class="spacer"></div>' +
       '<span class="chip">اتعدّ ' + fmt(s.counted) + ' من ' + fmt(rows.length) + '</span>' +
       '<span class="chip ' + (s.diffs ? 'gold' : 'teal') + '">' + fmt(s.diffs) + ' فرق</span></div>' +
-      '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl"><thead><tr>' +
+      '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl qcards"><thead><tr>' +
       '<th style="width:9%">الكود</th><th style="width:26%">الصنف</th><th style="width:11%">المسجل</th>' +
       '<th style="width:13%">المعدود</th><th style="width:10%">الفرق</th><th>سبب الفرق</th>' +
       '</tr></thead><tbody>' + (body || '<tr><td colspan="6" style="text-align:center" class="sp-dim">مفيش أصناف مطابقة.</td></tr>') + '</tbody>' +
@@ -797,7 +797,7 @@
     }).join('');
     return '<div class="panel" style="margin-top:12px"><div class="panel-head"><h2>جرد سابق</h2><div class="spacer"></div>' +
       '<span class="chip">' + fmt(list.length) + ' مستند</span></div>' +
-      '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl"><thead><tr>' +
+      '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl qcards"><thead><tr>' +
       '<th>التاريخ</th><th>السبب</th><th>أصناف</th><th>زيادة</th><th>نقص</th><th>قيمة الفرق</th><th>اللي عمله</th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table></div></div>';
   }
@@ -849,7 +849,7 @@
       '<button class="sp-chip" data-sp-act="autolimits">اقترح حدود من البيع اليومي</button>' +
       '<button class="btn primary" data-sp-act="savelimits">احفظ الحدود</button>' +
       '</div></div>' +
-      (rows.length ? '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl"><thead><tr>' +
+      (rows.length ? '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl qcards"><thead><tr>' +
         '<th style="width:9%">الكود</th><th style="width:26%">الصنف</th><th style="width:10%">المخزون</th><th style="width:10%">تغطية</th>' +
         '<th style="width:12%">حد أدنى</th><th style="width:12%">حد أقصى</th><th style="width:11%">مقترح طلب</th><th>الحالة</th>' +
         '</tr></thead><tbody>' + body + '</tbody></table></div>'
@@ -916,7 +916,7 @@
       (match ? '<div class="sp-note ok" style="margin-top:12px">التقييم هنا مطابق لشاشة «المخزون» — نفس الرصيد ونفس متوسط التكلفة. الفرق الوحيد إن شاشة المخزون بتعرض الإجمالي بالجنيه الكامل، والتقييم هنا بيعرض القروش كمان.</div>'
         : '<div class="sp-note bad" style="margin-top:12px">فيه فرق ' + money(v.diff) + ' بين التقييم ده وشاشة المخزون. راجع الأصناف اللي رصيدها أو تكلفتها اتغيرت في نص الرفع.</div>') +
       '<div class="panel" style="margin-top:12px"><div class="panel-head"><h2>التقييم حسب الفئة</h2></div>' +
-      '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl sp-tbl"><thead><tr>' +
+      '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl qcards sp-tbl"><thead><tr>' +
       '<th>الفئة</th><th>أصناف</th><th>كمية</th><th>القيمة</th><th>النسبة</th>' +
       '</tr></thead><tbody>' + (cats || '<tr><td colspan="5" style="text-align:center" class="sp-dim">مفيش فئات.</td></tr>') + '</tbody></table></div></div>' +
       '<div class="panel" style="margin-top:12px"><div class="panel-head"><h2>تقييم الأصناف</h2><div class="spacer"></div>' +
@@ -927,7 +927,7 @@
       '<button class="sp-chip' + (ST.deadOnly ? ' on' : '') + '" data-sp-act="toggle" data-v="deadOnly">الراكد (' + fmt(dead) + ' يوم)</button>' +
       '<button class="sp-chip" data-sp-act="export">تصدير ملف</button>' +
       '</div></div>' +
-      (rows.length ? '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl sp-tbl"><thead><tr>' +
+      (rows.length ? '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl qcards sp-tbl"><thead><tr>' +
         '<th>الكود</th><th>الصنف</th><th>الكمية</th>' +
         '<th>متوسط التكلفة</th><th>القيمة</th><th>النسبة</th>' +
         '<th>آخر بيع</th><th>الحالة</th>' +
