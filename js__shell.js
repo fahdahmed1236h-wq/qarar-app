@@ -863,12 +863,13 @@
     var host = a("navList");
     if (!host) return;
     try {
+      var insAt = 0;
       Object.keys(EXTRA).forEach(function (k) {
         var e = EXTRA[k];
         if (!e) return;
         var target = null;
         groups.forEach(function (g) { if (g && g.g === e.group) target = g; });
-        if (!target) { target = { g: e.group, items: [] }; groups.push(target); }
+        if (!target) { target = { g: e.group, items: [] }; groups.splice(insAt++, 0, target); }
         if (!target.items.some(function (it) { return it.id === k; })) {
           target.items.push({ id: k, t: e.label, ic: e.icon, when: e.when || undefined });
         }
@@ -4547,8 +4548,15 @@
         N(a("view")),
         void window.scrollTo(0, 0)
       );
-    a("view").innerHTML =
-      "settings" === r ? Y(window.QAuth.session()) : (tt[r] || function () { return EXTRA[r] && EXTRA[r].render ? EXTRA[r].render() : ""; })();
+    if ("settings" === r) a("view").innerHTML = Y(window.QAuth.session());
+    else {
+      var _ownHtml = tt[r]
+        ? tt[r]()
+        : EXTRA[r] && EXTRA[r].render
+          ? EXTRA[r].render()
+          : "";
+      if ("string" == typeof _ownHtml) a("view").innerHTML = _ownHtml;
+    }
     try {
       window.QDataGuard && window.QDataGuard.afterRender();
     } catch (t) {}
