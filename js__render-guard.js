@@ -39,9 +39,33 @@
     } catch (e) {}
     try { window.scrollTo(0, 0); } catch (e) {}
   }
+  function knownRoutes() {
+    var out = {};
+    try {
+      Array.prototype.forEach.call(document.querySelectorAll('.nav-item[data-go]'), function (i) { out[i.getAttribute('data-go')] = 1; });
+      if (window.QShell && window.QShell.screens) window.QShell.screens().forEach(function (r) { out[r] = 1; });
+    } catch (e) {}
+    return out;
+  }
+  function curRoute() {
+    var h = String(location.hash || '').replace(/^#\/?/, '');
+    if (h) return h;
+    try { if (window.__qarar2 && window.__qarar2.route) return window.__qarar2.route; } catch (e) {}
+    return '';
+  }
   function check() {
     var el = view();
     if (!el) return;
+    if (isEmpty(el)) {
+      var r = curRoute(), kn = knownRoutes();
+      if (r && !kn[r] && !window.__qrGuardRedirect) {
+        /* المسار مش موجود في النسخة الحالية (بيانات جاية من جهاز تاني) — رجّعه للوحة المالك */
+        window.__qrGuardRedirect = 1;
+        try { window.__qarar2.go('owner-dash'); } catch (e) {}
+        setTimeout(function () { window.__qrGuardRedirect = 0; check(); }, 900);
+        return;
+      }
+    }
     if (document.getElementById('authScreen') && document.getElementById('authScreen').style.display !== 'none' && !document.getElementById('app')) return;
     if (isEmpty(el)) {
       var e = last || read();
