@@ -8,6 +8,7 @@
   function norm(v) {
     return String(v || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).trim();
   }
+  function digits(v) { return String(v == null ? '' : v).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }); }
   function arD(iso) { try { return window.QAr ? window.QAr.date(iso) : iso; } catch (e) { return iso; } }
   function todayISO(off) { var d = new Date(); d.setDate(d.getDate() + (off || 0)); try { return window.QDay.iso(d); } catch (e) { return d.toISOString().slice(0, 10); } }
   function load() { try { return window.QStore.kv(LK) || { items: [] }; } catch (e) { return { items: [] }; } }
@@ -58,7 +59,7 @@
 
   /* ===== تحليل الأمر → معاينة ===== */
   function parse(text) {
-    var t = norm(text), raw = String(text || '').trim();
+    var t = norm(text), raw = digits(String(text || '').trim());
     if (!t) return null;
 
     /* عملت إيه النهاردة */
