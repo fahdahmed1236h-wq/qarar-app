@@ -359,9 +359,9 @@
     return '<div class="panel" style="padding:18px 20px;margin-bottom:14px">' +
       '<div style="font-size:15px;font-weight:800;margin-bottom:10px">' + title + '</div>' + body + '</div>';
   }
-  function inp(id, ph, type, val) {
+  function inp(id, ph, type, val, focus) {
     return '<input id="' + id + '" type="' + (type || 'text') + '" placeholder="' + esc(ph) + '" value="' + esc(val || '') +
-      '" style="width:100%;padding:11px 13px;border-radius:10px;border:1px solid var(--line,#e5e7eb);background:var(--bg-1,#fff);font:inherit;font-size:14px;margin-bottom:9px">';
+      '"' + (focus ? ' autofocus' : '') + ' style="width:100%;padding:11px 13px;border-radius:10px;border:1px solid var(--line,#e5e7eb);background:var(--bg-1,#fff);font:inherit;font-size:14px;margin-bottom:9px">';
   }
   function btn(label, fn, primary) {
     return '<button class="btn ' + (primary ? 'primary' : '') + '" style="margin:4px 4px 4px 0" onclick="' + fn + '">' + label + '</button>';
@@ -388,7 +388,30 @@
       '<div style="font-size:11px;color:var(--text-2,#6b7280);margin-bottom:3px">' + k + '</div>' +
       '<div style="font-size:13px;font-weight:700">' + v + '</div></div>';
   }
+  function urlParams() {
+    var o = {};
+    try {
+      var q = String(location.search || '').replace(/^\?/, '');
+      if (!q) return o;
+      q.split('&').forEach(function (kv) {
+        var i = kv.indexOf('=');
+        var k = decodeURIComponent(i < 0 ? kv : kv.slice(0, i));
+        var v = decodeURIComponent(i < 0 ? '' : kv.slice(i + 1).replace(/\+/g, ' '));
+        o[k.toLowerCase()] = v;
+      });
+    } catch (e) {}
+    return o;
+  }
+  function prefill() {
+    var p = urlParams();
+    return { code: String(p.sync || p.code || '').toUpperCase().trim(), pin: String(p.pin || '').trim() };
+  }
+  function clearPrefill() {
+    try { if (location.search) history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+  }
+
   function render() {
+    var pf = prefill();
     var head = '<div class="page-head"><div><h1>المزامنة والسحابة</h1>' +
       '<div class="desc">بيانات المتجر بتتحفظ على النت كمان — تفتحها من أي جهاز، ومفيش حاجة بتضيع لو المتصفح اتمسح.</div></div></div>';
     if (!cfg || !cfg.token) {
@@ -402,10 +425,13 @@
           inp('qsPin1', 'كلمة سر المتجر (٤ أرقام على الأقل)', 'password') +
           btn('شغّل المزامنة', 'window.QSync.uiCreate()', true) +
           '<div id="qsMsg1" style="font-size:12.5px;color:#B45309;margin-top:8px;min-height:18px"></div>') +
-        card('٢ · جهاز تاني عندك بياناته',
-          '<div style="font-size:13px;color:var(--text-2,#6b7280);line-height:1.9;margin-bottom:10px">اكتب كود المتجر وكلمة السر اللي عملتهم فوق — هتتنزّل بيانات المتجر كلها على الجهاز ده.</div>' +
-          inp('qsCode2', 'كود المتجر (مثال: ABC-123)', 'text') +
-          inp('qsPin2', 'كلمة سر المتجر', 'password') +
+        card(pf.code ? 'ادخل على متجرك' : '٢ · جهاز تاني عندك بياناته',
+          (pf.code
+            ? '<div style="font-size:13.5px;color:#15803D;font-weight:700;margin-bottom:8px">كود المتجر اتقرا من اللينك: ' + esc(pf.code) + '</div>' +
+              '<div style="font-size:13px;color:var(--text-2,#6b7280);line-height:1.9;margin-bottom:10px">اكتب كلمة السر بس واضغط الزرار — بيانات المتجر هتتظبط على الجهاز ده لوحده.</div>'
+            : '<div style="font-size:13px;color:var(--text-2,#6b7280);line-height:1.9;margin-bottom:10px">اكتب كود المتجر وكلمة السر اللي عملتهم فوق — هتتنزّل بيانات المتجر كلها على الجهاز ده.</div>') +
+          inp('qsCode2', 'كود المتجر (مثال: ABC-123)', 'text', pf.code) +
+          inp('qsPin2', 'كلمة سر المتجر', 'password', pf.pin, true) +
           btn('نزّل بيانات المتجر', 'window.QSync.uiJoin()', false) +
           '<div id="qsMsg2" style="font-size:12.5px;color:#B45309;margin-top:8px;min-height:18px"></div>');
     }
@@ -450,36 +476,58 @@
   }
 
   /* جهاز جديد: ينزّل بيانات المتجر */
+  /* جهاز جديد يدخل على متجر موجود.
+     لو المتجر على السيرفر فاضي: بيانات الجهاز ده هي اللي تترفع (ربط من غير ما يكتب حاجة).
+     لو فيه بيانات: بناخد نسخة أمان من الجهاز، بنمسح، وبننزّل بيانات المتجر. */
   function joinShop(code, pin, cb) {
     code = String(code || '').trim().toUpperCase();
     if (!code || !pin) { if (cb) cb('اكتب الكود وكلمة السر'); return; }
     api('/api/login', { code: code, pin: pin }, function (err, r) {
       if (err || !r || !r.ok) { if (cb) cb((r && r.message) || 'مش قادر أوصل للسيرفر'); return; }
-      var backup = {}, keys = syncedKeys(), i;
-      for (i = 0; i < keys.length; i++) backup[keys[i]] = lsGet(keys[i]);
-      lsSet(KPRE, JSON.stringify(backup));
       cfg = { code: r.shop.code, shop: r.shop.name, shopId: r.shop.id, token: r.token };
       saveCfg();
-      meta = { rev: 0, last: 0 };
-      saveMeta();
-      out = [];
-      saveOut();
-      shadow = {};
-      applying = true;
-      for (i = 0; i < keys.length; i++) lsDel(keys[i]);
-      applying = false;
-      var rounds = 0;
-      applying = true;   /* أي كتابة من الشاشات وقت التنزيل مش بتتسجل ومش بتروح للسيرفر */
-      (function pull() {
-        rounds++;
-        if (rounds > 60) { applying = false; if (cb) cb('البيانات كبيرة — كمّل من «زامن الآن»'); return; }
-        syncNow(function (e2, res) {
-          if (e2) { applying = false; if (cb) cb('التنزيل وقف: ' + e2); return; }
-          if (res && res.more) { setTimeout(pull, 120); return; }
-          applying = false;
-          if (cb) cb(null, { code: r.shop.code, shop: r.shop.name, rev: meta.rev });
-        });
-      })();
+      api('/api/info', {}, function (e1, info) {
+        var onServer = (info && info.ok) ? (info.records || 0) : -1;
+        if (onServer === 0) {
+          /* متجر فاضي — ارفع اللي على الجهاز ده تلقائي */
+          meta = { rev: 0, last: 0 };
+          saveMeta();
+          out = [];
+          saveOut();
+          applying = true;
+          pushSnapshot(function (e2) {
+            applying = false;
+            if (e2) { if (cb) cb('الرفع وقف: ' + e2); return; }
+            syncNow(function (e3) {
+              if (e3) { if (cb) cb('المزامنة: ' + e3); return; }
+              if (cb) cb(null, { code: cfg.code, shop: cfg.shop, rev: meta.rev, uploaded: true });
+            });
+          });
+          return;
+        }
+        /* المتجر فيه بيانات بالفعل — نسخة أمان ثم تنزيل */
+        var backup = {}, keys = syncedKeys(), i;
+        for (i = 0; i < keys.length; i++) backup[keys[i]] = lsGet(keys[i]);
+        lsSet(KPRE, JSON.stringify(backup));
+        meta = { rev: 0, last: 0 };
+        saveMeta();
+        out = [];
+        saveOut();
+        shadow = {};
+        applying = true;
+        for (i = 0; i < keys.length; i++) lsDel(keys[i]);
+        var rounds = 0;
+        (function pull() {
+          rounds++;
+          if (rounds > 60) { applying = false; if (cb) cb('البيانات كبيرة — كمّل من «زامن الآن»'); return; }
+          syncNow(function (e2, res) {
+            if (e2) { applying = false; if (cb) cb('التنزيل وقف: ' + e2); return; }
+            if (res && res.more) { setTimeout(pull, 120); return; }
+            applying = false;
+            if (cb) cb(null, { code: cfg.code, shop: cfg.shop, rev: meta.rev, downloaded: true });
+          });
+        })();
+      });
     });
   }
 
@@ -502,8 +550,9 @@
       msg('qsMsg2', 'بدخل على المتجر…', '#6B7280');
       joinShop(code, pin, function (e, r) {
         if (e) { msg('qsMsg2', e, '#B91C1C'); return; }
-        msg('qsMsg2', 'تم — بيانات المتجر اتنزّلت', '#15803D');
-        setTimeout(function () { location.reload(); }, 1000);
+        clearPrefill();
+        msg('qsMsg2', r && r.uploaded ? 'تم — بيانات جهازك اترفعت على المتجر' : 'تم — بيانات المتجر اتنزّلت', '#15803D');
+        setTimeout(function () { location.reload(); }, 1200);
       });
     },
     uiSync: function () {
@@ -575,6 +624,30 @@
     return r;
   };
 
+  /* لو اللينك فيه ?sync=CODE، افتح شاشة المزامنة لوحدها أول ما التطبيق يظهر */
+  function autoOpen() {
+    var pf = prefill();
+    if (!pf.code) return;
+    if (cfg && cfg.token) return;
+    var tries = 0;
+    var t = setInterval(function () {
+      tries++;
+      var app = document.getElementById('app');
+      var ready2 = app && !app.classList.contains('hidden') && window.QShell;
+      if (ready2) {
+        clearInterval(t);
+        try { window.QShell.go('cloud-sync'); } catch (e) {}
+        setTimeout(function () {
+          try {
+            var pin = document.getElementById('qsPin2');
+            if (pin) { pin.focus(); }
+          } catch (e) {}
+        }, 400);
+      }
+      if (tries > 120) clearInterval(t);
+    }, 400);
+  }
+
   function ready() {
     try {
       if (!window.QShell || !window.QShell.registerScreen) { setTimeout(ready, 120); return; }
@@ -594,6 +667,7 @@
         render: render
       });
       boot();
+      setTimeout(autoOpen, 800);
     } catch (e) {}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(ready, 200); });
