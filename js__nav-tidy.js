@@ -49,7 +49,9 @@
     if (busy) return 'busy';
     var host = document.querySelector('.side-scroll');
     if (!host) return 'no-host';
-    if (!items().length) return 'no-items';
+    /* أمان: منلمسش القائمة غير لما تكون مرسومة بالكامل — إعادة الرسم بعد مزامنة
+       أو تسجيل دخول بتبني البنود على مراحل، والتدخل في النص بيسيب القائمة فاضية. */
+    if (items().length < 20 || groups().length < 5) return 'not-ready';
     busy = true;
     if (obs) obs.disconnect();
     try {
@@ -76,10 +78,18 @@
       var mapped = {};
       PLAN.forEach(function (p) { p[1].forEach(function (r) { mapped[r] = 1; }); });
       items().forEach(function (it) { if (!mapped[it.getAttribute('data-go')]) it.style.display = 'none'; });
+      var visible = 0;
       groups().forEach(function (g) {
         var vis = Array.prototype.filter.call(gbody(g).querySelectorAll('.nav-item'), function (it) { return it.style.display !== 'none'; });
+        visible += vis.length;
         g.style.display = vis.length ? '' : 'none';
       });
+      if (visible < 5) {
+        /* حماية: ترتيب فشل — نرجّع القائمة الأصلية بدل ما تسيب المستخدم من غير بنود */
+        items().forEach(function (it) { it.style.display = ''; });
+        groups().forEach(function (g) { g.style.display = ''; });
+        return 'reverted';
+      }
     } finally { busy = false; attach(); }
     return 'ok';
   }
