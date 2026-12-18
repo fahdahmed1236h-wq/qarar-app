@@ -141,8 +141,9 @@
   function render() {
     var d = load();
     var msgs = d.items.map(function (m) {
-      var body = esc(m.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\n{2,}/g, '\n').replace(/\n/g, '<br>');
-      return '<div class="asg-msg ' + (m.role === 'user' ? 'me' : 'bot') + '"><div class="asg-b">' + body + '</div>' +
+      var body = m.role === 'card' ? m.text
+        : esc(m.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\n{2,}/g, '\n').replace(/\n/g, '<br>');
+      return '<div class="asg-msg ' + (m.role === 'user' ? 'me' : 'bot') + (m.role === 'card' ? ' card' : '') + '"><div class="asg-b">' + body + '</div>' +
         '<div class="asg-t">' + (m.role === 'user' ? 'إنت' : 'Echo AI') + '</div></div>';
     }).join('') || '<div class="asg-empty">ابدأ بسؤال زي «إيه اللي بيخلص عندي؟» — الرد كله بأرقام محلك.</div>';
     var chips = [
@@ -156,7 +157,8 @@
       '<div class="panel asg"><div class="asg-log" id="asgLog">' + msgs + '</div>' +
       '<div class="asg-chips">' + chips + '</div>' +
       '<div class="asg-in"><input class="input" id="asgInput" placeholder="اسأل عن مخزونك، مبيعاتك، مرتباتك…"><button class="btn primary" id="asgSend">إرسال</button></div>' +
-      '<div class="asg-hint">جرّب: اعملي خطة الشهر · أجيب إيه الأسبوع ده؟ · أرفع سعر إيه؟ · إيه اللي بيوقّف فلوسي؟</div></div>';
+      '<div class="asg-hint">جرّب: اعملي خطة الشهر · أجيب إيه الأسبوع ده؟ · أرفع سعر إيه؟ · إيه اللي بيوقّف فلوسي؟ · «غيّر سعر الأرز لـ١٠٠»</div>' +
+      (window.__lastUndo ? '<div style="margin-top:8px"><button class="btn sm ghost" id="asgUndo">تراجع عن آخر تغيير</button></div>' : '') + '</div>';
   }
 
   function bind() {
@@ -167,12 +169,40 @@
       if (!q) return;
       var d = load();
       d.items.push({ role: 'user', text: q, at: new Date().toISOString() });
-      d.items.push({ role: 'bot', text: answerLocal(q), at: new Date().toISOString() });
+      var out = null;
+      try { out = window.QActs ? window.QActs.parse(q) : null; } catch (eA) { out = null; }
+      if (out && out.kind === 'preview') {
+        window.QActs.setPending(out);
+        d.items.push({ role: 'card', text: '<b>معاينة قبل التنفيذ</b><div style="margin:6px 0">' + esc(out.text) + '</div>' +
+          '<div style="display:flex;gap:6px"><button class="btn sm primary" id="asgYes">أيوه نفّذ</button><button class="btn sm ghost" id="asgNo">إلغاء</button></div>' });
+      } else if (out && out.kind === 'ask') {
+        d.items.push({ role: 'bot', text: out.text });
+      } else if (out && out.kind === 'reply') {
+        d.items.push({ role: 'bot', text: out.text });
+      } else {
+        d.items.push({ role: 'bot', text: answerLocal(q) });
+      }
       save(d);
       window.QShell.go('assistant');
     }
     btn.onclick = send;
     inp.onkeydown = function (e) { if (e.key === 'Enter') send(); };
+    var yes = document.getElementById('asgYes'), no = document.getElementById('asgNo');
+    if (yes) yes.onclick = function () {
+      var res = window.QActs.execute();
+      var d = load(); d.items.push({ role: 'bot', text: '**تم** — ' + res });
+      save(d); window.QShell.go('assistant');
+      setTimeout(function () { var b = document.getElementById('asgUndo'); if (b) b.onclick = undo; }, 40);
+    };
+    if (no) no.onclick = function () {
+      var res = window.QActs.cancel();
+      var d = load(); d.items.push({ role: 'bot', text: res }); save(d); window.QShell.go('assistant');
+    };
+    function undo() {
+      var r = window.QActs.undoLast();
+      var d = load(); d.items.push({ role: 'bot', text: r }); save(d); window.QShell.go('assistant');
+    }
+    var ub = document.getElementById('asgUndo'); if (ub) ub.onclick = undo;
     Array.prototype.forEach.call(document.querySelectorAll('.asg-chip'), function (c) {
       c.onclick = function () { inp.value = c.getAttribute('data-q'); send(); };
     });
