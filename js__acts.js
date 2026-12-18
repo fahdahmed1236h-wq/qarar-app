@@ -33,13 +33,25 @@
   }
 
   /* ===== مطابقة الأصناف بالاسم ===== */
+  /* مطابقة ذكية: بتشيل «ال» التعريف وتقارن الكلمات، عشان «الأرز» يلاقي «أرز مصري ٥ كيلو» */
+  function stripAl(w) { return w.replace(/^ال/, ''); }
+  function words(v) { return norm(v).split(/\s+/).filter(function (w) { return w.length > 1; }).map(stripAl); }
   function findItems(q) {
     var d = D(), items = d.items || [];
-    var n = norm(q);
-    var exact = items.filter(function (i) { return norm(i.name) === n; });
+    var n = norm(q), nq = stripAl(n);
+    var exact = items.filter(function (i) { return norm(i.name) === n || stripAl(norm(i.name)) === nq; });
     if (exact.length) return exact;
-    var part = items.filter(function (i) { return norm(i.name).indexOf(n) > -1 || n.indexOf(norm(i.name)) > -1; });
-    return part;
+    var qw = words(q);
+    if (!qw.length) return [];
+    var scored = items.map(function (i) {
+      var iw = words(i.name), hits = 0;
+      qw.forEach(function (w) { if (iw.indexOf(w) > -1) hits++; });
+      return { i: i, score: hits / qw.length, hits: hits };
+    }).filter(function (x) { return x.score === 1; })
+      .sort(function (a, b) { return words(a.i.name).length - words(b.i.name).length; });
+    if (scored.length) return scored.map(function (x) { return x.i; });
+    var loose = items.filter(function (i) { return norm(i.name).indexOf(n) > -1 || norm(i.name).indexOf(nq) > -1; });
+    return loose;
   }
   function findEmp(q) {
     var rs = (window.QTeam && window.QTeam.roster()) || [];
