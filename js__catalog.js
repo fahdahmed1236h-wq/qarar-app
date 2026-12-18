@@ -463,16 +463,59 @@
     ['أدابتر تايب سي','شواحن',180,120,'قطعة'],['حافظة سماعة إيربودز','إكسسوار',110,60,'قطعة'],['قلم سامسونج نوت','إكسسوار',900,650,'قطعة']
   ];
 
+  /* ===== الداتا الكبيرة (٧١٩٩ صنف) بتتحمّل أول ما الكتالوج يفتح ===== */
+  /* مسار الداتا: بناخده من تاج catalog-index نفسه (يشتغل في النسخة المسطّحة والنسخة العادية) + بصمة البيلد */
+  function dataSrc() {
+    var tags = [].slice.call(document.querySelectorAll('script[src]'));
+    for (var i = 0; i < tags.length; i++) {
+      var u = tags[i].getAttribute('src') || '';
+      if (u.indexOf('catalog-index') > -1) {
+        var v = (window.QBUILD && window.QBUILD.id) || '';
+        var out = u.replace('catalog-index', 'catalog-data');
+        if (v) out = out.replace(/\?.*$/, '') + '?v=' + v;
+        return out;
+      }
+    }
+    return 'js/catalog-data.js';
+  }
+  var LOADING = null;
+  function big() { return window.QCAT || null; }
+  function ensureData(cb) {
+    if (big()) return cb(true);
+    if (LOADING) { LOADING.push(cb); return; }
+    LOADING = [cb];
+    var s = document.createElement('script');
+    s.src = dataSrc();
+    s.async = true;
+    s.onload = function () { var q = LOADING || []; LOADING = null; q.forEach(function (f) { f(true); }); };
+    s.onerror = function () { var q = LOADING || []; LOADING = null; q.forEach(function (f) { f(false); }); };
+    document.head.appendChild(s);
+  }
+  function countOf(name) {
+    var B = big();
+    if (B && B[name]) return B[name].length;
+    if (window.QCAT_INDEX && window.QCAT_INDEX[name]) return window.QCAT_INDEX[name];
+    return C[name] ? C[name].length : 0;
+  }
   function forActivity(name) {
+    var B = big();
+    if (B && B[name] && B[name].length) {
+      return B[name].map(function (x) { return { n: x[0], c: x[1], p: x[2], co: x[3], u: x[4] }; });
+    }
     var a = C[name];
     if (!a) return [];
     return a.map(function (x) { return { n: x[0], c: x[1], p: x[2], co: x[3], u: x[4] }; });
   }
-  function has(name) { return !!C[name]; }
+  function has(name) { return countOf(name) > 0; }
 
   /* ===== واجهة الكتالوج: بحث + فئات + تعليم متعدد + اختار الكل للفئة + ضيف صنف مش في القايمة ===== */
   function open(activityName, onAdd) {
     if (!window.QUI) return;
+    if (!big()) {
+      ensureData(function () { open(activityName, onAdd); });
+      try { window.QUI.toast && window.QUI.toast('بنجهّز كتالوج ' + activityName + '…'); } catch (eT) {}
+      return;
+    }
     var all = forActivity(activityName);
     var sel = {};
     var cat = 'الكل', q = '';
@@ -579,5 +622,5 @@
     ['نقل جهاز بعد الإصلاح','خدمات إضافية',100,50,'خدمة']
   ];
 
-  window.QCatalog = { for: forActivity, has: has, open: open, count: function (n) { return forActivity(n).length; } };
+  window.QCatalog = { for: forActivity, has: has, open: open, count: countOf, preload: function (cb) { ensureData(cb || function () {}); } };
 })();
