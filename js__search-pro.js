@@ -385,11 +385,11 @@
     d.innerHTML = '<div class="qsp-box" role="dialog" aria-modal="true" aria-label="البحث الشامل">' +
       '<div class="qsp-top">' + icon('search', 'qsp-sic') +
       '<input id="qspInput" class="qsp-input" type="text" autocomplete="off" spellcheck="false" placeholder="ابحث في الأصناف، العملاء، الفواتير، الموردين، الموظفين…">' +
-      '<span class="qsp-kbd">Ctrl K</span>' +
+      '' +
       '<button type="button" class="qsp-x" id="qspClose" aria-label="إغلاق">×</button></div>' +
       '<div class="qsp-chips" id="qspChips"></div>' +
       '<div class="qsp-list" id="qspList"></div>' +
-      '<div class="qsp-foot"><span>↑ ↓ تنقّل</span><span>Enter يفتح</span><span>Esc يقفل</span><span class="qsp-total" id="qspTotal"></span></div>' +
+      '<div class="qsp-foot"><span>↑ ↓ تنقّل</span><span>مفتاح الإدخال يفتح</span><span>مفتاح الخروج يقفل</span><span class="qsp-total" id="qspTotal"></span></div>' +
       '</div>';
     document.body.appendChild(d);
 
@@ -501,7 +501,7 @@
   function pageHtml() {
     return '<div class="page-head"><div><h1>' + TITLE + '</h1>' +
       '<div class="desc">دوّر في بيانات المحل كلها من مكان واحد: أصناف، عملاء، فواتير، موردين، موظفين، أوامر شراء.</div></div>' +
-      '<div class="actions"><button type="button" class="btn primary" id="qspOpenPalette">بحث سريع <span class="qsp-kbd sm">Ctrl K</span></button></div></div>' +
+      '<div class="actions"><button type="button" class="btn primary" id="qspOpenPalette">بحث سريع</button></div></div>' +
       '<div class="panel qsp-panel">' +
       '<div class="qsp-searchbox">' + icon('search', 'qsp-sic') +
       '<input id="qspPageQ" class="qsp-input" type="text" autocomplete="off" spellcheck="false" placeholder="اكتب اسم صنف، عميل، رقم فاتورة، مورد أو موظف…">' +
