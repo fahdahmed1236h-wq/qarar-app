@@ -59,7 +59,7 @@
 
   /* ===== تحليل الأمر → معاينة ===== */
   function parse(text) {
-    var t = norm(text), raw = digits(String(text || '').trim());
+    var t = norm(text), raw = digits(String(text || '').trim()).replace(/\u0640/g, '');
     if (!t) return null;
 
     /* عملت إيه النهاردة */
