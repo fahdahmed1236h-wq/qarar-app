@@ -52,11 +52,13 @@
         '\nالسبب: الكمية الحالية أقل من أو تساوي ٥. القرار ليك: اطلبهم ولا تستنى.';
     }
     if (has('اعمل ايه', 'الشهر ده', 'خطه', 'خطط', 'ازود')) {
-      var out = [];
-      if (C.low.length) out.push('١) اشترِ ' + fmt(C.low.length) + ' صنف قرب يخلص — دي أول حاجة بتوقف البيع.');
-      if (C.deadItem) out.push('٢) «' + C.deadItem.n + '» عندك منه ' + fmt(C.deadItem.qty) + ' ومبيتباعش — اعمل عليه عرض بدل ما يقعد.');
-      if (C.salesMonth > 0) out.push('٣) مبيعات الشهر ' + money(C.salesMonth) + ' — لو المصاريف ' + money(C.expenses) + '، الباقي ' + money(C.salesMonth - C.expenses) + ' قبل المرتبات.');
-      if (C.payroll) out.push('٤) مرتبات الشهر ' + money(C.payroll) + ' على ' + fmt(C.emps.filter(function (e) { return e.status !== 'مشي'; }).length) + ' موظف.');
+      var out = [], adv = [];
+      if (C.low.length) adv.push('اشترِ ' + fmt(C.low.length) + ' صنف قرب يخلص — دي أول حاجة بتوقف البيع.');
+      if (C.deadItem) adv.push('«' + C.deadItem.n + '» عندك منه ' + fmt(C.deadItem.qty) + ' ومبيتباعش — اعمل عليه عرض بدل ما يقعد.');
+      if (C.salesMonth > 0) adv.push('مبيعات الشهر ' + money(C.salesMonth) + ' — لو المصاريف ' + money(C.expenses) + '، الباقي ' + money(C.salesMonth - C.expenses) + ' قبل المرتبات.');
+      if (C.payroll) adv.push('مرتبات الشهر ' + money(C.payroll) + ' على ' + fmt(C.emps.filter(function (e) { return e.status !== 'مشي'; }).length) + ' موظف.');
+      var ARN = ['١', '٢', '٣', '٤', '٥', '٦'];
+      adv.forEach(function (t, i) { out.push((ARN[i] || (i + 1)) + ') ' + t); });
       if (!out.length) out.push('لسه مفيش بيانات كفاية. سجّل أصنافك ومبيعاتك الأول، وأنا أحسبلك خطة.');
       return out.join('\n');
     }
