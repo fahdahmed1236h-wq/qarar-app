@@ -89,6 +89,26 @@
       var g2 = document.getElementById('goLogin3'); if (g2) g2.onclick = function () { pane('pane-login'); };
     }
 
+    /* ===== اختيار نوع النشاط وقت إنشاء أول حساب ===== */
+    var actPick = null;
+    var ab = $('suActBtn');
+    if (ab) ab.onclick = function () {
+      var host = $('suActHost');
+      if (!host) return;
+      if (!host.classList.contains('hidden')) { host.classList.add('hidden'); return; }
+      if (!window.QVerticals) return;
+      host.classList.remove('hidden');
+      host.innerHTML = window.QVerticals.chooseHtml(actPick ? actPick.name : '');
+      window.QVerticals.bindChoose(function (d) {
+        actPick = { name: d.name, id: d.id || '' };
+        ab.textContent = d.name;
+        ab.style.fontWeight = '700';
+        host.classList.add('hidden');
+        var h = $('suActHint');
+        if (h) h.textContent = 'تمام — «' + d.name + '». الشاشات والأصناف والوحدات هتتبني عليه.';
+      });
+    };
+
     $('goSignup').onclick = function () { pane('pane-signup'); };
     $('goReset').onclick = function () { pane('pane-reset'); };
     $('goLogin').onclick = $('goLogin2').onclick = function () { pane('pane-login'); };
@@ -104,6 +124,9 @@
         return derive(pass, u.salt).then(function (h) {
           if (h !== u.hash) throw new Error('كلمة السر غلط.');
           setSession(u, true);
+          try {
+            if (u.activity) { var Dl = window.QD.load(); Dl.profile = Dl.profile || {}; if (!Dl.profile.activity) { Dl.profile.activity = u.activity; Dl.profile.typeId = u.typeId || ''; window.QD.save(Dl); } }
+          } catch (e3) {}
           busy(btn, false);
           showApp({ name: u.name, email: u.email, role: 'manager', kind: 'user' });
         });
@@ -119,13 +142,16 @@
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = 'الإيميل مش صحيح.'; return; }
       if (p1.length < 8) { err.textContent = 'كلمة السر لازم 8 حروف على الأقل.'; return; }
       if (p1 !== p2) { err.textContent = 'كلمتين السر مش متطابقتين.'; return; }
+      if (!actPick) { err.textContent = 'اختار نوع نشاطك الأول — التطبيق بيتبني عليه.'; return; }
       busy(btn, true, 'بيتعمل…');
       var salt = rnd(16), rc = code();
       get(email).then(function (ex) {
         if (ex) throw new Error('فيه حساب بالإيميل ده بالفعل. سجّل دخول.');
         return derive(p1, salt).then(function (h) { return derive(rc, salt).then(function (rh) {
-          return put({ email: email, name: name, salt: salt, hash: h, iter: ITER, rec: rh, created: new Date().toISOString() });
+          return put({ email: email, name: name, salt: salt, hash: h, iter: ITER, rec: rh, activity: actPick.name, typeId: actPick.id, created: new Date().toISOString() });
         }); }).then(function () {
+          /* النشاط بيتكتب في بيانات المحل من أول لحظة، عشان الشاشات تتبني عليه */
+          try { var Dd = window.QD.load(); Dd.profile = Dd.profile || {}; Dd.profile.activity = actPick.name; Dd.profile.typeId = actPick.id || ''; window.QD.save(Dd); } catch (e2) {}
           $('codeBox').textContent = rc;
           $('codeDone').onclick = function () { setSession({ email: email, name: name }, true); showApp({ name: name, email: email, role: 'manager', kind: 'user' }); };
           pane('pane-code');

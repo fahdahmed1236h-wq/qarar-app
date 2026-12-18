@@ -133,7 +133,7 @@
 .tc-item:last-child{border-bottom:0}
 .tc-item:hover{background:var(--surface-2)}
 .tc-item.on{background:rgba(255,199,0,.14);font-weight:700}
-.tc-ic{width:20px;text-align:center}
+.tc-ic{width:24px;height:24px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);color:var(--gold);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;flex:0 0 auto}
 .tc-nm{flex:1}
 .tc-fm{font-size:11px;color:var(--text-2)}
 .tc-other{display:block;width:100%;margin-top:8px;padding:11px;border:1px dashed var(--border-strong);border-radius:10px;background:transparent;color:var(--text);font:inherit;font-size:13px;cursor:pointer}

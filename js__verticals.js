@@ -228,7 +228,7 @@
     return out.map(function (d) {
       var on = TC.sel === d.name;
       return '<button type="button" class="tc-item' + (on ? ' on' : '') + '" data-tc="' + d.id + '">' +
-        '<span class="tc-ic">' + d.ic + '</span>' +
+        '<span class="tc-ic">' + esc((d.name || '').trim().charAt(0)) + '</span>' +
         '<span class="tc-nm">' + esc(d.name) + '</span>' +
         '<span class="tc-fm">' + esc(d.famName) + '</span></button>';
     }).join('');
@@ -237,7 +237,7 @@
     TC.sel = selName || TC.sel || '';
     var chips = '<button type="button" class="qchip' + (TC.fam === 'all' ? ' on' : '') + '" data-tcfam="all">الكل (' + fmt(DEFS.length) + ')</button>' +
       Object.keys(FAM).map(function (k) {
-        return '<button type="button" class="qchip' + (TC.fam === k ? ' on' : '') + '" data-tcfam="' + k + '">' + FAM[k].ic + ' ' + esc(FAM[k].name) + '</button>';
+        return '<button type="button" class="qchip' + (TC.fam === k ? ' on' : '') + '" data-tcfam="' + k + '">' + esc(FAM[k].name) + '</button>';
       }).join('');
     return '<div id="tcWrap">' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
@@ -247,7 +247,7 @@
       '<input class="input" id="tcSearch" placeholder="دوّر على نوع نشاط… (بقالة، صيدلية، ورشة، كافيه…)" value="' + esc(TC.q) + '" style="margin-bottom:8px">' +
       '<div class="qchips" style="margin-bottom:8px">' + chips + '</div>' +
       '<div id="tcList" class="tc-list">' + tcList() + '</div>' +
-      '<button type="button" class="tc-other" data-tcother="1">➕ نشاط تاني — مش في القايمة</button>' +
+      '<button type="button" class="tc-other" data-tcother="1">+ نشاط تاني — مش في القايمة</button>' +
       '</div>';
   }
   function bindChoose(onPick) {
