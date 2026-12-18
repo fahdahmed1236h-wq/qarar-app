@@ -147,3 +147,13 @@ td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
   .panel{padding:0}
   .kpi .d{font-size:12px;line-height:1.6}
 }
+
+/* ===== العناوين على الموبايل: تدخل في مساحتها وما تتقصش ===== */
+.page-head{flex-wrap:wrap}
+.page-head h1{overflow-wrap:anywhere;hyphens:none;max-width:100%}
+@media (max-width:600px){
+  .page-head{gap:6px;margin-bottom:12px}
+  .page-head h1{font-size:19px;line-height:1.35;letter-spacing:0}
+  .page-head .desc{font-size:12px;line-height:1.7}
+}
+@media (max-width:380px){ .page-head h1{font-size:17.5px} }
