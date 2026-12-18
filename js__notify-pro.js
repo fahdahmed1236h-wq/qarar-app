@@ -86,6 +86,7 @@
       var d = window.QStore.kv('expenses.v1') || { items: [] };
       (d.items || []).forEach(function (x) {
         if (!x || x.paid) return;
+        if (num(x.amount) <= 0) return; /* بند من غير مبلغ مش التزام حقيقي */
         var due = String(x.due || '').slice(0, 10);
         if (!due || due > soon) return;
         var late = days(due, t);
