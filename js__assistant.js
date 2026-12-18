@@ -63,6 +63,23 @@
     var C = context(), s = norm(q);
     var has = function () { for (var i = 0; i < arguments.length; i++) { if (s.indexOf(norm(arguments[i])) > -1) return true; } return false; };
 
+    if (has('مشغول', 'فاضي', 'توزيع الشغل', 'مين معاه شغل', 'مهام الفريق', 'مهمه', 'مهام')) {
+      if (!window.QTeam) return 'مهام الفريق مش محمّلة. افتح شاشة «مهام الفريق».';
+      var wl = window.QTeam.workload(), sm = window.QTeam.summary();
+      if (!wl.length) return 'مفيش موظفين مسجلين، فمفيش مهام أطلعها. سجّل الموظفين من شاشة الموظفين.';
+      var lines = wl.map(function (w) { return '• ' + w.code + ' ' + w.name + ' — مفتوح ' + fmt(w.open) + (w.late ? ' · متأخر ' + fmt(w.late) : ''); });
+      return '**الشغل متوزع كده**\n' + lines.join('\n') +
+        '\n\nالإجمالي: ' + fmt(sm.total) + ' مهمة · مفتوح ' + fmt(sm.open) + ' · متأخر ' + fmt(sm.late) + ' · خلص ' + fmt(sm.done) +
+        '.\nاللي فاضي خالص: ' + (wl.filter(function (w) { return w.open === 0; }).map(function (w) { return w.name; }).join(' · ') || 'مفيش — كلهم عليهم شغل') + '.';
+    }
+    if (has('متأخر', 'متاخر', 'متأخرات', 'اتأخر')) {
+      if (!window.QTeam) return 'مهام الفريق مش محمّلة.';
+      var lt = window.QTeam.lateList();
+      if (!lt.length) return 'مفيش مهام متأخرة دلوقتي — كل اللي مفتوح لسه في ميعاده.';
+      return '**المتأخر عندك (' + fmt(lt.length) + ')**\n' + lt.map(function (t) {
+        return '• ' + t.title + ' — ' + t.code + ' ' + t.empName + ' · كانت مستحقة ' + (t.due || '—');
+      }).join('\n') + '\n\nابدأ بأقدم واحد فيهم، وحدّد ميعاد جديد مكتوب مش شفوي.';
+    }
     if (has('خلص', 'نواقص', 'ناقص', 'اطلب ايه', 'مخزون')) {
       if (!C.low.length) return 'مفيش صنف تحت الحد دلوقتي. عندك ' + fmt(C.items.length) + ' صنف، وأقل واحد فيهم لسه فوق الحد.';
       var lines = C.low.slice(0, 6).map(function (i) { return '• ' + i.n + ' — فاضل ' + fmt(i.qty) + ' ' + i.unit + ' (سعر ' + money(i.price) + ')'; });

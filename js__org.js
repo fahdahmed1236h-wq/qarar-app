@@ -116,7 +116,8 @@
     var rows = list.map(function (e) {
       var mine = w.filter(function (x) { return x.empId === e.id; });
       var doneV = mine.filter(function (x) { return x.status === 'خلص'; }).reduce(function (a, x) { return a + num(x.value); }, 0);
-      return '<tr><td>' + esc(e.name) + '</td><td>' + esc(e.role) + '</td>' +
+      var _code = (window.QTeam && window.QTeam.codeOf) ? window.QTeam.codeOf(e.id) : '';
+      return '<tr><td>' + esc(e.name) + (_code ? ' <span class="mono" style="font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:5px;padding:1px 4px">' + esc(_code) + '</span>' : '') + '</td><td>' + esc(e.role) + '</td>' +
         '<td class="num">' + money(e.salary) + '</td><td class="num">' + fmt(e.commissionPct) + '٪</td>' +
         '<td class="num">' + fmt(mine.filter(function (x) { return x.status === 'خلص'; }).length) + '</td>' +
         '<td class="num">' + money(doneV) + '</td>' +
