@@ -274,7 +274,7 @@
       '</tr></thead><tbody>' + itemRows + '</tbody></table></div>' +
       '<div style="padding:12px 18px;border-top:1px solid var(--border);display:grid;grid-template-columns:1.4fr 1fr .8fr .8fr .8fr 1.2fr;gap:8px;align-items:end">' +
       '<label><div class="fl">صنف جديد</div><input class="input" id="niName" placeholder="اسم الصنف"></label>' +
-      '<label><div class="fl">الفئة</div><input class="input" id="niCat" placeholder="بقالة"></label>' +
+      '<label><div class="fl">الفئة</div><input class="input" id="niCat" placeholder="' + esc((window.QShell && window.QShell.catHint) ? window.QShell.catHint() : 'فئة الصنف') + '"></label>' +
       '<label><div class="fl">التكلفة</div><input class="input num" id="niCost" inputmode="decimal"></label>' +
       '<label><div class="fl">البيع</div><input class="input num" id="niPrice" inputmode="decimal"></label>' +
       '<label><div class="fl">المخزون</div><input class="input num" id="niStock" inputmode="decimal"></label>' +
