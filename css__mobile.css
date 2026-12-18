@@ -113,3 +113,16 @@
   body.side-open .side-backdrop{opacity:1;pointer-events:auto}
   body.side-open{overflow:hidden}
 }
+
+/* ===== اختيار نوع النشاط (معالج الإعداد) ===== */
+.tc-list{max-height:300px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.tc-item{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--text);font:inherit;font-size:13px;cursor:pointer;text-align:start}
+.tc-item:last-child{border-bottom:0}
+.tc-item:hover{background:var(--surface-2)}
+.tc-item.on{background:rgba(255,199,0,.14);font-weight:700}
+.tc-ic{width:20px;text-align:center}
+.tc-nm{flex:1}
+.tc-fm{font-size:11px;color:var(--text-2)}
+.tc-other{display:block;width:100%;margin-top:8px;padding:11px;border:1px dashed var(--border-strong);border-radius:10px;background:transparent;color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.tc-other:hover{background:var(--surface-2)}
+@media (max-width:600px){ .tc-list{max-height:240px} .tc-item{padding:11px 12px;font-size:13.5px} }

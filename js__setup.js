@@ -65,11 +65,11 @@
       return '<h2 style="margin:0 0 4px;font-size:21px">بيانات المحل والنشاط</h2>' +
         '<div style="color:var(--muted);font-size:12.5px;margin-bottom:14px">بندخلها مرة واحدة، وكل الأرقام بعد كده بتتحسب منها.</div>' +
         field('sShop', 'اسم المحل', w.profile.shop) +
-        '<label style="display:block;margin-bottom:12px"><div style="font-size:12px;color:var(--muted);margin-bottom:5px">النشاط</div>' +
-        '<select id="sAct" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;color:var(--text);font:inherit;font-size:13.5px">' +
-        ['بقالة', 'سوبر ماركت', 'كافيه / مطعم صغير', 'صيدلية', 'محل مستلزمات', 'توزيع / جملة', 'نشاط تاني'].map(function (x) {
-          return '<option' + ((w.profile.activity || 'بقالة') === x ? ' selected' : '') + '>' + esc(x) + '</option>';
-        }).join('') + '</select></label>' +
+        '<div style="margin-bottom:12px">' +
+        '<input type="hidden" id="sAct" value="' + esc(w.profile.activity || '') + '">' +
+        (window.QVerticals && window.QVerticals.chooseHtml ? window.QVerticals.chooseHtml(w.profile.activity || '') :
+          '<select id="sAct2" style="width:100%"><option>بقالة</option><option>نشاط تاني</option></select>') +
+        '</div>' +
         field('sCity', 'المدينة / المنطقة', w.profile.city) +
         field('sPhone', 'تليفون المحل (اختياري)', w.profile.phone, 'tel');
     }
@@ -182,6 +182,14 @@
   }
 
   function bind() {
+    if (window.QVerticals && window.QVerticals.bindChoose) {
+      window.QVerticals.bindChoose(function (d) {
+        var a = $('sAct'); if (a) a.value = d.name;
+        w.profile.activity = d.name;
+        w.profile.typeId = d.id || '';
+        saveDraft();
+      });
+    }
     var next = $('sNext'), back = $('sBack'), skip = $('sSkip'), done = $('sDone');
     if (next) next.onclick = function () { collect(); w.step = Math.min(STEPS.length - 1, w.step + 1); saveDraft(); render(); };
     if (skip) skip.onclick = function () { collect(); w.step = Math.min(STEPS.length - 1, w.step + 1); saveDraft(); render(); };

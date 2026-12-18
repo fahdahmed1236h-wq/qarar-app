@@ -100,7 +100,12 @@
     [75, 'متجر أونلاين', 'corp', '🛍️', ['باركود', 'صور', 'شحن', 'حالة الطلب'], ['طلب مرتجع → راجع السبب']],
     [76, 'وكالة تسويق', 'corp', '📣', ['عميل', 'حملة', 'ميزانية', 'نتيجة'], ['حملة بتخسر → وقفها']],
     [77, 'مكتب محاسبة', 'corp', '🧾', ['عميل', 'نوع إقرار', 'ميعاد تقديم'], ['إقرار قرب ميعاده → تنبيه']],
-    [78, 'شركة استيراد وتصدير', 'corp', '🚢', ['شحنة', 'بلد', 'جمارك', 'تكلفة وصول'], ['تكلفة الشحن زادت → راجع سعر البيع']]
+    [78, 'شركة استيراد وتصدير', 'corp', '🚢', ['شحنة', 'بلد', 'جمارك', 'تكلفة وصول'], ['تكلفة الشحن زادت → راجع سعر البيع']],
+    [79, 'تأجير وتعبئة أسطوانات غاز', 'logi', '🛢️', ['نوع الأسطوانة', 'عدد', 'تأمين', 'تاريخ الرجوع'], ['أسطوانة متأخرة → نبّه العميل']],
+    [80, 'عقد صيانة دورية', 'service', '📆', ['عميل', 'نوع المعدة', 'دورية الزيارة', 'قيمة العقد'], ['زيارة فات ميعادها → جدولها']],
+    [81, 'تصنيع بطلب', 'corp', '🏭', ['منتج', 'كمية', 'خامات', 'ميعاد التسليم'], ['خامة ناقصة → وقّف الأمر قبل التسليم']],
+    [90, 'بقالة وسوبر ماركت', 'retail', '🛒', ['باركود', 'صلاحية', 'كمية', 'سعر'], ['صنف قرب ينتهي → اطلب']],
+    [91, 'صيانة دورية باشتراك', 'service', '🔄', ['عميل', 'باقة', 'عدد زيارات', 'تجديد'], ['اشتراك قرب يخلص → جدّده']]
   ];
 
   var DEFS = T.map(function (r) {
@@ -209,8 +214,82 @@
     bindPicker();
   }
 
+
+  /* ===== اختيار النوع جوه معالج الإعداد: كل الأنواع، بحث، عائلات، و«نشاط تاني» في الآخر ===== */
+  var TC = { q: '', fam: 'all', sel: '' };
+  function tcList() {
+    var q = (TC.q || '').trim();
+    var out = DEFS.filter(function (d) {
+      if (TC.fam !== 'all' && d.fam !== TC.fam) return false;
+      if (q && (d.name + ' ' + d.famName).indexOf(q) < 0) return false;
+      return true;
+    });
+    if (!out.length) return '<div style="padding:16px;color:var(--text-2);font-size:12.5px">مفيش نوع بالاسم ده — جرّب كلمة تانية أو اختار «نشاط تاني» تحت.</div>';
+    return out.map(function (d) {
+      var on = TC.sel === d.name;
+      return '<button type="button" class="tc-item' + (on ? ' on' : '') + '" data-tc="' + d.id + '">' +
+        '<span class="tc-ic">' + d.ic + '</span>' +
+        '<span class="tc-nm">' + esc(d.name) + '</span>' +
+        '<span class="tc-fm">' + esc(d.famName) + '</span></button>';
+    }).join('');
+  }
+  function chooseHtml(selName) {
+    TC.sel = selName || TC.sel || '';
+    var chips = '<button type="button" class="qchip' + (TC.fam === 'all' ? ' on' : '') + '" data-tcfam="all">الكل (' + fmt(DEFS.length) + ')</button>' +
+      Object.keys(FAM).map(function (k) {
+        return '<button type="button" class="qchip' + (TC.fam === k ? ' on' : '') + '" data-tcfam="' + k + '">' + FAM[k].ic + ' ' + esc(FAM[k].name) + '</button>';
+      }).join('');
+    return '<div id="tcWrap">' +
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+      '<div style="font-size:12px;color:var(--text-2)">النشاط</div>' +
+      '<span class="chip gold" id="tcSel">' + (TC.sel ? esc(TC.sel) : 'لسه مختارش') + '</span>' +
+      '<span class="chip">' + fmt(DEFS.length) + ' نوع</span></div>' +
+      '<input class="input" id="tcSearch" placeholder="دوّر على نوع نشاط… (بقالة، صيدلية، ورشة، كافيه…)" value="' + esc(TC.q) + '" style="margin-bottom:8px">' +
+      '<div class="qchips" style="margin-bottom:8px">' + chips + '</div>' +
+      '<div id="tcList" class="tc-list">' + tcList() + '</div>' +
+      '<button type="button" class="tc-other" data-tcother="1">➕ نشاط تاني — مش في القايمة</button>' +
+      '</div>';
+  }
+  function bindChoose(onPick) {
+    var wrap = document.getElementById('tcWrap');
+    if (!wrap) return;
+    function paint() {
+      var l = document.getElementById('tcList');
+      if (l) l.innerHTML = tcList();
+      var s = document.getElementById('tcSel');
+      if (s) s.textContent = TC.sel || 'لسه مختارش';
+      document.querySelectorAll('[data-tcfam]').forEach(function (b) {
+        b.classList.toggle('on', b.getAttribute('data-tcfam') === TC.fam);
+      });
+      document.querySelectorAll('[data-tc]').forEach(function (b) {
+        var d = byId(b.getAttribute('data-tc'));
+        b.classList.toggle('on', !!d && d.name === TC.sel);
+        b.onclick = function () {
+          var dd = byId(b.getAttribute('data-tc'));
+          if (!dd) return;
+          TC.sel = dd.name;
+          paint();
+          if (onPick) onPick(dd);
+        };
+      });
+      var oth = document.querySelector('[data-tcother]');
+      if (oth) oth.onclick = function () {
+        TC.sel = 'نشاط تاني';
+        paint();
+        if (onPick) onPick({ id: '', name: 'نشاط تاني', famName: '', core: 'retail' });
+      };
+    }
+    var inp = document.getElementById('tcSearch');
+    if (inp) inp.oninput = function () { TC.q = this.value; var v = this.value; paint(); var n = document.getElementById('tcSearch'); if (n) { n.value = v; n.focus(); } };
+    document.querySelectorAll('[data-tcfam]').forEach(function (b) {
+      b.onclick = function () { TC.fam = b.getAttribute('data-tcfam'); paint(); };
+    });
+    paint();
+  }
+
   window.QVerticals = {
     all: DEFS, families: FAM, cores: CORES, current: current, byId: byId,
-    picker: picker, detail: detail, bindPicker: bindPicker, repaint: repaint
+    picker: picker, detail: detail, bindPicker: bindPicker, repaint: repaint,
+    chooseHtml: chooseHtml, bindChoose: bindChoose
   };
 })();
