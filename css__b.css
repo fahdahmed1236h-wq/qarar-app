@@ -79,6 +79,8 @@
 /* ===== عنوان الشاشة: شرطة بلون القسم ===== */
 #view .page-head h1{position:relative;padding-right:14px;padding-inline-start:0}
 #view .page-head h1:before{content:"";position:absolute;right:0;left:auto;top:50%;transform:translateY(-50%);width:4px;height:20px;border-radius:2px;background:var(--sec)}
+/* الشريطة البرتقالية كانت فوق أول حرف في العنوان — بنسيب لها مساحة */
+#view .page-head h1{position:relative;padding-inline-start:20px!important}
 
 /* ===== كارت المؤشر: شريط بلون القسم على الحرف، والرقم أسود ===== */
 #view .kpi{position:relative;overflow:hidden}
