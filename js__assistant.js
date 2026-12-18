@@ -1,0 +1,135 @@
+/* QARAR 2 — المساعد: محادثة عربية على بيانات المحل نفسه.
+   بيشتغل من غير إنترنت بقواعد محلية على أرقامك؛ ولما يتحط مفتاح خدمة ذكاء اصطناعي بيبقى الرد منها.
+   كل رد مربوط بأرقام المحل — مفيش كلام عام. القرار في الآخر لصاحب المحل. */
+(function () {
+  var KEY = 'assistant.chat';
+  function load() { try { return window.QStore.kv(KEY) || { items: [] }; } catch (e) { return { items: [] }; } }
+  function save(d) { try { window.QStore.setKv(KEY, d); } catch (e) {} return d; }
+  function fmt(n) { return (Math.round(Number(n) || 0)).toLocaleString('en-US'); }
+  function money(n) { var v = Math.round(Number(n) || 0); return '\u2066' + (v < 0 ? '-' : '') + fmt(Math.abs(v)) + '\u2069 ج'; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+  function num(v) { var n = Number(String(v == null ? '' : v).replace(/[^\d.-]/g, '')); return isFinite(n) ? n : 0; }
+  function norm(v) {
+    return String(v || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim();
+  }
+
+  /* ===== سياق المحل: كل رقم بيتجاب من بيانات المستخدم ===== */
+  function context() {
+    var D = {};
+    try { D = window.QD.load(); } catch (e) {}
+    var items = (D.items || []).map(function (i) {
+      return { n: i.name, qty: num(i.stock), price: num(i.price), cost: num(i.cost), daily: num(i.daily), unit: i.unit || '', cat: i.cat || '' };
+    });
+    var orders = D.orders || [];
+    var month = new Date().toISOString().slice(0, 7);
+    var monthOrders = orders.filter(function (o) { return String(o.at || o.date || '').slice(0, 7) === month; });
+    var salesMonth = monthOrders.reduce(function (a, o) { return a + num(o.total); }, 0);
+    var expenses = (D.expenses || []).reduce(function (a, x) { return a + num(x.amount); }, 0);
+    var emps = [];
+    try { emps = window.QOps ? window.QOps.employees('') : []; } catch (e) {}
+    var payroll = emps.filter(function (e) { return e.status !== 'مشي'; }).reduce(function (a, e) { return a + num(e.salary); }, 0);
+    var rep = null;
+    try { rep = window.QOps ? window.QOps.todayReport() : null; } catch (e) {}
+    return {
+      activity: (D.profile || {}).activity || '', shop: (D.profile || {}).shop || '',
+      items: items, low: items.filter(function (i) { return i.qty <= 5; }),
+      ordersCount: orders.length, salesMonth: salesMonth, expenses: expenses,
+      emps: emps, payroll: payroll, report: rep,
+      topItem: items.slice().sort(function (a, b) { return b.price * b.daily - a.price * a.daily; })[0] || null,
+      deadItem: items.filter(function (i) { return !i.daily && i.qty > 0; })[0] || null
+    };
+  }
+
+  /* ===== ردود محلية على أرقام المحل (بتشتغل أوفلاين) ===== */
+  function answerLocal(q) {
+    var C = context(), s = norm(q);
+    var has = function () { for (var i = 0; i < arguments.length; i++) { if (s.indexOf(norm(arguments[i])) > -1) return true; } return false; };
+
+    if (has('خلص', 'نواقص', 'ناقص', 'اطلب ايه', 'مخزون')) {
+      if (!C.low.length) return 'مفيش صنف تحت الحد دلوقتي. عندك ' + fmt(C.items.length) + ' صنف، وأقل واحد فيهم لسه فوق الحد.';
+      var lines = C.low.slice(0, 6).map(function (i) { return '• ' + i.n + ' — فاضل ' + fmt(i.qty) + ' ' + i.unit + ' (سعر ' + money(i.price) + ')'; });
+      return 'دي الأصناف اللي قربت تخلص (' + fmt(C.low.length) + ' صنف):\n' + lines.join('\n') +
+        '\nالسبب: الكمية الحالية أقل من أو تساوي ٥. القرار ليك: اطلبهم ولا تستنى.';
+    }
+    if (has('اعمل ايه', 'الشهر ده', 'خطه', 'خطط', 'ازود')) {
+      var out = [];
+      if (C.low.length) out.push('١) اشترِ ' + fmt(C.low.length) + ' صنف قرب يخلص — دي أول حاجة بتوقف البيع.');
+      if (C.deadItem) out.push('٢) «' + C.deadItem.n + '» عندك منه ' + fmt(C.deadItem.qty) + ' ومبيتباعش — اعمل عليه عرض بدل ما يقعد.');
+      if (C.salesMonth > 0) out.push('٣) مبيعات الشهر ' + money(C.salesMonth) + ' — لو المصاريف ' + money(C.expenses) + '، الباقي ' + money(C.salesMonth - C.expenses) + ' قبل المرتبات.');
+      if (C.payroll) out.push('٤) مرتبات الشهر ' + money(C.payroll) + ' على ' + fmt(C.emps.filter(function (e) { return e.status !== 'مشي'; }).length) + ' موظف.');
+      if (!out.length) out.push('لسه مفيش بيانات كفاية. سجّل أصنافك ومبيعاتك الأول، وأنا أحسبلك خطة.');
+      return out.join('\n');
+    }
+    if (has('اعلي مرتب', 'اغلي مرتب', 'مرتب', 'رواتب', 'مرتبات')) {
+      if (!C.emps.length) return 'مفيش موظفين مسجلين. استورد ملف إكسل من شاشة الموظفين وأنا أحسب المرتبات.';
+      var top = C.emps.slice().sort(function (a, b) { return num(b.salary) - num(a.salary); })[0];
+      var active = C.emps.filter(function (e) { return e.status !== 'مشي'; });
+      return 'أعلى مرتب: ' + top.name + ' — ' + money(top.salary) + ' (' + (top.role || 'موظف') + ').\n' +
+        'إجمالي مرتبات الشهر: ' + money(C.payroll) + ' على ' + fmt(active.length) + ' موظف شغال، و' + fmt(C.emps.length - active.length) + ' مشي/إجازة.\n' +
+        'القرار مش عندي: لو المرتبات عالية بالنسبة لمبيعاتك (' + money(C.salesMonth) + ')، شوف مين بيجيب شغل أكتر.';
+    }
+    if (has('حاضر', 'غايب', 'حضور', 'اليوم', 'شيفت')) {
+      if (!C.report) return 'مفيش بيانات حضور لسه. سجّلها من شاشة الموظفين.';
+      var r = C.report;
+      return 'حضور النهاردة: حاضر ' + fmt(r.present) + ' · غايب ' + fmt(r.absent) + ' · متأخر ' + fmt(r.late) +
+        ' · خلّصوا شيفتين ' + fmt(r.twoShifts) + ' · لسه مسجلوش ' + fmt(r.none) + '.\n' +
+        'أجر اليوم المستحق: ' + money(r.due) + ' من ' + fmt(r.total) + ' موظف شغال.';
+    }
+    if (has('مبيعات', 'بعنا', 'ايراد', 'دخل')) {
+      return 'مبيعات الشهر: ' + money(C.salesMonth) + ' من ' + fmt(C.ordersCount) + ' طلب مسجل.\n' +
+        'المصاريف: ' + money(C.expenses) + ' · المرتبات: ' + money(C.payroll) + '.\n' +
+        'الصافي قبل أي حاجة تانية: ' + money(C.salesMonth - C.expenses - C.payroll) + '.';
+    }
+    if (has('اصناف', 'عدد الاصناف', 'كام صنف')) {
+      return 'عندك ' + fmt(C.items.length) + ' صنف في المخزون، منهم ' + fmt(C.low.length) + ' تحت الحد.';
+    }
+    if (has('اجيب', 'اشتري', 'مورد')) {
+      if (!C.low.length) return 'مش محتاج تجيب حاجة دلوقتي — مفيش صنف تحت الحد.';
+      return 'اللي يستاهل تجيبه دلوقتي: ' + C.low.slice(0, 5).map(function (i) { return i.n; }).join(' · ') +
+        '.\nالسبب: دي الأصناف اللي كميتها أقل من ٥. متجيبش حاجة تانية قبل ما تشوف حركتها.';
+    }
+    if (has('مين يسيب', 'افصل', 'امشي', 'موظف مش')) {
+      var low = C.emps.filter(function (e) { return e.status !== 'مشي'; });
+      if (!low.length) return 'مفيش موظفين مسجلين تحكم عليهم.';
+      return 'مش هقرر مكانك، بس دي الأرقام اللي تحكم بيها: عندك ' + fmt(low.length) + ' موظف شغال بإجمالي مرتبات ' + money(C.payroll) +
+        '. قارن كل واحد بالشغل اللي بيجيبه من شاشة «مكسب الموظفين» — اللي شغله أقل من مرتبه فترة طويلة، القرار قرارك.';
+    }
+    /* رد افتراضي: يوضح اللي يعرفه */
+    return 'أنا شايف بيانات محلك: ' + (C.activity || 'نشاطك') + ' · ' + fmt(C.items.length) + ' صنف · ' +
+      fmt(C.ordersCount) + ' طلب · مبيعات الشهر ' + money(C.salesMonth) + ' · ' + fmt(C.emps.length) + ' موظف.\n' +
+      'اسألني مثلاً: «إيه اللي بيخلص عندي؟» · «أعمل إيه الشهر ده؟» · «مين بياخد أعلى مرتب؟» · «حضور النهاردة؟»';
+  }
+
+  /* ===== الشاشة ===== */
+  function render() {
+    var d = load();
+    var msgs = d.items.map(function (m) {
+      return '<div class="asg-msg ' + (m.role === 'user' ? 'me' : 'bot') + '"><div class="asg-b">' + esc(m.text).replace(/\n/g, '<br>') + '</div>' +
+        '<div class="asg-t">' + (m.role === 'user' ? 'إنت' : 'المساعد') + '</div></div>';
+    }).join('') || '<div class="asg-empty">ابدأ بسؤال زي «إيه اللي بيخلص عندي؟» — الرد كله بأرقام محلك.</div>';
+    return '<div class="page-head"><div><h1>المساعد</h1><div class="desc">محادثة على بيانات محلك — بتشتغل من غير نت، وبتفهم أرقامك.</div></div></div>' +
+      '<div class="panel asg"><div class="asg-log" id="asgLog">' + msgs + '</div>' +
+      '<div class="asg-in"><input class="input" id="asgInput" placeholder="اسأل عن مخزونك، مبيعاتك، مرتباتك…"><button class="btn primary" id="asgSend">إرسال</button></div>' +
+      '<div class="asg-hint">أمثلة: إيه اللي بيخلص عندي؟ · أعمل إيه الشهر ده؟ · مين بياخد أعلى مرتب؟ · حضون النهاردة؟</div></div>';
+  }
+
+  function bind() {
+    var inp = document.getElementById('asgInput'), btn = document.getElementById('asgSend');
+    if (!inp || !btn) return;
+    function send() {
+      var q = (inp.value || '').trim();
+      if (!q) return;
+      var d = load();
+      d.items.push({ role: 'user', text: q, at: new Date().toISOString() });
+      d.items.push({ role: 'bot', text: answerLocal(q), at: new Date().toISOString() });
+      save(d);
+      window.QShell.go('assistant');
+    }
+    btn.onclick = send;
+    inp.onkeydown = function (e) { if (e.key === 'Enter') send(); };
+    var log = document.getElementById('asgLog');
+    if (log) log.scrollTop = log.scrollHeight;
+  }
+
+  window.QAssistant = { render: render, bind: bind, ask: answerLocal, context: context };
+})();

@@ -306,3 +306,19 @@ td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
 @media (max-width:600px){ .qcat-list{max-height:40vh} .qcat-m{font-size:11px} }
 
 .qcat-top .chip{white-space:nowrap;flex:0 0 auto}
+
+/* ===== المساعد: محادثة ===== */
+.asg{padding:0;overflow:hidden}
+.asg-log{padding:14px;max-height:56vh;overflow:auto;display:flex;flex-direction:column;gap:10px;background:var(--surface-2)}
+.asg-msg{display:flex;flex-direction:column;gap:3px;max-width:82%}
+.asg-msg.me{align-self:flex-start;align-items:flex-start}
+.asg-msg.bot{align-self:flex-end;align-items:flex-end}
+.asg-b{padding:10px 13px;border-radius:14px;font-size:13.5px;line-height:1.9;white-space:normal}
+.asg-msg.bot .asg-b{background:var(--surface);border:1px solid var(--border)}
+.asg-msg.me .asg-b{background:linear-gradient(180deg,#EA580C,#C2410C);color:#fff}
+.asg-t{font-size:10.5px;color:var(--text-2)}
+.asg-in{display:flex;gap:8px;padding:12px;border-top:1px solid var(--border)}
+.asg-in .input{flex:1 1 auto;min-width:0}
+.asg-hint{padding:0 12px 12px;font-size:11px;color:var(--text-2)}
+.asg-empty{padding:18px;text-align:center;color:var(--text-2);font-size:12.5px}
+@media (max-width:600px){ .asg-log{max-height:52vh} .asg-msg{max-width:92%} }
