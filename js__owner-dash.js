@@ -605,7 +605,7 @@
     }
 
     var kpis = '<div class="odx-kpis odx-kpis-5">' +
-      kpiCard('مبيعات النهارده (قبل الضريبة)', M(t.sales), 'امبارح ' + M(S.yesterday.sales)) +
+      kpiCard((window.QInvoices && window.QInvoices.stats && window.QInvoices.stats().tax > 0 ? 'مبيعات النهارده (قبل الضريبة)' : 'مبيعات النهارده'), M(t.sales), 'امبارح ' + M(S.yesterday.sales)) +
       kpiCard('ربح النهارده', M(t.profit), t.sales > 0 ? 'هامش ' + P(t.profit / t.sales, true) : 'مفيش مبيعات لسه', t.profit < 0) +
       kpiCard('مصاريف النهارده', M(t.expenses), t.expenses > 0 ? 'بنود مستحقة النهارده' : 'مفيش بند مستحق النهارده') +
       kpiCard('صافي النهارده', M(t.net), 'مبيعات ناقص مصاريف', t.net < 0) +
