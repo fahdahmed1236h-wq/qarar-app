@@ -149,7 +149,7 @@
 
   function followUp(q) {
     var t = norm(q);
-    if (!/^(و|ثم|طيب|طب|وبعدين|امال|يعني)\b/.test(t) && t.split(' ').length > 4) return false;
+    if (!/^(و|ثم|طيب|طب|وبعدين|امال|يعني)/.test(t) && t.split(' ').length > 4) return false;
     return /الشهر اللي فات|الشهر الماضي|الشهر ده|النهارده|امبارح|الاسبوع|اخر \d+ يوم|التاني|التانيه|اللي بعده|كمان|برضه/.test(t);
   }
 
@@ -195,6 +195,7 @@
       if (ef.length > 1) return askOne('أكتر من موظف بالاسم ده: ' + ef.slice(0, 4).map(function (x) { return x.name; }).join(' · ') + '. مين فيهم؟');
     }
 
+    if (bi.id === 'why') { remember({ period: per.key }); return explainLast(per); }
     if (bi.id && bi.score >= 5) { remember({ intent: bi.id, entity: MEM.entity, period: per.key }); return run(bi.id, per, MEM.entity, isWhy); }
     if (isWhy) { remember({ intent: 'profit' }); return explainProfit(per); }
 
@@ -231,10 +232,31 @@
       case 'employee': if (entity) { var e2 = emps().filter(function (e) { return e.name === entity; })[0]; if (e2) return employeeCard({ name: e2.name, role: e2.role, salary: num(e2.salary), status: e2.status, code: (window.QTeam && window.QTeam.codeOf) ? window.QTeam.codeOf(e2.id) : '' }); }
         return 'اكتب اسم الموظف بعد كلمة «موظف» أو كوده (EMP-01).';
       case 'tasks': return window.QTeam ? tasksAnswer() : 'مهام الفريق مش محمّلة.';
+      case 'why': return explainLast(per);
       case 'plan': return window.QAdvisor ? window.QAdvisor.planMonth() : 'محرك الخطط مش محمّل.';
       case 'help': return 'أقدر أقولك: مبيعات أي فترة · صافي الربح وتفصيله · المصاريف · المرتبات · المستحقات · الأصناف اللي هتخلص · أي صنف أو عميل أو مورد أو موظف بالاسم · خطة الشهر · مهام الفريق.\nوأقدر أنفّذ: تغيير سعر · إضافة صنف · مصروف · مسح صنف · مهمة لموظف · إضافة موظف — بمعاينة وتأكيد وتراجع.';
       default: return askOne('مش متأكد إيه بالظبط — تحب مبيعات، ولا الأصناف اللي هتخلص، ولا صافي الربح؟');
     }
+  }
+
+  /* «ليه؟» = فسّر آخر إجابة بالأرقام */
+  function explainLast(per) {
+    var it = MEM.intent;
+    if (it === 'sales' || it === 'why' || !it) return explainSales(per);
+    if (it === 'expenses') {
+      var ex = expensesOf(per);
+      if (!ex.list.length) return 'مفيش مصاريف في ' + per.label + ' عشان أفسّرها.';
+      return '**تفصيل مصاريف ' + per.label + '**\n' + ex.list.slice(0, 8).map(function (x) { return '• ' + (x.type || 'بند') + ' — ' + money(num(x.amount)) + (x.date ? ' (' + arD(x.date) + ')' : ''); }).join('\n') + '\nالإجمالي ' + money(ex.total) + '.';
+    }
+    if (it === 'payroll') {
+      var pr = payrollOf();
+      return '**تفصيل المرتبات**\n' + pr.list.map(function (e) { return '• ' + e.name + ' — ' + money(num(e.salary)) + (e.role ? ' (' + e.role + ')' : ''); }).join('\n') + '\nالإجمالي ' + money(pr.total) + '.';
+    }
+    if (it === 'dues') {
+      var du = duesOf();
+      return '**تفصيل المستحقات**\n' + (du.list.length ? du.list.map(function (c) { return '• ' + c.name + ' — ' + money(c.due); }).join('\n') : 'مفيش') + '\nالإجمالي ' + money(du.total) + '.';
+    }
+    return explainProfit(per);
   }
 
   function tasksAnswer() {
