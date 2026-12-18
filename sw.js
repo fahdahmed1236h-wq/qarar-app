@@ -2,7 +2,7 @@
    الملفات ببصمة محتوى (?v=hash) فالكاش-فيرست آمن، وصفحة HTML بتيجي من الشبكة الأول. */
 var CACHE = 'qarar-sw-2';
 
-var SHELL = ['./', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png'];
+var SHELL = ['./', './manifest.json', './icon-192.png', './icon-512.png', './icon-180.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(

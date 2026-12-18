@@ -6,7 +6,7 @@
 <title>قرار — منصة تشغيل وقرار</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#EA580C">
-<link rel="apple-touch-icon" href="icons__icon-180.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="قرار">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -100,6 +100,7 @@
   <aside class="sidebar" id="sidebar">
     <div class="side-head">
       <div class="mark">ق</div><b>قرار</b><span class="ver">v2.0</span>
+      <button class="icon-btn side-close" id="sideClose" title="اقفل القائمة" aria-label="اقفل القائمة">✕</button>
     </div>
     <div class="side-scroll" id="navList"></div>
     <div class="side-foot">
@@ -108,6 +109,7 @@
       <button class="icon-btn" id="btnOut" title="خروج" aria-label="خروج"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg></button>
     </div>
   </aside>
+  <div class="side-backdrop" id="sideBackdrop"></div>
   <div class="main">
     <header class="topbar">
       <button class="icon-btn" id="btnMenu" style="display:none" title="القائمة">☰</button>

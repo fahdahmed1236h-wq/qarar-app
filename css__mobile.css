@@ -103,3 +103,13 @@
   /* التاريخ يلف بدل ما يتقص: «15 ديسمبر 2026» لازم يبان كامل */
   .cod-tbl td.dt{white-space:normal;line-height:1.5}
 }
+
+/* ===== منيو الموبايل: يفتح، يتقفل بزرار، بتكة برّه، وبزرار الرجوع ===== */
+.side-close{display:none;margin-inline-start:auto;font-size:14px;line-height:1}
+.side-backdrop{display:none}
+@media (max-width:1024px){
+  .side-close{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9px}
+  .side-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:55;opacity:0;pointer-events:none;transition:opacity .18s}
+  body.side-open .side-backdrop{opacity:1;pointer-events:auto}
+  body.side-open{overflow:hidden}
+}

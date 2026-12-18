@@ -1775,12 +1775,43 @@
   window.__qarar2 = { go: go };
   window.QShellRefresh = function () { try { D = window.QD.load(); M = window.QD.metrics(D); renderNav(); } catch (e) {} };
 
+  /* ===== منيو الموبايل: فتح/قفل واضح، وزر الرجوع يقفله الأول ===== */
+  function sideOpen() {
+    var sb = document.getElementById('sidebar');
+    if (!sb) return;
+    sb.classList.add('open');
+    document.body.classList.add('side-open');
+    try { history.pushState({ side: 1 }, ''); } catch (e) {}
+  }
+  function sideClose(fromPop) {
+    var sb = document.getElementById('sidebar');
+    if (!sb) return;
+    var was = sb.classList.contains('open');
+    sb.classList.remove('open');
+    document.body.classList.remove('side-open');
+    if (was && !fromPop) { try { if (history.state && history.state.side) history.back(); } catch (e) {} }
+  }
+  function sideToggle() {
+    var sb = document.getElementById('sidebar');
+    if (!sb) return;
+    if (sb.classList.contains('open')) sideClose(false); else sideOpen();
+  }
+  window.__sideOpen = sideOpen;
+  window.__sideClose = sideClose;
+  window.addEventListener('popstate', function () { sideClose(true); });
+
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-go]');
-    if (t) { go(t.getAttribute('data-go')); return; }
+    if (t) { go(t.getAttribute('data-go')); sideClose(false); return; }
     if (e.target.closest('#btnBrief')) { if (window.QBrief) window.QBrief.show(); return; }
-    if (e.target.closest('#btnMenu')) { document.getElementById('sidebar').classList.toggle('open'); return; }
+    if (e.target.closest('#btnMenu')) { sideToggle(); return; }
+    if (e.target.closest('#sideClose')) { sideClose(false); return; }
+    if (e.target.closest('#sideBackdrop')) { sideClose(false); return; }
     if (e.target.closest('#btnOut')) { window.QAuth.clear(); if (window.QIDs) window.QIDs.clear(); window.QAuth.showAuth(); }
+  });
+  /* Escape كمان */
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { try { sideClose(false); } catch (e2) {} }
   });
 
   /* ===== البحث الشامل: بالعميل والموبايل والصنف — من طبقة القراءة ===== */
