@@ -139,18 +139,53 @@
   }
 
   /* ===== الترقيم: متسلسل، ومابيكررش رقم اتحجز قبل كده حتى لو اتلغى ===== */
+  /* ===== ترقيم واحد للفاتورة في كل التطبيق: INV-2026-0001 =====
+     عدّاد واحد مشترك مع فواتير الكاشير (QDocs 'INV')، ومابنعيدش ترقيم أي فاتورة قديمة. */
+  function usedNo(no) {
+    var q = String(no || '');
+    if (!q) return true;
+    var hit = false;
+    try { hit = (db().items || []).some(function (x) { return String(x.no) === q; }); } catch (e) {}
+    if (!hit) { try { hit = retailList().some(function (x) { return String(x.no) === q; }); } catch (e) {} }
+    return hit;
+  }
+  function yearMax(y) {
+    var mx = 0, re = new RegExp('^INV-' + y + '-(\\d+)$');
+    [db().items || [], retailList()].forEach(function (list) {
+      (list || []).forEach(function (x) {
+        var m = String(x && x.no || '').match(re);
+        if (m) { var v = Number(m[1]); if (v > mx) mx = v; }
+      });
+    });
+    return mx;
+  }
   function nextNo(d) {
+    var y = new Date().getFullYear();
+    if (window.QDocs && window.QDocs.next) {
+      var no = '', n = 0, guard = 0;
+      do {
+        no = window.QDocs.next('INV');
+        n = Number(String(no).split('-').pop()) || 0;
+      } while (usedNo(no) && ++guard < 500);
+      d.seq = n;
+      return { n: n, no: no };
+    }
+    /* احتياطي لو وحدة المستندات مش محمّلة */
     var used = {}, mx = 0;
     d.items.forEach(function (x) {
       if (x && x.n) { used[x.n] = 1; if (num(x.n) > mx) mx = num(x.n); }
     });
-    var n = Math.max(num(d.seq), mx) + 1;
-    while (used[n]) n++;
-    d.seq = n;
-    var pre = d.settings.prefix || 'INV';
-    return { n: n, no: pre + '-' + String(n).padStart(4, '0') };
+    var n2 = Math.max(num(d.seq), mx) + 1;
+    while (used[n2]) n2++;
+    d.seq = n2;
+    return { n: n2, no: 'INV-' + y + '-' + String(n2).padStart(4, '0') };
   }
-  function peekNo() { var d = db(); var s = d.seq; var r = nextNo(d); d.seq = s; return r.no; }
+  function peekNo() {
+    var y = new Date().getFullYear();
+    var cand = (window.QDocs && window.QDocs.peek) ? window.QDocs.peek('INV') : '';
+    if (cand && !usedNo(cand)) return cand;
+    return 'INV-' + y + '-' + String(yearMax(y) + 1).padStart(4, '0');
+  }
 
   /* ===== إنشاء وتعديل ===== */
   function cleanLines(lines) {

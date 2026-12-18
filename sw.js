@@ -1,6 +1,6 @@
 /* QARAR 2 — Service Worker: التطبيق يفتح ويشتغل من غير نت.
    الملفات ببصمة محتوى (?v=hash) فالكاش-فيرست آمن، وصفحة HTML بتيجي من الشبكة الأول. */
-var CACHE = 'qarar-sw-3628f64b';
+var CACHE = 'qarar-sw-12048a18';
 
 var SHELL = ['./', './manifest.json', './icon-192.png', './icon-512.png', './icon-180.png'];
 
