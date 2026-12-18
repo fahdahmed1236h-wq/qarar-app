@@ -208,7 +208,11 @@
     var p = plans(typeId);
     if (!p.type) return head('خطط', 'النوع مش معروف') + '<div class="panel" style="padding:16px">اختار نوع النشاط من الإعدادات عشان تشوف خططك.</div>';
     if (!p.list.length) return head('خطط — ' + (p.type.name || ''), 'خطط النمو') +
-      '<div class="panel" style="padding:16px">النوع ده لسه مالهوش خطط معرّفة.</div>';
+      '<div class="panel" style="padding:22px;text-align:center">' +
+        '<div style="font-size:13.5px;color:var(--text-2);line-height:1.9;margin-bottom:12px">النوع ده لسه مالهوش خطط معرّفة. خطط النمو بتتبني من نشاطك انت — سجّل أصنافك وفواتيرك الأول وهتظهر لوحدها.</div>' +
+        '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
+        '<button class="btn primary sm" data-go="invoices">افتح الفواتير</button>' +
+        '<button class="btn ghost sm" data-go="items-pro">الأصناف</button></div></div>';
     var ev = evaluate(typeId);
     var readyN = ev.filter(function (x) { return x.ready; }).length;
     var body = GROUPS.map(function (g) {

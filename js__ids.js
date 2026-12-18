@@ -201,7 +201,7 @@
 
     if (!mine.length) {
       return '<div class="page-head"><div><h1>المهام والشات</h1><div class="desc">كل مهمة ليها شاتها لوحدها، مربوط بالـ ID.</div></div></div>' +
-        '<div class="panel"><div style="padding:26px;text-align:center;color:var(--muted)">مفيش مهام لسه.' +
+        '<div class="panel"><div style="padding:26px;text-align:center;color:var(--muted)">مفيش مهام لسه.<div style="margin-top:12px"><button class="btn primary sm" data-go="teamtasks">اعمل مهمة</button></div>' +
         (isOwner ? ' اعمل مهمة من الإعدادات.' : '') + '</div></div>';
     }
     var selId = window.__qTaskSel;

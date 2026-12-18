@@ -225,7 +225,10 @@
       '<div style="display:flex;gap:8px;align-items:center"><span class="chip gold">' + fmt(list.length) + ' خطة</span></div></div>';
     if (!list.length) {
       return head + '<div class="panel" style="padding:24px;text-align:center;font-size:13.5px;color:var(--text-2);line-height:1.9">' +
-        'مفيش بيانات كفاية عشان أطلع خطط. سجّل أصنافك وفواتيرك الأول — كل خطة هنا بتتحسب من أرقامك انت، مش من قوالب جاهزة.</div>';
+        'مفيش بيانات كفاية عشان أطلع خطط. سجّل أصنافك وفواتيرك الأول — كل خطة هنا بتتحسب من أرقامك انت، مش من قوالب جاهزة.' +
+        '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px">' +
+        '<button class="btn primary sm" data-go="invoices">افتح الفواتير</button>' +
+        '<button class="btn ghost sm" data-go="items-pro">الأصناف</button></div></div>';
     }
     return head + list.map(card).join('');
   }
