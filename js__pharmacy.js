@@ -13,14 +13,14 @@
   function K() { try { return window.QBranch ? window.QBranch.key(KEY) : KEY; } catch (e) { return KEY; } }
 
   /* ---------- التخزين ---------- */
-  function blank() { return { settings: { name: 'صيدلية النور', phone: '0233334444', addr: 'شارع الوحدة — إمبابة', lowStock: 10, nearDays: 90, deadDays: 60 }, seeded: false, items: [], sales: [], rx: [], log: [] }; }
+  function blank() { return { settings: { name: 'صيدلية', phone: '', addr: '', lowStock: 10, nearDays: 90, deadDays: 60 }, seeded: false, items: [], sales: [], rx: [], log: [] }; }
   function load() {
     var p = null;
     try { p = window.QStore.kv(K()); } catch (e) {}
     if (!p || typeof p !== 'object') p = blank();
     p.settings = Object.assign(blank().settings, p.settings || {});
     p.items = p.items || []; p.sales = p.sales || []; p.rx = p.rx || []; p.log = p.log || [];
-    if (!p.seeded) { seed(p); p.seeded = true; save(p); }
+    if (!p.seeded) { p.seeded = true; save(p); } /* مفيش بيانات وهمية: بنبدأ فاضي */
     return p;
   }
   function save(p) { try { window.QStore.setKv(K(), p); } catch (e) {} return p; }
@@ -368,7 +368,7 @@
         '<div class="foot"><span>' + esc(p.settings.name) + '</span><span class="go">فتح ←</span></div></div>';
     }).join('');
 
-    return head('نظرة عامة — الصيدلية', esc(p.settings.name) + ' · ' + esc(p.settings.addr) + ' · ' + new Date().toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }),
+    return head('نظرة عامة — الصيدلية', [p.settings.name, p.settings.addr, new Date().toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })].filter(function(x){return String(x||'').trim()}).map(esc).join(' · '),
       '<button class="btn" data-go="pharm-stock">المخزون</button><button class="btn primary" data-go="pharm">بيع جديد</button>',
       '<span class="chip gold">' + esc(window.QMethods ? window.QMethods.badge() : '') + '</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +

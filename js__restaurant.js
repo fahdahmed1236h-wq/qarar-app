@@ -24,7 +24,7 @@
 
   function blank() {
     var cafe = isCafe();
-    return { settings: { name: cafe ? 'كافيه النخيل' : 'مطعم الشرق', phone: '0237778888', addr: 'شارع فيصل — الجيزة',
+    return { settings: { name: cafe ? 'كافيه' : 'مطعم', phone: '', addr: '',
         waitWarn: cafe ? 10 : 20, deadDays: 30 },
       seeded: false, demoType: '', ing: [], dishes: [], orders: [], log: [] };
   }
@@ -34,10 +34,11 @@
     if (!p || typeof p !== 'object') p = blank();
     p.settings = Object.assign(blank().settings, p.settings || {});
     p.ing = p.ing || []; p.dishes = p.dishes || []; p.orders = p.orders || []; p.log = p.log || [];
-    var untouched = !p.orders.length && p.log.length <= 1;
-    if (!p.seeded || (p.demoType && p.demoType !== NM() && untouched)) {
-      if (p.seeded) { p.ing = []; p.dishes = []; p.orders = []; p.log = []; }
-      seed(p); p.seeded = true; p.demoType = NM(); save(p);
+    /* مفيش بيانات وهمية: بنبدأ فاضي. أي بيانات قديمة اتزرعت قبل كده بتتشال أول مرة بس،
+       وبعدها مفيش أي زرع تلقائي. */
+    if (!p.seeded) { p.seeded = true; p.demoType = NM(); save(p); }
+    else if (p.demoType && p.demoType !== NM() && !p.orders.length) {
+      p.ing = []; p.dishes = []; p.log = []; p.demoType = NM(); save(p);
     }
     return p;
   }
@@ -446,7 +447,7 @@
         '<div class="foot"><span>' + esc(p.settings.name) + '</span><span class="go">فتح ←</span></div></div>';
     }).join('');
 
-    return head(L().hub, esc(p.settings.name) + ' · ' + esc(p.settings.addr) + ' · ' + (window.QAr ? window.QAr.date(new Date()) : ''),
+    return head(L().hub, [p.settings.name, p.settings.addr, (window.QAr ? window.QAr.date(new Date()) : '')].filter(function(x){return String(x||'').trim()}).map(esc).join(' · '),
       '<button class="btn" data-go="rest-kitchen">' + L().kitchen + '</button><button class="btn primary" data-go="rest">طلب جديد</button>',
       '<span class="chip gold">' + esc(window.QMethods ? window.QMethods.badge() : '') + '</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +

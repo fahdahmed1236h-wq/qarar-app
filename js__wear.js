@@ -403,7 +403,7 @@
         '<div class="stats">' + m.st.map(function (s) { return '<div><b class="num">' + s[0] + '</b><span>' + esc(s[1]) + '</span></div>'; }).join('') + '</div>' +
         '<div class="foot"><span>' + esc(p.settings.name) + '</span><span class="go">فتح ←</span></div></div>';
     }).join('');
-    return head('نظرة عامة — المحل', esc(p.settings.name) + ' · ' + esc(p.settings.addr) + ' · ' + (window.QAr ? window.QAr.date(new Date()) : ''),
+    return head('نظرة عامة — المحل', [p.settings.name, p.settings.addr, (window.QAr ? window.QAr.date(new Date()) : '')].filter(function(x){return String(x||'').trim()}).map(esc).join(' · '),
       '<button class="btn" data-go="wear-stock">المخزون</button><button class="btn primary" data-go="wear">بيع جديد</button>',
       '<span class="chip gold">' + esc(window.QMethods ? window.QMethods.badge() : '') + '</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
