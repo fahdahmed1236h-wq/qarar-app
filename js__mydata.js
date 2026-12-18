@@ -272,11 +272,19 @@
       '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl"><thead><tr>' +
       '<th style="width:22%">الصنف</th><th style="width:14%">الفئة</th><th style="width:11%">التكلفة</th><th style="width:11%">سعر البيع</th><th style="width:11%">المخزون</th><th style="width:10%">بيع/يوم</th><th style="width:16%">المورد</th><th style="width:5%"></th>' +
       '</tr></thead><tbody>' + itemRows + '</tbody></table></div>' +
+      (function () {
+        var sg = []; try { sg = window.QSuggest ? window.QSuggest.for((window.QVerticals.current() || {}).name || '') : []; } catch (eS) {}
+        if (!sg.length) return '';
+        return '<div style="padding:10px 18px 0" class="q-sug"><div class="q-sug-t">اقتراحات من نشاطك — دوس على واحد يتعبّى الصف</div>' +
+          '<div class="q-sug-list">' + sg.map(function (x, i) {
+            return '<button type="button" class="q-sug-b" data-msug="' + i + '"><b>' + esc(x.n) + '</b><span>' + esc(String(x.p)) + ' ج · ' + esc(x.u) + '</span></button>';
+          }).join('') + '</div></div>';
+      })() +
       '<div style="padding:12px 18px;border-top:1px solid var(--border);display:grid;grid-template-columns:1.4fr 1fr .8fr .8fr .8fr 1.2fr;gap:8px;align-items:end">' +
-      '<label><div class="fl">صنف جديد</div><input class="input" id="niName" placeholder="اسم الصنف"></label>' +
+      '<label><div class="fl">صنف جديد</div><input class="input" id="niName" placeholder="' + esc((function () { var g = []; try { g = window.QSuggest ? window.QSuggest.for((window.QVerticals.current() || {}).name || '') : []; } catch (e) {} return g.length ? ('مثال: ' + g[0].n) : 'اسم الصنف'; })()) + '"></label>' +
       '<label><div class="fl">الفئة</div><input class="input" id="niCat" placeholder="' + esc((window.QShell && window.QShell.catHint) ? window.QShell.catHint() : 'فئة الصنف') + '"></label>' +
-      '<label><div class="fl">التكلفة</div><input class="input num" id="niCost" inputmode="decimal"></label>' +
-      '<label><div class="fl">البيع</div><input class="input num" id="niPrice" inputmode="decimal"></label>' +
+      '<label><div class="fl">التكلفة</div><input class="input num" id="niCost" inputmode="decimal" placeholder="' + esc((function () { var g = []; try { g = window.QSuggest ? window.QSuggest.for((window.QVerticals.current() || {}).name || '') : []; } catch (e) {} return g.length ? String(g[0].co) : ''; })()) + '"></label>' +
+      '<label><div class="fl">البيع</div><input class="input num" id="niPrice" inputmode="decimal" placeholder="' + esc((function () { var g = []; try { g = window.QSuggest ? window.QSuggest.for((window.QVerticals.current() || {}).name || '') : []; } catch (e) {} return g.length ? String(g[0].p) : ''; })()) + '"></label>' +
       '<label><div class="fl">المخزون</div><input class="input num" id="niStock" inputmode="decimal"></label>' +
       '<div style="display:flex;align-items:flex-end;gap:8px"><button class="btn primary" id="niAdd">ضيف الصنف</button><div id="niMsg" class="qdate-hint"></div></div></div></div>' +
 
@@ -296,6 +304,19 @@
   }
 
   function bind() {
+    (function () {
+      var sg = []; try { sg = window.QSuggest ? window.QSuggest.for((window.QVerticals.current() || {}).name || '') : []; } catch (e) {}
+      document.querySelectorAll('[data-msug]').forEach(function (b) {
+        b.onclick = function () {
+          var x = sg[Number(b.getAttribute('data-msug'))]; if (!x) return;
+          if ($('niName')) $('niName').value = x.n;
+          if ($('niCat')) $('niCat').value = x.c;
+          if ($('niCost')) $('niCost').value = x.co;
+          if ($('niPrice')) $('niPrice').value = x.p;
+          document.querySelectorAll('[data-msug]').forEach(function (bb) { bb.classList.toggle('on', bb === b); });
+        };
+      });
+    })();
     var mgRun = $('mgRun');
     if (mgRun) mgRun.onclick = function () {
       if (!confirm('هيتم أخذ نسخة احتياطية تلقائية، وبعدها تحويل صور الشغلات القديمة لمخزن الملفات. نكمل؟')) return;

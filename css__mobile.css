@@ -278,3 +278,14 @@ td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
 @media (max-width:600px){
   .kpi .v{white-space:nowrap;max-width:100%}
 }
+
+/* ===== اقتراحات الصنف الجديدة: أصناف وأسعار ووحدات من النشاط نفسه ===== */
+.q-sug{margin-bottom:12px}
+.q-sug-t{font-size:11.5px;color:var(--text-2);margin-bottom:6px;line-height:1.6}
+.q-sug-list{display:flex;gap:6px;flex-wrap:wrap}
+.q-sug-b{display:flex;flex-direction:column;gap:2px;align-items:flex-start;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font:inherit;cursor:pointer;text-align:start}
+.q-sug-b b{font-size:12.5px}
+.q-sug-b span{font-size:11px;color:var(--text-2)}
+.q-sug-b:hover{background:var(--surface)}
+.q-sug-b.on{border-color:var(--gold);box-shadow:0 0 0 2px rgba(216,183,120,.28)}
+@media (max-width:600px){ .q-sug-b{flex:1 1 46%} }

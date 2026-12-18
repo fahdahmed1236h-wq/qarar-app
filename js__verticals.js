@@ -123,12 +123,19 @@
   function byId(id) { return DEFS.filter(function (d) { return d.id === id; })[0] || null; }
   function byName(name) { return DEFS.filter(function (d) { return d.name === name; })[0] || null; }
 
+  /* تعريف محايد لأي نشاط مش في القايمة («نشاط تاني»): بيع ومخزون عام، مش عيادة ولا أي نوع تاني بالغلط */
+  function neutralDef(act) {
+    var base = CORES.retail;
+    return { id: 'v0', n: 0, name: act || 'نشاطي', fam: 'retail', famName: 'نشاطك', ic: '🏪', tone: 'blue',
+      core: 'retail', coreName: base.name, fields: ['باركود', 'وحدة قياس'], rules: [],
+      screens: base.screens.slice(), reports: ['تقارير الشهر', 'الأصناف الأعلى'], status: 'next' };
+  }
   function current() {
     var act = '';
     try { act = (window.QD.load().profile || {}).activity || ''; } catch (e) {}
     var d = byName(act);
     if (d) return d;
-    return byId('v41');
+    return neutralDef(act);
   }
 
   /* شاشة أنواع الأنشطة: 78 نوع، بحث، عائلات، وكل نوع بيعرض اللي بيجيبه */
