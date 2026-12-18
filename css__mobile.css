@@ -126,3 +126,24 @@
 .tc-other{display:block;width:100%;margin-top:8px;padding:11px;border:1px dashed var(--border-strong);border-radius:10px;background:transparent;color:var(--text);font:inherit;font-size:13px;cursor:pointer}
 .tc-other:hover{background:var(--surface-2)}
 @media (max-width:600px){ .tc-list{max-height:240px} .tc-item{padding:11px 12px;font-size:13.5px} }
+
+/* ===== تحسين الخط والالتفاف (فهد ١:٠٦) ===== */
+:root{ --fs-body:15px; }
+body{font-size:15px;line-height:1.75;-webkit-text-size-adjust:100%;text-rendering:optimizeLegibility}
+h1,h2,h3,h4{line-height:1.35;letter-spacing:0;text-wrap:balance}
+p,li,dd,dt,figcaption,blockquote,.desc,.panel,.kpi .d,.qm-note,.qdate-hint{text-wrap:pretty}
+p,li{line-height:1.85}
+.kpi .d,.panel-head h2,.nav-item,.btn{text-wrap:pretty}
+/* الكلام يلتف حسب المساحة بدل ما يتقطع */
+td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
+  overflow-wrap:break-word;word-break:normal;hyphens:none}
+.btn,.chip,.tag{white-space:normal}
+.num,.mono,td.num,th.num{white-space:nowrap}
+/* الأزرار متبقاش كلمة سطر */
+.btn{min-height:34px;line-height:1.5}
+@media (max-width:600px){
+  body{font-size:15px;line-height:1.8}
+  .btn{min-height:40px;font-size:14px}
+  .panel{padding:0}
+  .kpi .d{font-size:12px;line-height:1.6}
+}
