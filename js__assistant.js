@@ -60,6 +60,7 @@
   function answerLocal(q) {
     var adv = askAdvisor(q);
     if (adv) return adv;
+    try { if (window.QEcho) { var e = window.QEcho.answer(q); if (e) return e; } } catch (eE) {}
     var C = context(), s = norm(q);
     var has = function () { for (var i = 0; i < arguments.length; i++) { if (s.indexOf(norm(arguments[i])) > -1) return true; } return false; };
 
