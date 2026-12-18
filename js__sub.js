@@ -12,7 +12,7 @@
     trial: { id: 'trial', name: 'تجربة', price: 0, days: 14, code: 'T', short: 'كل حاجة مفتوحة 14 يوم' },
     basic: { id: 'basic', name: 'أساسية', price: 399, days: 30, code: 'B', short: 'البيع والمخزون والفلوس' },
     pro: { id: 'pro', name: 'احترافية', price: 699, days: 30, code: 'P', short: 'كل حاجة + الخطط والتدقيق' },
-    branch: { id: 'branch', name: 'فرع إضافي', price: 599, days: 30, code: 'R', short: 'فرع تاني بنفس مميزات الاحترافية' }
+    branch: { id: 'branch', name: 'متقدمة', price: 599, days: 30, code: 'R', short: '1500 صنف · 10 موظفين · 3 فروع' }
   };
 
   var FEATURES = [
@@ -218,7 +218,7 @@
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
       '<input id="subOwnerCode" class="input" type="password" placeholder="كود المالك" style="width:170px" />' +
       '<select id="subOwnerPlan" class="input" style="width:150px">' +
-      '<option value="basic">أساسية — 399</option><option value="pro">احترافية — 699</option><option value="branch">فرع إضافي — 599</option>' +
+      '<option value="basic">أساسية — 399</option><option value="pro">احترافية — 699</option><option value="branch">متقدمة — 599</option>' +
       '</select>' +
       '<input id="subOwnerMonths" class="input" type="number" min="1" max="24" value="1" style="width:80px" />' +
       '<button class="btn" id="subGen">ولّد مفتاح</button>' +
