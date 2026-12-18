@@ -69,8 +69,10 @@
     if (barcode && d.items.some(function (x) { return x.barcode === barcode; })) return { ok: false, msg: 'الباركود مستخدم لصنف تاني' };
     var it = { id: uid('IT'), sku: String(o.sku || '').trim() || ('SKU-' + String(d.items.length + 1).padStart(4, '0')),
       name: name, variant: o.variant || {}, barcode: barcode, unit: o.unit || 'قطعة',
-      stock: num(o.stock), cost: num(o.cost), priceRetail: num(o.priceRetail), priceWholesale: num(o.priceWholesale),
-      cat: String(o.cat || 'من الكاشير'), price: num(o.priceRetail), daily: 0, days: 999, supplier: String(o.supplier || ''),
+      stock: num(o.stock), cost: num(o.cost),
+      priceRetail: num(o.priceRetail != null ? o.priceRetail : o.price),
+      priceWholesale: num(o.priceWholesale != null ? o.priceWholesale : (o.priceRetail != null ? o.priceRetail : o.price)),
+      cat: String(o.cat || 'من الكاشير'), price: num(o.priceRetail != null ? o.priceRetail : o.price), daily: 0, days: 999, supplier: String(o.supplier || ''),
       created: nowIso() };
     if (d.items.some(function (x) { return x.sku === it.sku; })) it.sku = it.sku + '-' + String(d.items.length + 1);
     d.items.push(it); saveItems(d);
