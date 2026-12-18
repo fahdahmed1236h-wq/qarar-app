@@ -51,7 +51,7 @@
       return 'دي الأصناف اللي قربت تخلص (' + fmt(C.low.length) + ' صنف):\n' + lines.join('\n') +
         '\nالسبب: الكمية الحالية أقل من أو تساوي ٥. القرار ليك: اطلبهم ولا تستنى.';
     }
-    if (has('اعمل ايه', 'الشهر ده', 'خطه', 'خطط', 'ازود')) {
+    if (has('اعمل ايه', 'الشهر ده', 'خطه', 'خطط', 'ازود') && !has('مرتب', 'رواتب', 'مرتبات', 'راتب', 'المرتبات')) {
       var out = [], adv = [];
       if (C.low.length) adv.push('اشترِ ' + fmt(C.low.length) + ' صنف قرب يخلص — دي أول حاجة بتوقف البيع.');
       if (C.deadItem) adv.push('«' + C.deadItem.n + '» عندك منه ' + fmt(C.deadItem.qty) + ' ومبيتباعش — اعمل عليه عرض بدل ما يقعد.');
@@ -107,9 +107,9 @@
     var d = load();
     var msgs = d.items.map(function (m) {
       return '<div class="asg-msg ' + (m.role === 'user' ? 'me' : 'bot') + '"><div class="asg-b">' + esc(m.text).replace(/\n/g, '<br>') + '</div>' +
-        '<div class="asg-t">' + (m.role === 'user' ? 'إنت' : 'المساعد') + '</div></div>';
+        '<div class="asg-t">' + (m.role === 'user' ? 'إنت' : 'بصيرة') + '</div></div>';
     }).join('') || '<div class="asg-empty">ابدأ بسؤال زي «إيه اللي بيخلص عندي؟» — الرد كله بأرقام محلك.</div>';
-    return '<div class="page-head"><div><h1>المساعد</h1><div class="desc">محادثة على بيانات محلك — بتشتغل من غير نت، وبتفهم أرقامك.</div></div></div>' +
+    return '<div class="page-head"><div><h1>بصيرة</h1><div class="desc">محادثة على بيانات محلك — بتشتغل من غير نت، وبتفهم أرقامك.</div></div></div>' +
       '<div class="panel asg"><div class="asg-log" id="asgLog">' + msgs + '</div>' +
       '<div class="asg-in"><input class="input" id="asgInput" placeholder="اسأل عن مخزونك، مبيعاتك، مرتباتك…"><button class="btn primary" id="asgSend">إرسال</button></div>' +
       '<div class="asg-hint">أمثلة: إيه اللي بيخلص عندي؟ · أعمل إيه الشهر ده؟ · مين بياخد أعلى مرتب؟ · حضون النهاردة؟</div></div>';
