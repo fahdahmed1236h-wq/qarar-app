@@ -162,11 +162,78 @@
     return /الشهر اللي فات|الشهر الماضي|الشهر ده|النهارده|امبارح|الاسبوع|اخر \d+ يوم|التاني|التانيه|اللي بعده|كمان|برضه/.test(t);
   }
 
+  /* ===== شخصية Echo: كلام عادي، هزار، وأسئلة عامة ===== */
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function hourNow() { return new Date().getHours(); }
+  function firstName() {
+    try {
+      var me = window.QSec && window.QSec.me ? window.QSec.me() : null;
+      var nm = String((me && me.name) || '').trim();
+      if (!nm) return '';
+      if (/محل|شركه|شركة|مؤسسه|مؤسسة|ستور|ماركت|مركز|عياده|عيادة|مطعم|كافيه|صيدليه|صيدلية|ورشه|ورشة|مكتب|مدرسه|مدرسة/.test(nm)) return '';
+      var parts = nm.split(' ').filter(function (x) { return x; });
+      return parts.length <= 2 ? parts[0] : '';
+    } catch (e) { return ''; }
+  }
+  function dayWord() {
+    var h = hourNow();
+    return h < 12 ? 'صباح الخير' : h < 18 ? 'مساء الخير' : 'مساء الخير';
+  }
+  /* حسابات سريعة: ١٢ × ٣٤ · ١٥٪ من ٢٤٠ · (١٠٠+٢٠)×٢ */
+  function calc(t) {
+    var s = String(t || '')
+      .replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); })
+      .replace(/(\d+(?:\.\d+)?)\s*٪\s*(?:من|فى|في)\s*(\d+(?:\.\d+)?)/g, '($1/100*$2)')
+      .replace(/[×xX✕]/g, '*').replace(/[÷]/g, '/').replace(/٪/g, '%');
+    var clean = s.replace(/[^0-9+\-*/().%\s]/g, '');
+    if (!/[0-9]/.test(clean) || !/[+\-*/%]/.test(clean)) return null;
+    if (clean.replace(/\s/g, '').length < 3) return null;
+    try {
+      var v = Function('"use strict";return (' + clean + ')')();
+      if (typeof v !== 'number' || !isFinite(v)) return null;
+      return v;
+    } catch (e) { return null; }
+  }
+  /* كلام عادي: بيرجع نص لو السؤال مش شغل، أو null لو شغل */
+  function smalltalk(q) {
+    var t = norm(q).replace(/[؟?!.،,]/g, ' ').replace(/\s+/g, ' ').trim();
+    var w = t.split(' ').filter(function (x) { return x; });
+    var nm = firstName();
+    var hi = nm ? ' يا ' + nm : '';
+    var short = w.length <= 8;
+    if (short && /(السلام عليكم|سلام عليكم|ازيك|ازايك|ازيك يا|عامل ايه|عامله ايه|اخبارك|ايه الاخبار|صباح الخير|صباح الفل|صباح النور|مساء الخير|مساء الفل|اهلا|هاي|هلا|مرحبا|hello|hi\b)/.test(t))
+      return pick([
+        dayWord() + hi + ' — تمام الحمد لله. أخبار المحل؟ تحب نبدأ بفلوس الشهر ولا الأصناف اللي قربت تخلص؟',
+        'أهلاً' + hi + '. أنا جاهز — اسألني أي حاجة في شغلك، أو قول لي «علمني التسعير» وأشرحلك المبدأ وأربطه بأرقامك.',
+        dayWord() + hi + '. الدنيا ماشية — نراجع حاجة معينة ولا نبدأ من نظرة سريعة على الشهر؟'
+      ]);
+    if (short && /(شكرا|متشكر|تسلم|جزاك الله|برافو|حبيبي|ربنا يخليك)/.test(t))
+      return pick([
+        'العفو' + hi + ' — ده شغلي. لو عايز نكمل، قول «الأصناف اللي هتخلص» وأنا أطلعها.',
+        'تسلم' + hi + '. تحت أمرك في أي رقم من أرقام المحل.'
+      ]);
+    if (short && /(باي|سلام|تصبح علي خير|مع السلامه|اشوفك بعدين)/.test(t))
+      return pick(['مع السلامة' + hi + ' — أنا هنا في أي وقت.', 'سلام' + hi + '. تلاقيني في التطبيق أول ما ترجع.']);
+    if (short && /(نكته|هزر|ضحكني|هزار|فرفش|ضحكه)/.test(t))
+      return pick([
+        'واحد صاحب محل بيسأل المحاسب: «أنا رابح ولا خسران؟» قاله: «لو تعرف تجاوب السؤال ده بنفسك، يبقى رابح». 😄',
+        'الزبون: «عندك اللي يريّح القلب؟» البائع: «أيوه، تقرير المخزون… كل اللي واقف بيقولك اتحرك». 😅',
+        'سألوا صاحب محل ناجح: إيه سر نجاحك؟ قال: «بطلت أقول الشهر ده أحسن من اللي فات… بقيت أفتح التقرير». 📊'
+      ]);
+    if (short && /(انت مين|اسمك ايه|انت ايه|مين انت|بتعمل ايه)/.test(t))
+      return 'أنا Echo — مساعد القرار جوه «قرار». شغلي: أقرأ أرقام محلك وأقولك تعمل إيه وليه، وأشرحلك مبادئ التشغيل (تسعير، مخزون، كاش، موظفين، عملاء). مفيش كلام عام — كل رد بأرقامك.';
+    var v = calc(t);
+    if (v !== null) return 'الحساب: **' + (Math.round(v * 1000) / 1000).toLocaleString('en-US') + '**';
+    return null;
+  }
+
   function answer(q) {
     var t = norm(q);
     var per = period(q);
     var bi = bestIntent(q);
     var isWhy = /ليه|لماذا|ازاي|اشرح|فسر|تفصيل|منين/.test(t);
+    var chat = smalltalk(q);
+    if (chat) return chat;
 
     /* متابعة: «والشهر اللي فات؟» / «والصنف التاني؟» */
     if (followUp(q) && MEM.intent && (!bi.id || bi.score < 6)) {
@@ -204,6 +271,14 @@
       if (ef.length > 1) return askOne('أكتر من موظف بالاسم ده: ' + ef.slice(0, 4).map(function (x) { return x.name; }).join(' · ') + '. مين فيهم؟');
     }
 
+    /* قاعدة المعرفة: شرح مبادئ + ربط بأرقام المحل */
+    var kb = window.QKB ? window.QKB.find(q) : { topic: null, score: 0 };
+    var teach = /اشرح|علمني|علمنى|نصيحه|نصيحة|نصايح|يعني ايه|ايه معني|تنصح|ازاي|ازاى|مبدا|مبدأ|فهمني/.test(t);
+    if (kb.topic && (teach || !bi.id || bi.score < 7 || kb.score >= 10 || kb.score > bi.score)) {
+      remember({ intent: 'kb', topic: kb.topic.id });
+      return window.QKB.text(kb.topic.id, kbVars(), teach ? 4 : 3);
+    }
+
     /* لو مفيش نية واضحة: جرّب تلاقي صنف/عميل/مورد بالاسم جوه السؤال */
     if (!bi.id || bi.score < 5) {
       var anyItem = matchByName(allItems(), q, 'name');
@@ -220,7 +295,7 @@
     if (isWhy) { remember({ intent: 'profit' }); return explainProfit(per); }
 
     /* مش فاهم: سؤال واحد ذكي */
-    return askOne('مش متأكد إيه بالظبط. تحب أقولك: (١) مبيعات ' + per.label + '، (٢) الأصناف اللي قربت تخلص، (٣) صافي الربح، ولا (٤) مين عليه فلوس؟');
+    return askOne('مش لاقي الشغلة دي في بياناتك — ممكن تكون صياغة تانية. جرّب: «مبيعات ' + per.label + '» · «الأصناف اللي هتخلص» · «صافي الربح» · «مين عليه فلوس».\nولو سؤالك عن مبدأ شغل (تسعير، مخزون، كاش، موظفين، عملاء، مشتريات) اكتب «اشرح التسعير» وأنا أفصّلها وأربطها بأرقامك.');
   }
 
   function run(intent, per, entity, isWhy) {
@@ -254,7 +329,7 @@
       case 'tasks': return window.QTeam ? tasksAnswer() : 'مهام الفريق مش محمّلة.';
       case 'why': return explainLast(per);
       case 'plan': return window.QAdvisor ? window.QAdvisor.planMonth() : 'محرك الخطط مش محمّل.';
-      case 'help': return 'أقدر أقولك: مبيعات أي فترة · صافي الربح وتفصيله · المصاريف · المرتبات · المستحقات · الأصناف اللي هتخلص · أي صنف أو عميل أو مورد أو موظف بالاسم · خطة الشهر · مهام الفريق.\nوأقدر أنفّذ: تغيير سعر · إضافة صنف · مصروف · مسح صنف · مهمة لموظف · إضافة موظف — بمعاينة وتأكيد وتراجع.';
+      case 'help': return 'أقدر أقولك: مبيعات أي فترة · صافي الربح وتفصيله · المصاريف · المرتبات · المستحقات · الأصناف اللي هتخلص · أي صنف أو عميل أو مورد أو موظف بالاسم · خطة الشهر · مهام الفريق.\nوأشرحلك مبادئ الشغل: التسعير والهامش · المخزون والدوران · الكاش فلو · الموظفين والإنتاجية · العملاء والاحتفاظ · الهالك · المشتريات · أداء الفرع · التوسع · الضرايب والمحاسبة.\nوأقدر أنفّذ: تغيير سعر · إضافة صنف · مصروف · مسح صنف · مهمة لموظف · إضافة موظف — بمعاينة وتأكيد وتراجع.';
       default: return askOne('مش متأكد إيه بالظبط — تحب مبيعات، ولا الأصناف اللي هتخلص، ولا صافي الربح؟');
     }
   }
@@ -309,6 +384,38 @@
     return 'مفيش عنصر تاني بعد «' + current + '».';
   }
   function askOne(text) { return text; }
+
+  /* أرقام المحل اللي بتتحط في شرح المبادئ */
+  function kbVars() {
+    var per = period('');
+    var s = salesOf(per), du = duesOf(), pr = payrollOf(), it = allItems(), ex = expensesOf(per);
+    var stockVal = it.reduce(function (a, i) { return a + num(i.qty) * num(i.cost); }, 0);
+    var cogs = num(s.cost);
+    var needOrder = it.filter(function (i) { return i.daily > 0 && i.cover < 7; }).length;
+    var cash = 0;
+    try { cash = window.QCash ? num(window.QCash.balance()) : 0; } catch (e) { cash = 0; }
+    if (!cash) { try { cash = num(storeK('cash.balance', 0)); } catch (e2) {} }
+    var fixed = num(ex.total);
+    var labor = num(pr.total);
+    var sales = num(s.sales);
+    return {
+      items: fmt(it.length),
+      stockValue: money(stockVal),
+      cash: money(cash),
+      dues: money(du.total),
+      customers: fmt((D().customers || []).length),
+      emps: fmt(pr.list.length),
+      payroll: money(labor),
+      laborPct: sales ? pct((labor / sales) * 100) : '—',
+      waste: money(num(storeK('waste.total', 0))),
+      cogs: money(cogs),
+      needOrder: fmt(needOrder),
+      supplierDue: money(num((D().suppliers || []).reduce(function (a, x) { return a + num(x.balance); }, 0))),
+      branches: fmt((D().branches || []).length || 1),
+      fixed: money(fixed),
+      cover: fixed > 0 ? (Math.round((cash / fixed) * 10) / 10).toLocaleString('en-US') : '—'
+    };
+  }
 
   window.QEcho = { answer: answer, period: period, intents: INTENTS, memory: function () { return MEM; } };
 })();
