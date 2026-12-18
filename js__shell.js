@@ -1896,10 +1896,10 @@
         );
       })(new Date(e, a, 1))),
       (u = c(new Date(e, a - 1, 1))),
-      (v = t.orders.filter(function (t) {
+      (v = (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).filter(function (t) {
         return t.date >= p;
       })),
-      (w = t.orders.filter(function (t) {
+      (w = (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).filter(function (t) {
         return t.date >= u && t.date < p;
       })),
       (m = (h = function (t) {
@@ -1923,8 +1923,8 @@
           : ""),
       (M =
         v.length +
-        " طلب الشهر · " +
-        t.orders.length +
+        " فاتورة الشهر ده · " +
+        (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).length +
         " إجمالي" +
         (f > 0 ? " · عن الشهر اللي فات" : "")),
       (S =
@@ -1956,12 +1956,12 @@
         ) +
         A(
           "مستحق على العملاء",
-          r(i.receivables),
+          r(window.QD.metrics(t).receivables),
           s(
-            t.orders.filter(function (t) {
-              return "مدفوع" !== t.status;
+            (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).filter(function (r) {
+              return r.due > 0;
             }).length,
-          ) + " طلب غير مدفوع + أرصدة افتتاحية",
+          ) + " فاتورة غير مدفوعة + أرصدة افتتاحية",
           "",
           "",
           "red",

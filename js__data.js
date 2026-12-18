@@ -160,12 +160,45 @@
   }
   function reset() { try { if (store()) store().write(null); else localStorage.removeItem('qarar2.' + KEY); } catch (e) {} return load(); }
 
+  /* مصدر المبيعات الموحّد: الفواتير لو موجودة، وإلا دفتر الطلبات — نفس ترتيب شاشة «نظرة عامة»
+     عشان الرقم يبقى واحد في كل الشاشات. */
+  function salesRows(D) {
+    var inv = null;
+    try {
+      var INV = window.QInvoices;
+      if (INV && INV.all) {
+        var all = INV.all() || [];
+        if (all.length) {
+          inv = [];
+          all.forEach(function (it) {
+            if (!it || it.status === 'ملغية') return;
+            var day = String(it.date || String(it.at || '').slice(0, 10));
+            if (!day) return;
+            var c = null;
+            try { c = INV.calc(it); } catch (e) { c = null; }
+            var total = c ? c.total : (Number(it.total) || 0);
+            var tax = c ? c.tax : (Number(it.vat) || 0);
+            var cost = (it.lines || []).reduce(function (a, l) { return a + (Number(l.cost) || 0); }, 0);
+            inv.push({ date: day, total: Math.max(0, total - tax), cost: cost, due: c ? (c.due || 0) : 0 });
+          });
+        }
+      }
+    } catch (e) { inv = null; }
+    if (inv) return inv;
+    return (D.orders || []).map(function (o) {
+      var total = Number(o.total) || 0;
+      return { date: String(o.date || ''), total: total, cost: Number(o.cost) || 0,
+        due: o.status !== 'مدفوع' ? total : 0 };
+    });
+  }
+
   function metrics(D) {
     var today = todayISO(0), month = today.slice(0, 7);
-    var mOrders = D.orders.filter(function (o) { return o.date.slice(0, 7) === month; });
+    var rows = salesRows(D);
+    var mOrders = rows.filter(function (o) { return String(o.date || '').slice(0, 7) === month; });
     var revenue = mOrders.reduce(function (a, o) { return a + o.total; }, 0);
     var cost = mOrders.reduce(function (a, o) { return a + o.cost; }, 0);
-    var ordersDue = D.orders.filter(function (o) { return o.status !== 'مدفوع'; }).reduce(function (a, o) { return a + o.total; }, 0);
+    var ordersDue = rows.filter(function (o) { return o.due > 0; }).reduce(function (a, o) { return a + o.due; }, 0);
     // رصيد افتتاحي = رصيد العميل المسجل ناقص اللي جاي من طلباته (عشان مايتحسبش مرتين)
     var opening = D.customers.reduce(function (a, c) {
       var od = D.orders.filter(function (o) { return o.customer === c.name && o.status !== 'مدفوع'; }).reduce(function (x, o) { return x + o.total; }, 0);
@@ -203,6 +236,21 @@
         if (ct && ct.suppliers) pay = Math.round(ct.dueToSuppliers);
       }
     } catch (e) {}
+    /* لو فيه فواتير، «المتبقي على العملاء» في النظرة العامة = نفس رقم شاشة الفواتير */
+    try {
+      var INVd = window.QInvoices;
+      if (INVd && INVd.all) {
+        var allD = INVd.all() || [];
+        if (allD.length) {
+          var idue = 0;
+          allD.forEach(function (it) {
+            if (!it || it.status === 'ملغية') return;
+            try { var cc = INVd.calc(it); if (cc) idue += Number(cc.due) || 0; } catch (e) {}
+          });
+          recv = Math.round(idue);
+        }
+      }
+    } catch (e) {}
     return {
       revenue: Math.round(revenue), cost: Math.round(cost), margin: revenue ? (revenue - cost) / revenue : 0,
       ordersMonth: mOrders.length, receivables: recv, payables: pay,
@@ -216,5 +264,5 @@
     };
   }
 
-  window.QD = { load: load, save: save, reset: reset, blank: blank, metrics: metrics, todayISO: todayISO };
+  window.QD = { load: load, save: save, reset: reset, blank: blank, metrics: metrics, todayISO: todayISO, salesRows: salesRows };
 })();
