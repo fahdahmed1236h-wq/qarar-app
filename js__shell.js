@@ -1912,8 +1912,12 @@
         var i = h(t),
           n = t.reduce(function (t, i) {
             return t + (i.cost || 0);
-          }, 0);
-        return i > 0 ? (i - n) / i : null;
+          }, 0),
+          miss = t.some(function (r) {
+            return r && r.costKnown === false;
+          });
+        /* لو فيه فاتورة تكلفتها مش متسجلة، الهامش مش متاح — مش بنحسبه صفر */
+        return (i > 0 && !miss) ? (i - n) / i : null;
       })(v)),
       (x = b(w)),
       (Q = f > 0 ? Math.round(((m - f) / f) * 1e3) / 10 + "٪" : ""),
@@ -1928,13 +1932,15 @@
         " إجمالي" +
         (f > 0 ? " · عن الشهر اللي فات" : "")),
       (S =
-        "تكلفة البضاعة " +
-        r(
-          v.reduce(function (t, i) {
-            return t + (i.cost || 0);
-          }, 0),
-        ) +
-        (null !== g && null !== x ? " · عن الشهر اللي فات" : "")),
+        v.some(function (r) { return r && r.costKnown === false; })
+          ? "تكلفة البضاعة مش متاحة — فيه فواتير اتسجلت قبل ما نحفظ التكلفة"
+          : "تكلفة البضاعة " +
+            r(
+              v.reduce(function (t, i) {
+                return t + (i.cost || 0);
+              }, 0),
+            ) +
+            (null !== g && null !== x ? " · عن الشهر اللي فات" : "")),
       '<div class="kpis top">' +
         A(
           "مبيعات الشهر",

@@ -178,8 +178,12 @@
             try { c = INV.calc(it); } catch (e) { c = null; }
             var total = c ? c.total : (Number(it.total) || 0);
             var tax = c ? c.tax : (Number(it.vat) || 0);
-            var cost = (it.lines || []).reduce(function (a, l) { return a + (Number(l.cost) || 0); }, 0);
-            inv.push({ date: day, total: Math.max(0, total - tax), cost: cost, due: c ? (c.due || 0) : 0 });
+            var costMissing = false;
+            var cost = (it.lines || []).reduce(function (a, l) {
+              if (!l || l.cost == null || l.cost === '') { costMissing = true; return a; }
+              return a + (Number(l.cost) || 0);
+            }, 0);
+            inv.push({ date: day, total: Math.max(0, total - tax), cost: cost, costKnown: !costMissing, due: c ? (c.due || 0) : 0 });
           });
         }
       }

@@ -71,7 +71,7 @@
 
   /* ================= الصلاحيات ================= */
   function canMoney() { try { return !window.QSec || !window.QSec.can || window.QSec.can('money'); } catch (e) { return true; } }
-  function M(v) { return canMoney() ? money(v) : '•••'; }
+  function M(v) { if (v == null) return '—'; return canMoney() ? money(v) : '•••'; }
   function P(v, dec) { return canMoney() ? pct(v, dec) : '•••'; }
 
   /* ================= مصادر البيانات ================= */
@@ -91,9 +91,15 @@
         var total = c ? c.total : num(it.total);
         var tax = c ? c.tax : num(it.vat);
         var due = c ? c.due : 0;
-        var cost = (it.lines || []).reduce(function (a, l) { return a + num(l.cost); }, 0);
+        /* تكلفة البند متجمّدة وقت إنشاء الفاتورة. الفواتير القديمة اللي اتكتبت قبل ما نخزّن
+           التكلفة مفيهاش الرقم — بنعلّمها «مش متاح» بدل ما نحسبها صفر ونطلع ربح ١٠٠٪. */
+        var costMissing = false;
+        var cost = (it.lines || []).reduce(function (a, l) {
+          if (!l || l.cost == null || l.cost === '') { costMissing = true; return a; }
+          return a + num(l.cost);
+        }, 0);
         var sales = Math.max(0, total - tax);
-        rows.push({ day: day, sales: sales, cost: cost, credit: due > 0 ? sales : 0,
+        rows.push({ day: day, sales: sales, cost: cost, costKnown: !costMissing, credit: due > 0 ? sales : 0,
           branch: it.branch || '', client: (it.customer && it.customer.name) || '', no: it.no || '' });
       });
       return { kind: 'invoices', label: 'الفواتير', rows: rows };
@@ -173,8 +179,9 @@
     /* يوم → مبيعات وتكلفة وآجل وعدد فواتير */
     var days = {}, branchRows = [];
     src.rows.forEach(function (r) {
-      var d = days[r.day] || (days[r.day] = { sales: 0, cost: 0, credit: 0, count: 0 });
+      var d = days[r.day] || (days[r.day] = { sales: 0, cost: 0, credit: 0, count: 0, costUnknown: 0 });
       d.sales += r.sales; d.cost += r.cost; d.credit += r.credit; d.count += 1;
+      if (r.costKnown === false) d.costUnknown += 1;
       if (r.branch) branchRows.push(r);
     });
 
@@ -191,15 +198,18 @@
     function stats(day) {
       var d = days[day] || { sales: 0, cost: 0, credit: 0, count: 0 };
       var e = expByDay[day] || 0;
-      return { day: day, sales: d.sales, cost: d.cost, profit: d.sales - d.cost, credit: d.credit,
+      var unk = d.costUnknown || 0;
+      return { day: day, sales: d.sales, cost: unk ? null : d.cost, costKnown: !unk, costUnknown: unk,
+        profit: unk ? null : d.sales - d.cost, credit: d.credit,
         expenses: e, net: d.sales - e, count: d.count };
     }
 
     /* الشهر الحالي */
-    var mSales = 0, mCost = 0, mCredit = 0, mCount = 0;
+    var mSales = 0, mCost = 0, mCredit = 0, mCount = 0, mCostUnknown = 0;
     Object.keys(days).forEach(function (d) {
       if (d.slice(0, 7) !== mk) return;
       mSales += days[d].sales; mCost += days[d].cost; mCredit += days[d].credit; mCount += days[d].count;
+      if (days[d].costUnknown) mCostUnknown += days[d].costUnknown;
     });
     var mExpenses = exps.reduce(function (a, x) {
       return String(dayOf(x.due)).slice(0, 7) === mk ? a + num(x.amount) : a;
@@ -232,7 +242,8 @@
       t: t, y: y, lm: lm, mk: mk,
       sourceLabel: src.label, sourceKind: src.kind,
       today: stats(t), yesterday: stats(y), lastMonth: stats(lm),
-      month: { sales: mSales, cost: mCost, profit: mSales - mCost, credit: mCredit, count: mCount, expenses: mExpenses, net: mSales - mExpenses },
+      month: { sales: mSales, cost: mCostUnknown ? null : mCost, costKnown: !mCostUnknown, costUnknown: mCostUnknown,
+        profit: mCostUnknown ? null : mSales - mCost, credit: mCredit, count: mCount, expenses: mExpenses, net: mSales - mExpenses },
       trend: trend, cost30: cost30,
       stockValue: stockValue, items: items, customers: customers, orders: orders,
       avgDailyExpense: avgDailyExpense, cash: cash, backup: backupInfo(),
@@ -240,7 +251,7 @@
     };
 
     S.health = {
-      margin: mSales > 0 ? (mSales - mCost) / mSales : null,
+      margin: (mSales > 0 && !mCostUnknown) ? (mSales - mCost) / mSales : null,
       creditRatio: mSales > 0 ? mCredit / mSales : null,
       turns: (stockValue > 0 && cost30 > 0) ? cost30 / stockValue : null,
       coverDays: (stockValue > 0 && cost30 > 0) ? stockValue / (cost30 / 30) : null,
@@ -548,7 +559,9 @@
       : 'الخزنة مفيهاش حركات مسجلة — سجّل حركة عشان الرقم يتحسب';
     return '<div class="odx-kpis odx-kpis-4">' +
       kpiCard('هامش الربح', h.margin == null ? '—' : P(h.margin, true),
-        h.margin == null ? 'مفيش مبيعات الشهر ده' : 'الشهر: ربح ' + M(S.month.profit) + ' من مبيعات ' + M(S.month.sales)) +
+        h.margin == null
+          ? ((S.month && S.month.costUnknown) ? 'تكلفة ' + fmt(S.month.costUnknown) + ' فاتورة مش متسجلة — الهامش مش متاح' : 'مفيش مبيعات الشهر ده')
+          : 'الشهر: ربح ' + M(S.month.profit) + ' من مبيعات ' + M(S.month.sales)) +
       kpiCard('نسبة الآجل', h.creditRatio == null ? '—' : P(h.creditRatio, true),
         h.creditRatio == null ? 'مفيش مبيعات الشهر ده' : 'آجل ' + M(S.month.credit) + ' من مبيعات الشهر') +
       kpiCard('دوران المخزون', h.turns == null ? '—' : (Math.round(h.turns * 100) / 100).toLocaleString('en-US') + ' مرة/شهر',
@@ -608,7 +621,9 @@
 
     var kpis = '<div class="odx-kpis odx-kpis-5">' +
       kpiCard((window.QInvoices && window.QInvoices.stats && window.QInvoices.stats().tax > 0 ? 'مبيعات النهارده (قبل الضريبة)' : 'مبيعات النهارده'), M(t.sales), 'امبارح ' + M(S.yesterday.sales)) +
-      kpiCard('ربح النهارده', M(t.profit), t.sales > 0 ? 'هامش ' + P(t.profit / t.sales, true) : 'مفيش مبيعات لسه', t.profit < 0) +
+      kpiCard('ربح النهارده', t.profit == null ? '—' : M(t.profit),
+        t.profit == null ? 'تكلفة ' + fmt(t.costUnknown) + ' فاتورة مش متسجلة — الربح مش متاح'
+          : (t.sales > 0 ? 'هامش ' + P(t.profit / t.sales, true) : 'مفيش مبيعات لسه'), t.profit != null && t.profit < 0) +
       kpiCard('مصاريف النهارده', M(t.expenses), t.expenses > 0 ? 'بنود مستحقة النهارده' : 'مفيش بند مستحق النهارده') +
       kpiCard('صافي النهارده', M(t.net), 'مبيعات ناقص مصاريف', t.net < 0) +
       kpiCard('عدد الفواتير', fmt(t.count), 'امبارح ' + fmt(S.yesterday.count)) +
