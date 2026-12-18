@@ -16,8 +16,8 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<script src="js__version.js?v=9738c7fa"></script>
-<script src="js__sync.js?v=1"></script>
+<script src="js__version.js?v=4fadb995"></script>
+<script src="js__sync.js?v=35d281d8"></script>
 <link rel="stylesheet" href="css__fonts.css?v=f93297e3">
   <link rel="stylesheet" href="css__app.css?v=fe4f607a">
   <link rel="stylesheet" href="css__themes.css?v=898ef8ff">
@@ -34,12 +34,12 @@
     <h1>قرارات التشغيل<br><span>بتتحسب</span>، مش بتتخمّن.</h1>
     <p class="lead">منصة تشغيل واحدة: طلبات، مخزون، فلوس، مشاريع، فريق — وطبقة قرار بتقولك تعمل إيه الشهر ده بالأرقام والسبب.</p>
     <div class="telemetry">
-      <div class="row"><span>الإصدار</span><b class="mono" style="letter-spacing:.06em">QARAR 2.0</b></div>
+      <div class="row"><span>الإصدار</span><b>2.0</b></div>
       <div class="row"><span>التخزين</span><b>على جهازك بس</b></div>
       <div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div>
       <div class="row"><span>حالة السيرفر</span><b style="color:#D8B778">مش متصل — نسخة محلية</b></div>
     </div>
-    <div class="auth-foot"><span>© 2026 قرار</span><span class="mono">LOCAL BUILD · NO SERVER</span></div>
+    <div class="auth-foot"><span>© 2026 قرار</span><span>نسخة محلية · بدون سيرفر</span></div>
   </div>
 
   <div class="auth-form-wrap">
@@ -49,7 +49,7 @@
         <h2>تسجيل الدخول</h2>
         <p class="sub">ادخل بحسابك على الجهاز ده.</p>
         <form id="formLogin" autocomplete="on">
-          <div class="field"><label for="liEmail">البريد الإلكتروني</label><input class="input" id="liEmail" type="email" placeholder="name@company.com" autocomplete="username" required></div>
+          <div class="field"><label for="liEmail">البريد الإلكتروني</label><input class="input" id="liEmail" type="email" placeholder="اكتب بريدك" autocomplete="username" required></div>
           <div class="field"><label for="liPass">كلمة السر</label><input class="input" id="liPass" type="password" placeholder="••••••••" autocomplete="current-password" required></div>
           <div class="err" id="liErr"></div>
           <button class="btn primary wide" type="submit" id="liBtn">دخول</button>
@@ -73,7 +73,7 @@
             <div id="suActHint" style="font-size:11.5px;color:var(--dim);margin-top:5px">التطبيق كله بيتبني على النشاط: الشاشات، الأصناف، الوحدات، والأسعار.</div>
             <div id="suActHost" class="hidden" style="margin-top:8px"></div>
           </div>
-          <div class="field"><label for="suEmail">البريد الإلكتروني</label><input class="input" id="suEmail" type="email" placeholder="name@company.com" autocomplete="email" required></div>
+          <div class="field"><label for="suEmail">البريد الإلكتروني</label><input class="input" id="suEmail" type="email" placeholder="اكتب بريدك" autocomplete="email" required></div>
           <div class="field"><label for="suPass">كلمة السر (8 حروف على الأقل)</label><input class="input" id="suPass" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
           <div class="field"><label for="suPass2">تأكيد كلمة السر</label><input class="input" id="suPass2" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
           <div class="err" id="suErr"></div>
@@ -96,7 +96,7 @@
         <h2>استرجاع الحساب</h2>
         <p class="sub">اكتب كود الاسترجاع اللي أخدته وقت إنشاء الحساب وكلمة سر جديدة.</p>
         <form id="formReset">
-          <div class="field"><label for="reEmail">البريد الإلكتروني</label><input class="input" id="reEmail" type="email" placeholder="name@company.com" required></div>
+          <div class="field"><label for="reEmail">البريد الإلكتروني</label><input class="input" id="reEmail" type="email" placeholder="اكتب بريدك" required></div>
           <div class="field"><label for="reCode">كود الاسترجاع</label><input class="input" id="reCode" type="text" placeholder="XXXX-XXXX" style="font-family:var(--mono);letter-spacing:.14em" required></div>
           <div class="field"><label for="rePass">كلمة السر الجديدة</label><input class="input" id="rePass" type="password" placeholder="••••••••" required></div>
           <div class="err" id="reErr"></div>
@@ -252,6 +252,8 @@
 <script src="js__loyalty.js?v=d09e2d66"></script>
 <script src="js__reports-center.js?v=2e959ef2"></script>
 <script src="js__stock-pro.js?v=2740c3e8"></script>
+<script src="js__notify-pro.js?v=da223c2b"></script>
+<script src="js__nav-tidy.js?v=ba30f073"></script>
 <script src="js__pwa.js?v=280cb6fd"></script>
 <script src="js__owner-dash.js?v=bef2809b"></script>
 </body>

@@ -25,7 +25,7 @@
     ['القرار', ['assistant', 'analytics']],
     ['الناس', ['employees', 'teamtasks']],
     ['إعدادات المحل', ['settings', 'branches-pro', 'subscription', 'periods', 'backup', 'security', 'mydata']],
-    ['أدوات', ['search-pro']]
+    ['أدوات', ['search-pro', 'cloud-sync']]
   ];
 
   var obs = null, busy = false;
