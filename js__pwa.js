@@ -154,8 +154,10 @@
   function register() {
     if (!('serviceWorker' in navigator)) { swState = 'unsupported'; return; }
     if (location.protocol === 'file:') { swState = 'unsupported'; return; }
-    navigator.serviceWorker.register('sw.js').then(function (reg) {
+    /* updateViaCache:'none' = ملف الـsw نفسه ما يتجابش من كاش، وبنطلب تحديث فورًا عند كل فتح */
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
       swState = reg.active ? 'active' : 'ready';
+      try { reg.update(); } catch (eU) {}
       precache();
       if (reg.installing || reg.waiting) {
         var w = reg.installing || reg.waiting;
@@ -185,6 +187,40 @@
     var c = el('pwaChip');
     if (c && !c.__bound) { c.__bound = 1; c.addEventListener('click', install); }
   }
+
+  /* نسخة جديدة من الـservice worker خدت مكان القديمة → نعيد تحميل مرة واحدة عشان الواجهة تبقى آخر نسخة */
+  try {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        try {
+          if (sessionStorage.getItem('qarar.reloaded') === '1') return;
+          sessionStorage.setItem('qarar.reloaded', '1');
+        } catch (eS) {}
+        location.reload();
+      });
+    }
+  } catch (eC) {}
+
+  /* «حدّث النسخة دلوقتي»: يمسح كل الكاش، يشيل الـservice worker، ويعيد التحميل بعنوان جديد */
+  window.__qForceUpdate = function () {
+    var go = function () { location.replace(location.pathname + '?v=' + Date.now()); };
+    try {
+      var jobs = [];
+      if (window.caches && caches.keys) {
+        jobs.push(caches.keys().then(function (ks) {
+          return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+        }));
+      }
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+          return Promise.all(rs.map(function (r) { return r.unregister(); }));
+        }));
+      }
+      if (!jobs.length) { go(); return 'reloaded'; }
+      Promise.all(jobs).then(go).catch(go);
+      return 'clearing';
+    } catch (e) { go(); return 'reloaded'; }
+  };
 
   function init() {
     chip(); net(); bind(); register();

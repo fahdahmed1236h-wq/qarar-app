@@ -1,6 +1,6 @@
 /* QARAR 2 — Service Worker: التطبيق يفتح ويشتغل من غير نت.
    الملفات ببصمة محتوى (?v=hash) فالكاش-فيرست آمن، وصفحة HTML بتيجي من الشبكة الأول. */
-var CACHE = 'qarar-sw-2';
+var CACHE = 'qarar-sw-3357466e';
 
 var SHELL = ['./', './manifest.json', './icon-192.png', './icon-512.png', './icon-180.png'];
 
@@ -48,7 +48,7 @@ self.addEventListener('fetch', function (e) {
 
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req).then(function (r) {
+      fetch(req, { cache: 'no-store' }).then(function (r) {
         var c = r.clone();
         caches.open(CACHE).then(function (x) { x.put(req, c); });
         return r;
@@ -62,7 +62,7 @@ self.addEventListener('fetch', function (e) {
   e.respondWith(
     caches.match(req).then(function (m) {
       if (m) return m;
-      return fetch(req).then(function (r) {
+      return fetch(req, { cache: 'no-store' }).then(function (r) {
         if (r && r.ok) {
           var c = r.clone();
           caches.open(CACHE).then(function (x) { x.put(req, c); });
