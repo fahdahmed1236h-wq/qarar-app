@@ -17,7 +17,7 @@
   var KINDS = ['بوابة', 'شباك', 'درابزين', 'مظلة', 'سلم', 'كريتال', 'باب حديد', 'سرير حديد'];
 
   function blank() {
-    return { settings: { name: 'ورشة الحدادة', hourRate: 45, promiseDays: 14, warrantyMonths: 12 }, seeded: false,
+    return { settings: { name: 'ورشة حدادة', hourRate: 45, promiseDays: 14, warrantyMonths: 12 }, seeded: false,
       clients: [], materials: [], jobs: [], log: [] };
   }
   function load() {
@@ -26,7 +26,7 @@
     if (!p || typeof p !== 'object') p = blank();
     p.settings = Object.assign(blank().settings, p.settings || {});
     p.clients = p.clients || []; p.materials = p.materials || []; p.jobs = p.jobs || []; p.log = p.log || [];
-    if (!p.seeded) { seed(p); p.seeded = true; save(p); }
+    if (!p.seeded) { p.seeded = true; save(p); } /* مفيش بيانات وهمية: بنبدأ فاضي */
     return p;
   }
   function save(p) { try { window.QStore.setKv(K(), p); } catch (e) {} return p; }

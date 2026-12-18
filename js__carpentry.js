@@ -22,7 +22,7 @@
   function prjWord(n) { n = Number(n) || 0; if (n === 1) return 'مشروع واحد'; if (n === 2) return 'مشروعين'; return fmt(n) + (n >= 3 && n <= 10 ? ' مشاريع' : ' مشروع'); }
 
   function blank() {
-    return { settings: { name: 'ورشة النجارة — الأمانة', phone: '0235556677', addr: 'برك الخيام — فيصل', hourRate: 60, lowQty: 2, promiseDays: 21 }, seeded: false,
+    return { settings: { name: 'ورشة نجارة', phone: '', addr: '', hourRate: 60, lowQty: 2, promiseDays: 21 }, seeded: false,
       clients: [], materials: [], projects: [], log: [] };
   }
   function load() {
@@ -31,7 +31,7 @@
     if (!p || typeof p !== 'object') p = blank();
     p.settings = Object.assign(blank().settings, p.settings || {});
     p.clients = p.clients || []; p.materials = p.materials || []; p.projects = p.projects || []; p.log = p.log || [];
-    if (!p.seeded) { seed(p); p.seeded = true; save(p); }
+    if (!p.seeded) { p.seeded = true; save(p); } /* مفيش بيانات وهمية: بنبدأ فاضي */
     return p;
   }
   function save(p) { try { window.QStore.setKv(K(), p); } catch (e) {} return p; }
@@ -427,7 +427,7 @@
         '<div class="stats">' + m.st.map(function (s) { return '<div><b class="num">' + s[0] + '</b><span>' + esc(s[1]) + '</span></div>'; }).join('') + '</div>' +
         '<div class="foot"><span>' + esc(p.settings.name) + '</span><span class="go">فتح ←</span></div></div>';
     }).join('');
-    return head('نظرة عامة — الورشة', esc(p.settings.name) + ' · ' + esc(p.settings.addr) + ' · ' + (window.QAr ? window.QAr.date(new Date()) : ''),
+    return head('نظرة عامة — الورشة', [p.settings.name, p.settings.addr, (window.QAr ? window.QAr.date(new Date()) : '')].filter(function(x){return String(x||'').trim()}).map(esc).join(' · '),
       '<button class="btn" data-go="ngr-board">المشاريع</button><button class="btn primary" data-go="ngr">مشروع جديد</button>',
       '<span class="chip gold">' + esc(window.QMethods ? window.QMethods.badge() : '') + '</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +

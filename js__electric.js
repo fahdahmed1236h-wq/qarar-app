@@ -17,7 +17,7 @@
   var KINDS = ['شقة سكنية', 'فيلا', 'محل تجاري', 'لوحة توزيع', 'إنارة حديقة', 'صيانة دورية'];
 
   function blank() {
-    return { settings: { name: 'مكتب الكهرباء', hourRate: 60, warrantyMonths: 12 }, seeded: false, parts: [], jobs: [], log: [] };
+    return { settings: { name: 'مكتب كهرباء', hourRate: 60, warrantyMonths: 12 }, seeded: false, parts: [], jobs: [], log: [] };
   }
   function load() {
     var p = null;
@@ -25,7 +25,7 @@
     if (!p || typeof p !== 'object') p = blank();
     p.settings = Object.assign(blank().settings, p.settings || {});
     p.parts = p.parts || []; p.jobs = p.jobs || []; p.log = p.log || [];
-    if (!p.seeded) { seed(p); p.seeded = true; save(p); }
+    if (!p.seeded) { p.seeded = true; save(p); } /* مفيش بيانات وهمية: بنبدأ فاضي */
     return p;
   }
   function save(p) { try { window.QStore.setKv(K(), p); } catch (e) {} return p; }
