@@ -278,6 +278,61 @@
       '<button type="button" class="tc-other" data-tcother="1">+ نشاط تاني — مش في القايمة</button>' +
       '</div>';
   }
+
+  /* ===== «نشاط تاني — مش في القايمة»: المستخدم يكتب نشاطه، والتطبيق يستنتج عائلة الشغل ===== */
+  var GUESS = [
+    { fam: 'health', words: ['عيادة', 'عياده', 'دكتور', 'طبيب', 'مستشفى', 'معمل', 'تحاليل', 'أشعة', 'اشعه', 'صيدلية', 'صيدليه', 'علاج', 'أسنان', 'اسنان', 'نظارات', 'بصريات', 'تغذية', 'تغذيه'] },
+    { fam: 'food', words: ['مطعم', 'كافيه', 'كافي', 'قهوة', 'قهوه', 'مخبز', 'فرن', 'حلويات', 'جزارة', 'جزاره', 'دواجن', 'أسماك', 'اسماك', 'خضار', 'فاكهة', 'عصائر', 'آيس', 'ايس', 'أكل', 'اكل', 'شاورما', 'فول', 'فلافل'] },
+    { fam: 'edu', words: ['مدرسة', 'مدرسه', 'حضانة', 'حضانه', 'روضة', 'روضه', 'دروس', 'كورس', 'كورسات', 'تعليم', 'تدريب', 'نادي', 'نادى', 'جيم', 'سباحة', 'سباحه', 'قيادة', 'قياده', 'سنتر', 'مركز تعليمي'] },
+    { fam: 'logi', words: ['تأجير', 'تاجير', 'شحن', 'توصيل', 'نقل', 'فندق', 'شقق', 'قاعة', 'قاعه', 'أفراح', 'افراح', 'معدات', 'سيارات للإيجار', 'غاز'] },
+    { fam: 'corp', words: ['مكتب', 'شركة', 'شركه', 'محاماة', 'محاماه', 'محاسب', 'عقارات', 'استيراد', 'تصدير', 'تسويق', 'سياحة', 'مقاولات', 'تصنيع'] },
+    { fam: 'service', words: ['ورشة', 'ورشه', 'صيانة', 'صيانه', 'تصليح', 'كهرباء', 'سباكة', 'سباكه', 'نجارة', 'نجاره', 'حدادة', 'حداده', 'تكييف', 'مغسلة', 'مغسله', 'كوافير', 'صالون', 'سبا', 'مساج', 'طباعة', 'طباعه', 'تصوير', 'استوديو', 'تنظيف'] }
+  ];
+  function guessFamily(name) {
+    var s = String(name || '');
+    for (var i = 0; i < GUESS.length; i++) {
+      for (var j = 0; j < GUESS[i].words.length; j++) {
+        if (s.indexOf(GUESS[i].words[j]) > -1) return GUESS[i].fam;
+      }
+    }
+    return 'retail';
+  }
+  function openOther(onPick) {
+    var host = document.getElementById('suActHost') || document.getElementById('tcWrap');
+    if (!host) return;
+    var fam = 'retail';
+    var box = document.createElement('div');
+    box.className = 'field';
+    box.id = 'tcOtherBox';
+    box.innerHTML = '<label>اسم نشاطك</label>' +
+      '<input class="input" id="tcOtherName" placeholder="مثال: محل بلايستيشن، مغسلة سجاد، سنتر تحفيظ…">' +
+      '<div id="tcOtherGuess" style="font-size:11.5px;color:var(--dim);margin-top:6px">اكتب اسم نشاطك وهقولك الشاشات اللي هنمشي عليها.</div>' +
+      '<button type="button" class="btn primary" id="tcOtherOk" style="margin-top:8px">كمّل بالنشاط ده</button>';
+    host.appendChild(box);
+    var nameEl = box.querySelector('#tcOtherName');
+    var guessEl = box.querySelector('#tcOtherGuess');
+    function repaintGuess() {
+      var n = (nameEl.value || '').trim();
+      if (!n) { guessEl.textContent = 'اكتب اسم نشاطك وهقولك الشاشات اللي هنمشي عليها.'; return; }
+      fam = guessFamily(n);
+      var f = FAM[fam] || FAM.retail;
+      var core = CORES[f.core] || CORES.retail;
+      guessEl.innerHTML = 'هنمشي على شاشات <b>' + core.name + '</b> — ' + core.screens.slice(0, 4).join(' · ') +
+        '.<br>لو الشاشات مش مناسبة، اختار نشاط قريب من القايمة.';
+    }
+    nameEl.oninput = repaintGuess;
+    nameEl.focus();
+    box.querySelector('#tcOtherOk').onclick = function () {
+      var n = (nameEl.value || '').trim();
+      if (n.length < 2) { nameEl.focus(); guessEl.textContent = 'اكتب اسم النشاط الأول (حرفين على الأقل).'; return; }
+      fam = guessFamily(n);
+      var f = FAM[fam] || FAM.retail;
+      TC.sel = n;
+      paint();
+      if (onPick) onPick({ id: '', name: n, famName: f.name, core: f.core });
+    };
+  }
+
   function bindChoose(onPick) {
     var wrap = document.getElementById('tcWrap');
     if (!wrap) return;
@@ -301,11 +356,7 @@
         };
       });
       var oth = document.querySelector('[data-tcother]');
-      if (oth) oth.onclick = function () {
-        TC.sel = 'نشاط تاني';
-        paint();
-        if (onPick) onPick({ id: '', name: 'نشاط تاني', famName: '', core: 'retail' });
-      };
+      if (oth) oth.onclick = function () { openOther(onPick); };
     }
     var inp = document.getElementById('tcSearch');
     if (inp) inp.oninput = function () { TC.q = this.value; var v = this.value; paint(); var n = document.getElementById('tcSearch'); if (n) { n.value = v; n.focus(); } };

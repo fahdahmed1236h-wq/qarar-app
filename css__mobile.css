@@ -110,18 +110,26 @@
 @media (max-width:900px){
   /* زرار القفل: أبيض على خلفية ظاهرة، 40px عشان الإصبع يلمسه، وفوق أي حاجة في القائمة */
   /* بالـid عشان قواعد الثيم على .icon-btn (بـ!important) مش تغلّبه */
+  /* زرار القفل: 44×44، على حد القائمة من ناحية حرف الشاشة، وبيفضل ثابت مهما نزلت في القائمة */
   #sideClose{
     display:inline-flex!important;align-items:center;justify-content:center;
-    width:40px!important;height:40px!important;min-width:40px;flex:0 0 auto;
-    border-radius:12px;position:relative;z-index:3;
-    background:rgba(255,255,255,.16)!important;
-    border:1px solid rgba(255,255,255,.34)!important;
-    color:#fff!important;font-size:17px!important;font-weight:800;
-    box-shadow:0 2px 8px rgba(0,0,0,.35);
+    width:44px!important;height:44px!important;min-width:44px;flex:0 0 auto;
+    border-radius:12px;position:relative;z-index:5;order:-1;
+    margin-inline-start:0!important;margin-inline-end:auto!important;
+    background:rgba(255,255,255,.2)!important;
+    border:1px solid rgba(255,255,255,.42)!important;
+    color:#fff!important;font-size:18px!important;font-weight:800;
+    box-shadow:0 2px 10px rgba(0,0,0,.45);
   }
-  #sideClose:hover{background:rgba(255,255,255,.24)!important}
-  #sideClose:active{background:rgba(255,255,255,.34)!important;transform:scale(.96)}
-  .side-head{position:relative;z-index:2}
+  #sideClose:hover{background:rgba(255,255,255,.28)!important}
+  #sideClose:active{background:rgba(255,255,255,.4)!important;transform:scale(.96)}
+  /* رأس القائمة ثابت فوق المحتوى: الخلفية مصمتة عشان اللي تحته ما يبانش */
+  .side-head{position:sticky!important;top:0;z-index:4;background:#111827!important;
+    box-shadow:0 1px 0 rgba(255,255,255,.08),0 6px 14px rgba(0,0,0,.35)}
+  /* القائمة نفسها مايتحركش جواها غير الجزء اللي في النص */
+  .sidebar{height:100vh;height:100dvh;max-height:100dvh;overflow:hidden}
+  .side-scroll{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .side-foot{position:relative;z-index:3;background:#111827}
   .side-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:55;opacity:0;pointer-events:none;transition:opacity .18s}
   body.side-open .side-backdrop{opacity:1;pointer-events:auto}
   body.side-open{overflow:hidden}
