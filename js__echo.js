@@ -102,6 +102,15 @@
     return scored.map(function (r) { return r.x; });
   }
   function entityIn(q, list, field) { return matchByName(list, q, field); }
+  /* مطابقة مرنة: أي كلمة في السؤال تلاقيها في الاسم (للأسئلة اللي مفيهاش «صنف/عميل») */
+  function looseMatch(list, q, field) {
+    var qw = wl(q).filter(function (w) { return w.length > 2; });
+    if (!qw.length) return [];
+    return list.filter(function (x) {
+      var nw = wl(x[field] || '');
+      return qw.some(function (w) { return nw.indexOf(w) > -1; });
+    });
+  }
 
   /* ===== بناء الردود ===== */
   function orders(per) {
@@ -198,8 +207,10 @@
     /* لو مفيش نية واضحة: جرّب تلاقي صنف/عميل/مورد بالاسم جوه السؤال */
     if (!bi.id || bi.score < 5) {
       var anyItem = matchByName(allItems(), q, 'name');
+      if (!anyItem.length) anyItem = looseMatch(allItems(), q, 'name');
       if (anyItem.length === 1) { remember({ intent: 'item', entity: anyItem[0].name }); return itemCard(anyItem[0]); }
       var anyCust = matchByName((D().customers || []).map(function (c) { return { name: c.name || '', due: num(c.due), orders: num(c.orders), revenue: num(c.revenue), phone: c.phone || '' }; }), q, 'name');
+      if (!anyCust.length) anyCust = looseMatch((D().customers || []).map(function (c) { return { name: c.name || '', due: num(c.due), orders: num(c.orders), revenue: num(c.revenue), phone: c.phone || '' }; }), q, 'name');
       if (anyCust.length === 1) { remember({ intent: 'customer', entity: anyCust[0].name }); return customerCard(anyCust[0]); }
       var anyEmp = matchByName(emps().map(function (e) { return { name: e.name || '', role: e.role || '', salary: num(e.salary), status: e.status || 'شغال', code: (window.QTeam && window.QTeam.codeOf) ? window.QTeam.codeOf(e.id) : '' }; }), q, 'name');
       if (anyEmp.length === 1) { remember({ intent: 'employee', entity: anyEmp[0].name }); return employeeCard(anyEmp[0]); }
