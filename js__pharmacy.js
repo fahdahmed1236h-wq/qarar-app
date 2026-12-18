@@ -266,7 +266,9 @@
       .map(function (c) { return '<button class="btn sm' + (tab === c[0] ? ' primary' : '') + '" data-ptab="' + c[0] + '">' + esc(c[1]) + '</button>'; }).join(' ');
 
     return head('المخزون', 'كل تشغيلة بصلاحيتها. «قرب تنتهي» = أقل من ' + fmt(p.settings.nearDays) + ' يوم. القيمة محسوبة بسعر التكلفة.',
-      '<button class="btn" data-go="pharm">رجع للبيع</button>', '<span class="chip gold">' + fmt(p.items.length) + ' تشغيلة</span>') +
+      '<button class="btn" data-go="pharm">رجع للبيع</button>' +
+      (window.QCatalog && window.QCatalog.has('صيدلية') ? '<button class="btn primary" onclick="window.__qPharmCatalog&&window.__qPharmCatalog()">كتالوج الصيدلية (' + fmt(window.QCatalog.count('صيدلية')) + ' صنف)</button>' : ''),
+      '<span class="chip gold">' + fmt(p.items.length) + ' تشغيلة</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
       kpi('قيمة المخزون', money(S.stockCost), 'بتكلفة الشراء · بيتباع ' + money(S.stockSell), 'blue') +
       kpi('قرب ينتهي', fmt(S.near), 'قيمته ' + money(S.nearValue), S.near ? 'orange' : 'green') +
@@ -530,6 +532,23 @@
   function bindAdd() {
     document.querySelectorAll('[data-padd]').forEach(function (b) { b.onclick = function () { addToBasket(this.getAttribute('data-padd')); }; });
   }
+
+  /* كتالوج الصيدلية: الأصناف المختارة بتتحول لدفعات في المخزون بسعرها وتكلفتها */
+  window.__qPharmCatalog = function () {
+    if (!window.QCatalog) return;
+    QCatalog.open('صيدلية', function (picked) {
+      var p = load(), n = 0;
+      picked.forEach(function (x) {
+        if (p.items.some(function (i) { return String(i.name).trim() === x.n; })) return;
+        p.items.push({ id: uid('IT'), name: x.n, active: '', form: x.u || '', qty: 0, cost: x.co || 0, price: x.p || 0,
+          batch: '', exp: '', supplier: '', rxOnly: false, added: today() });
+        n++;
+      });
+      save(p);
+      window.__qarar2.go('pharm-stock');
+      try { if (window.QUI && window.QUI.toast) window.QUI.toast('اتضاف ' + fmt(n) + ' صنف لكتالوج الصيدلية'); } catch (e) {}
+    });
+  };
 
   window.QPharm = { render: function (r) { return r === 'stock' ? viewStock() : r === 'rx' ? viewRx() : r === 'report' ? viewReport() : r === 'hub' ? viewHub() : viewSell(); },
     bind: bind, stats: stats, rules: rules, load: load, save: save, receipt: receipt, syncFromClinic: syncFromClinic, viewHub: viewHub };
