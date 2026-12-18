@@ -106,19 +106,19 @@
         (sup || []).map(function (sp) { return '<option value="' + esc(sp.id) + '"' + (x.partyId === sp.id ? ' selected' : '') + '>' + esc(sp.name) + '</option>'; }).join('') + '</select>';
       return '<tr><td><input class="input" data-' + key + '="' + esc(x.id) + '" data-f="name" value="' + esc(x.name) + '"' + (locked ? ' disabled' : '') + '>' +
         '<div style="font-size:10.5px;color:var(--text-3);margin-top:3px">مرجع: ' + esc(x.ref || '—') + ' · معرّف: ' + esc(x.ident || '—') + '</div></td>' +
-        '<td style="width:120px" class="num">' + money(x.amount) + '</td>' +
-        '<td style="width:110px" class="num">' + (moves ? money(moves) : '—') + '</td>' +
-        '<td style="width:120px" class="num"><b>' + money(bal) + '</b></td>' +
-        '<td style="width:120px"><select class="input" data-' + key + '="' + esc(x.id) + '" data-f="kind"' + (locked ? ' disabled' : '') + '>' + ITEM_KINDS.map(function (k) { return '<option' + (x.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></td>' +
-        '<td style="width:150px">' + partySel + '<input class="input" data-' + key + '="' + esc(x.id) + '" data-f="party" value="' + esc(x.party) + '" placeholder="اسم حر"' + (locked ? ' disabled' : '') + ' style="margin-top:4px;min-width:120px"></td>' +
-        '<td style="width:160px"><div style="font-size:10px;color:var(--text-3)">' + esc(DUE_LABEL[x.kind] || 'الاستحقاق') + '</div>' +
+        '<td style="width:120px" class="num" data-l="مبلغ افتتاحي">' + money(x.amount) + '</td>' +
+        '<td style="width:110px" class="num" data-l="تسويات وحركات">' + (moves ? money(moves) : '—') + '</td>' +
+        '<td style="width:120px" class="num" data-l="الرصيد الحالي"><b>' + money(bal) + '</b></td>' +
+        '<td style="width:120px" data-l="النوع"><select class="input" data-' + key + '="' + esc(x.id) + '" data-f="kind"' + (locked ? ' disabled' : '') + '>' + ITEM_KINDS.map(function (k) { return '<option' + (x.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></td>' +
+        '<td style="width:150px" data-l="الطرف">' + partySel + '<input class="input" data-' + key + '="' + esc(x.id) + '" data-f="party" value="' + esc(x.party) + '" placeholder="اسم حر"' + (locked ? ' disabled' : '') + ' style="margin-top:4px;min-width:120px"></td>' +
+        '<td style="width:160px" data-l="الاستحقاق"><div style="font-size:10px;color:var(--text-3)">' + esc(DUE_LABEL[x.kind] || 'الاستحقاق') + '</div>' +
         '<input class="input" data-' + key + '="' + esc(x.id) + '" data-f="due" value="' + esc(x.due ? window.QAr.date(new Date(x.due)) : '') + '" placeholder="17 ديسمبر 2026"' + (locked ? ' disabled' : '') + ' style="min-width:130px"></td>' +
-        '<td style="width:110px"><select class="input" data-' + key + '="' + esc(x.id) + '" data-f="state"' + (locked ? ' disabled' : '') + '>' + ITEM_STATES.map(function (k) { return '<option' + (x.state === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select>' +
+        '<td style="width:110px" data-l="الحالة"><select class="input" data-' + key + '="' + esc(x.id) + '" data-f="state"' + (locked ? ' disabled' : '') + '>' + ITEM_STATES.map(function (k) { return '<option' + (x.state === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select>' +
         '<div style="font-size:10px;color:var(--text-3);margin-top:3px">' + (x.stateLog && x.stateLog.length ? 'آخر تغيير: ' + esc(window.QAr.date(new Date(x.stateLog[x.stateLog.length - 1].at))) : '') + '</div></td>' +
-        '<td style="width:1%">' + (locked ? '<button class="btn sm ghost" data-' + key + 'settle="' + esc(x.id) + '">تسوية</button>' : '<button class="btn sm ghost" data-del' + key + '="' + esc(x.id) + '">حذف</button>') + '</td></tr>';
+        '<td style="width:1%" data-l="">' + (locked ? '<button class="btn sm ghost" data-' + key + 'settle="' + esc(x.id) + '">تسوية</button>' : '<button class="btn sm ghost" data-del' + key + '="' + esc(x.id) + '">حذف</button>') + '</td></tr>';
     }).join('') || '<tr><td colspan="9" style="padding:14px;color:var(--text-2)">مفيش بنود.</td></tr>';
     return '<div><div class="fl" style="margin-bottom:6px">' + title + '</div>' +
-      '<div class="tbl-wrap" style="max-height:none;overflow-x:auto"><table class="q-numrtl" style="min-width:1150px"><thead><tr>' +
+      '<div class="tbl-wrap" style="max-height:none;overflow-x:auto"><table class="q-numrtl qcards tbl-wide"><thead><tr>' +
       '<th>البيان والمرجع</th><th>مبلغ افتتاحي</th><th>تسويات وحركات</th><th>الرصيد الحالي</th><th>النوع</th><th>الطرف</th><th>الاستحقاق</th><th>الحالة</th><th></th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
       (locked ? '' : '<div style="display:flex;gap:8px;align-items:end;margin-top:8px;flex-wrap:wrap">' +

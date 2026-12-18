@@ -175,3 +175,37 @@ td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
 /* .mono كان بيفرض خط أحادي مفيهوش حروف عربية → الكلمة بتتكسر (الفايدة → الفا يدة) */
 .mono,.kpi .k span.mono,td.mono,th{font-family:var(--font)!important}
 .mono{letter-spacing:0!important}
+
+/* جداول عريضة: على الكمبيوتر عرض ثابت، وعلى الموبايل كروت */
+.tbl-wide{min-width:1150px}
+@media (max-width:600px){
+  table.qcards.tbl-wide{min-width:0!important;width:100%}
+  table.qcards tbody td[data-l=""]::before{content:none}
+  table.qcards tbody td{flex-wrap:wrap}
+  table.qcards tbody td select,table.qcards tbody td input{width:100%!important;min-width:0!important}
+}
+
+/* كروت الموبايل: الجدول ما يفرضش عرض أكبر من الشاشة */
+@media (max-width:600px){
+  .tbl-wrap:has(table.qcards){overflow-x:visible!important}
+  table.qcards{width:100%!important;max-width:100%!important;min-width:0!important}
+  table.qcards tbody,table.qcards tbody tr{width:100%!important;max-width:100%}
+  table.qcards tbody td{width:auto!important;min-width:0!important;max-width:100%}
+  table.qcards tbody td *{max-width:100%!important}
+}
+
+/* جريد مكتوب inline بأعمدة كتير بيكسر الموبايل — عمود واحد افتراضي، واتنين لما يلزم */
+@media (max-width:600px){
+  #view [style*="grid-template-columns"]{grid-template-columns:1fr!important}
+  #view [style*="grid-template-columns:1fr 1fr"]{grid-template-columns:1fr 1fr!important}
+  #view [style*="grid-template-columns:repeat(2"]{grid-template-columns:1fr 1fr!important}
+  #view [style*="grid-template-columns:1.3fr"]{grid-template-columns:1fr!important}
+  #view [style*="grid-template-columns:1.4fr"]{grid-template-columns:1fr!important}
+}
+
+/* 1fr بياخد min-content المحتوى — minmax(0,1fr) بيسمح بالتصغير */
+@media (max-width:600px){
+  #view [style*="grid-template-columns"]{grid-template-columns:minmax(0,1fr)!important}
+  #view [style*="grid-template-columns:1fr 1fr"]{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}
+  #view [style*="grid-template-columns:repeat(2"]{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}
+}
