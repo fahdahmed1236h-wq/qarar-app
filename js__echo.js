@@ -45,7 +45,7 @@
     { id: 'profit', w: ['صافي', 'ربح', 'مكسب', 'هامش', 'ربحت', 'بكسب', 'مكسبي', 'صافي الربح'] },
     { id: 'expenses', w: ['مصاريف', 'مصروف', 'صرفت', 'تكاليف', 'اجار', 'ايجار', 'كهربا', 'فاتوره', 'مصاريفي'] },
     { id: 'payroll', w: ['مرتب', 'مرتبات', 'رواتب', 'راتب', 'اجور', 'اجر', 'موظفين مرتب'] },
-    { id: 'dues', w: ['مستحق', 'مستحقات', 'عليه فلوس', 'مديونيه', 'اللي عند العملاء', 'لمين فلوس', 'دين'] },
+    { id: 'dues', w: ['مستحق', 'مستحقات', 'عليه فلوس', 'عليهم فلوس', 'مديونيه', 'مديون', 'اللي عند العملاء', 'لمين فلوس', 'دين', 'فلوس عند', 'اكتر فلوس', 'متاخرين في الدفع'] },
     { id: 'stock', w: ['مخزون', 'نواقص', 'ناقص', 'خلص', 'قرب يخلص', 'اصناف ناقصه', 'اطلب ايه', 'حد الطلب', 'المخزن'] },
     { id: 'item', w: ['صنف', 'منتج', 'بضاعه', 'كاميه', 'كام قطعه', 'فاضل كام'] },
     { id: 'customer', w: ['عميل', 'عملا', 'زبون', 'عملاء'] },
@@ -195,6 +195,15 @@
       if (ef.length > 1) return askOne('أكتر من موظف بالاسم ده: ' + ef.slice(0, 4).map(function (x) { return x.name; }).join(' · ') + '. مين فيهم؟');
     }
 
+    /* لو مفيش نية واضحة: جرّب تلاقي صنف/عميل/مورد بالاسم جوه السؤال */
+    if (!bi.id || bi.score < 5) {
+      var anyItem = matchByName(allItems(), q, 'name');
+      if (anyItem.length === 1) { remember({ intent: 'item', entity: anyItem[0].name }); return itemCard(anyItem[0]); }
+      var anyCust = matchByName((D().customers || []).map(function (c) { return { name: c.name || '', due: num(c.due), orders: num(c.orders), revenue: num(c.revenue), phone: c.phone || '' }; }), q, 'name');
+      if (anyCust.length === 1) { remember({ intent: 'customer', entity: anyCust[0].name }); return customerCard(anyCust[0]); }
+      var anyEmp = matchByName(emps().map(function (e) { return { name: e.name || '', role: e.role || '', salary: num(e.salary), status: e.status || 'شغال', code: (window.QTeam && window.QTeam.codeOf) ? window.QTeam.codeOf(e.id) : '' }; }), q, 'name');
+      if (anyEmp.length === 1) { remember({ intent: 'employee', entity: anyEmp[0].name }); return employeeCard(anyEmp[0]); }
+    }
     if (bi.id === 'why') { remember({ period: per.key }); return explainLast(per); }
     if (bi.id && bi.score >= 5) { remember({ intent: bi.id, entity: MEM.entity, period: per.key }); return run(bi.id, per, MEM.entity, isWhy); }
     if (isWhy) { remember({ intent: 'profit' }); return explainProfit(per); }
