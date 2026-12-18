@@ -157,10 +157,10 @@
     host.style.cssText = 'position:fixed;inset:0;z-index:120;background:#070B11;overflow:auto;padding:26px 22px';
     var last = w.step === STEPS.length - 1;
     host.innerHTML = '<div style="max-width:980px;margin:0 auto">' +
-      '<div style="display:flex;align-items:center;gap:12px">' +
+      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
       '<div style="width:34px;height:34px;border-radius:9px;background:linear-gradient(180deg,#D8B778,#9A7B36);display:grid;place-items:center;color:#0B0F14;font-weight:700">ق</div>' +
       '<div><div style="font-weight:700">إعداد المحل</div><div style="font-size:11.5px;color:var(--dim)">خطوة واحدة كل مرة — وتقدر تتخطى أي حاجة</div></div>' +
-      '<div style="margin-right:auto;display:flex;gap:8px"><span class="chip">حفظ محلي</span><span class="chip gold">بدون سيرفر</span></div></div>' +
+      '<div style="margin-right:auto;display:flex;gap:8px;flex-wrap:wrap"><span class="chip">حفظ محلي</span><span class="chip gold">بدون سيرفر</span></div></div>' +
       progress() +
       '<div class="panel"><div style="padding:18px">' + stepBody() + '</div></div>' +
       '<div style="display:flex;gap:8px;align-items:center;margin:16px 0 40px">' +
@@ -173,7 +173,7 @@
 
   function collect() {
     if (w.step === 0) {
-      w.profile = { shop: ($('sShop') || {}).value || '', activity: ($('sAct') || {}).value || 'بقالة', city: ($('sCity') || {}).value || '', phone: ($('sPhone') || {}).value || '' };
+      w.profile = { shop: ($('sShop') || {}).value || '', activity: ($('sAct') || {}).value || (w.profile && w.profile.activity) || '', city: ($('sCity') || {}).value || '', phone: ($('sPhone') || {}).value || '' };
     }
     if (w.step === 4) {
       w.expenses = { rent: ($('eRent') || {}).value || '', salary: ($('eSalary') || {}).value || '', bills: ($('eBills') || {}).value || '', other: ($('eOther') || {}).value || '' };
