@@ -25,7 +25,7 @@
       (pr.boq || []).forEach(function (b) { if (b.done == null) b.done = 0; });
       if ((pr.boq || []).length) pr.contract = boqTotal(pr);
     });
-    if (!p.seeded) { seed(p); p.seeded = true; save(p); }
+    if (!p.seeded) { p.seeded = true; save(p); } /* مفيش بيانات وهمية: بنبدأ فاضي */
     return p;
   }
   function save(p) { try { window.QStore.setKv(K(), p); } catch (e) {} return p; }

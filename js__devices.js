@@ -27,7 +27,7 @@
   function tWord(n) { n = Number(n) || 0; if (n === 1) return 'تذكرة واحدة'; if (n === 2) return 'تذكرتين'; return fmt(n) + (n >= 3 && n <= 10 ? ' تذاكر' : ' تذكرة'); }
 
   function blank() {
-    return { settings: { name: 'مركز النور للأجهزة', phone: '0237778899', addr: 'شارع فيصل — الجيزة', rate: 120, visitFee: 150, inspectionFee: 100, storageFeeDay: 20, warrantyScope: 'الضمان على العطل اللي اتصلح والقطعة اللي اتركبت بس — مش على كسر أو سوء استخدام أو عطل جديد.', lowQty: 1, promiseHours: 72, warrantyDays: 90 }, seeded: false,
+    return { settings: { name: 'مركز صيانة أجهزة', phone: '', addr: '', rate: 120, visitFee: 150, inspectionFee: 100, storageFeeDay: 20, warrantyScope: 'الضمان على العطل اللي اتصلح والقطعة اللي اتركبت بس — مش على كسر أو سوء استخدام أو عطل جديد.', lowQty: 1, promiseHours: 72, warrantyDays: 90 }, seeded: false,
       devices: [], parts: [], tickets: [], log: [] };
   }
   function load() {
@@ -36,7 +36,7 @@
     if (!p || typeof p !== 'object') p = blank();
     p.settings = Object.assign(blank().settings, p.settings || {});
     p.devices = p.devices || []; p.parts = p.parts || []; p.tickets = p.tickets || []; p.log = p.log || [];
-    if (!p.seeded) { seed(p); p.seeded = true; save(p); }
+    if (!p.seeded) { p.seeded = true; save(p); } /* مفيش بيانات وهمية: بنبدأ فاضي */
     return p;
   }
   function save(p) { try { window.QStore.setKv(K(), p); } catch (e) {} return p; }
@@ -703,7 +703,7 @@
         '<div class="stats">' + m.st.map(function (s) { return '<div><b class="num">' + s[0] + '</b><span>' + esc(s[1]) + '</span></div>'; }).join('') + '</div>' +
         '<div class="foot"><span>' + esc(p.settings.name) + '</span><span class="go">فتح ←</span></div></div>';
     }).join('');
-    return head('نظرة عامة — المركز', esc(p.settings.name) + ' · ' + esc(p.settings.addr) + ' · ' + (window.QAr ? window.QAr.date(new Date()) : ''),
+    return head('نظرة عامة — المركز', [p.settings.name, p.settings.addr, (window.QAr ? window.QAr.date(new Date()) : '')].filter(function(x){return String(x||'').trim()}).map(esc).join(' · '),
       '<button class="btn" data-go="dv-board">تذاكر الإصلاح</button><button class="btn primary" data-go="dv">استلام جهاز</button>',
       '<span class="chip gold">' + esc(window.QMethods ? window.QMethods.badge() : '') + '</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +

@@ -18,7 +18,7 @@
   function arD(iso) { try { return window.QAr ? window.QAr.date(new Date(iso)) : ''; } catch (e) { return ''; } }
 
   function blank() {
-    return { settings: { name: 'ورشة النور', phone: '0237778888', addr: 'شارع الملك فيصل — الجيزة', rate: 120, lowQty: 2, promiseHours: 24 }, seeded: false,
+    return { settings: { name: 'ورشة', phone: '', addr: '', rate: 120, lowQty: 2, promiseHours: 24 }, seeded: false,
       vehicles: [], parts: [], jobs: [], log: [] };
   }
   function load() {
@@ -27,7 +27,7 @@
     if (!p || typeof p !== 'object') p = blank();
     p.settings = Object.assign(blank().settings, p.settings || {});
     p.vehicles = p.vehicles || []; p.parts = p.parts || []; p.jobs = p.jobs || []; p.log = p.log || [];
-    if (!p.seeded) { seed(p); p.seeded = true; save(p); }
+    if (!p.seeded) { p.seeded = true; save(p); } /* مفيش بيانات وهمية: بنبدأ فاضي */
     return p;
   }
   function save(p) { try { window.QStore.setKv(K(), p); } catch (e) {} return p; }
@@ -433,7 +433,7 @@
         '<div class="stats">' + m.st.map(function (s) { return '<div><b class="num">' + s[0] + '</b><span>' + esc(s[1]) + '</span></div>'; }).join('') + '</div>' +
         '<div class="foot"><span>' + esc(p.settings.name) + '</span><span class="go">فتح ←</span></div></div>';
     }).join('');
-    return head('نظرة عامة — الورشة', esc(p.settings.name) + ' · ' + esc(p.settings.addr) + ' · ' + (window.QAr ? window.QAr.date(new Date()) : ''),
+    return head('نظرة عامة — الورشة', [p.settings.name, p.settings.addr, (window.QAr ? window.QAr.date(new Date()) : '')].filter(function(x){return String(x||'').trim()}).map(esc).join(' · '),
       '<button class="btn" data-go="ws-board">تذاكر الشغل</button><button class="btn primary" data-go="ws">استقبال عربية</button>',
       '<span class="chip gold">' + esc(window.QMethods ? window.QMethods.badge() : '') + '</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
