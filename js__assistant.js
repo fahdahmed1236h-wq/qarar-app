@@ -107,9 +107,9 @@
     var d = load();
     var msgs = d.items.map(function (m) {
       return '<div class="asg-msg ' + (m.role === 'user' ? 'me' : 'bot') + '"><div class="asg-b">' + esc(m.text).replace(/\n/g, '<br>') + '</div>' +
-        '<div class="asg-t">' + (m.role === 'user' ? 'إنت' : 'بصيرة') + '</div></div>';
+        '<div class="asg-t">' + (m.role === 'user' ? 'إنت' : 'Echo AI') + '</div></div>';
     }).join('') || '<div class="asg-empty">ابدأ بسؤال زي «إيه اللي بيخلص عندي؟» — الرد كله بأرقام محلك.</div>';
-    return '<div class="page-head"><div><h1>بصيرة</h1><div class="desc">محادثة على بيانات محلك — بتشتغل من غير نت، وبتفهم أرقامك.</div></div></div>' +
+    return '<div class="page-head"><div><h1>Echo AI</h1><div class="desc">محادثة على بيانات محلك — بتشتغل من غير نت، وبتفهم أرقامك.</div></div></div>' +
       '<div class="panel asg"><div class="asg-log" id="asgLog">' + msgs + '</div>' +
       '<div class="asg-in"><input class="input" id="asgInput" placeholder="اسأل عن مخزونك، مبيعاتك، مرتباتك…"><button class="btn primary" id="asgSend">إرسال</button></div>' +
       '<div class="asg-hint">أمثلة: إيه اللي بيخلص عندي؟ · أعمل إيه الشهر ده؟ · مين بياخد أعلى مرتب؟ · حضون النهاردة؟</div></div>';
