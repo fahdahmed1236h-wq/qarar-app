@@ -1,5 +1,5 @@
 /* QARAR 2 — مركز التقارير (reports-center) · مجموعة «القرار»
-   ستة تقارير من دفاتر المحل نفسه، مدى تاريخي تختاره، وتصدير CSV بيفتح في إكسل.
+   ستة تقارير من دفاتر المحل نفسه، مدى تاريخي تختاره، وتصدير ملف بيفتح في إكسل.
    بيقرا: QInvoices.all()/list()/calc() (المصدر الوحيد للفواتير) · expenses.v1 · QPayPro2.runs() · QItems.list() · QPeriod (قفل الفترات)
    مابيكتبش أي حاجة — شاشة قراءة بس. */
 (function () {
@@ -600,7 +600,7 @@
     return '<div class="panel rc-report">' +
       '<div class="panel-head"><h2>' + esc(rep.title) + '</h2><div class="spacer"></div>' +
       '<span class="chip">' + fmt(rep.rows.length) + ' صف</span>' +
-      '<button class="btn sm primary" type="button" data-rc="csv">تصدير CSV</button></div>' +
+      '<button class="btn sm primary" type="button" data-rc="csv">تصدير ملف</button></div>' +
       '<div class="rc-kpis"><div class="kpis">' + rep.kpis.map(function (x) {
         return '<div class="kpi"><div class="k"><span class="mono">' + esc(x.k) + '</span></div>' +
           '<div class="v' + (x.text ? '' : ' num') + '">' + x.v + '</div><div class="d">' + esc(x.d) + '</div></div>';
@@ -639,7 +639,7 @@
     var R = currentRange();
     if (!R.ok) {
       return '<div id="rcRoot"><div class="page-head"><div><h1>مركز التقارير</h1>' +
-        '<div class="desc">ستة تقارير من دفاتر المحل، مدى تاريخي، وتصدير CSV.</div></div></div>' +
+        '<div class="desc">ستة تقارير من دفاتر المحل، مدى تاريخي، وتصدير ملف.</div></div></div>' +
         '<div class="panel"><div class="empty"><h3>المدى مش مفهوم</h3><p>' + esc(R.msg) + '</p>' +
         '<div style="margin-top:14px"><button class="btn primary" type="button" data-rc="preset" data-k="month">رجّعني للشهر الحالي</button></div></div></div></div>';
     }
@@ -648,8 +648,8 @@
     var hasData = D.inv.length || D.exp.length || D.items.length || D.runs.length;
     var rep = REPORTS[sel].build(D);
     var head = '<div class="page-head"><div><h1>مركز التقارير</h1>' +
-      '<div class="desc">ستة تقارير من دفاتر المحل نفسه — نفس أرقام لوحة المالك، مدى تختاره، وتصدير CSV بيفتح في إكسل.</div></div>' +
-      '<div class="actions"><button class="btn primary" type="button" data-rc="csv">تصدير CSV</button></div></div>';
+      '<div class="desc">ستة تقارير من دفاتر المحل نفسه — نفس أرقام لوحة المالك، مدى تختاره، وتصدير ملف بيفتح في إكسل.</div></div>' +
+      '<div class="actions"><button class="btn primary" type="button" data-rc="csv">تصدير ملف</button></div></div>';
     if (!hasData) {
       return '<div id="rcRoot">' + head + rangeBar(R, D) +
         '<div class="panel" style="margin-top:14px"><div class="empty"><h3>مفيش بيانات في المدى ده</h3>' +

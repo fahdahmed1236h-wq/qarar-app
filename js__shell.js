@@ -79,7 +79,7 @@
     {
       g: "القرار",
       items: [
-        { id: "assistant", t: "Echo AI", ic: "chat" },
+        { id: "assistant", t: "المساعد الذكي", ic: "chat" },
         { id: "coach", t: "العقل الذكي", ic: "decide" },
         { id: "plan", t: "خطة الشهر", ic: "plan" },
         { id: "analytics", t: "التحليلات", ic: "analytics" },
@@ -222,7 +222,7 @@
     return w(r(t));
   }
   var m = {
-    assistant: "Echo AI",
+    assistant: "المساعد الذكي",
     coach: "العقل الذكي",
     subscription: "الاشتراك",
     growth: "خطط",
@@ -1631,7 +1631,7 @@
       D = [
         {
           id: "orders",
-          code: "MOD-01",
+          code: "وحدة ١",
           t: "الطلبات",
           d: "كل أمر بيع وشراء في مكان واحد",
           stats: function () {
@@ -1646,7 +1646,7 @@
         },
         {
           id: "stock",
-          code: "MOD-02",
+          code: "وحدة ٢",
           t: "المخزون",
           d: "كميات، تغطية أيام، وأصناف تحت الخطر",
           stats: function () {
@@ -1661,7 +1661,7 @@
         },
         {
           id: "customers",
-          code: "MOD-03",
+          code: "وحدة ٣",
           t: "العملاء",
           d: "أرصدة، تكرار شراء، وأعلى عملاء",
           stats: function () {
@@ -1678,7 +1678,7 @@
         },
         {
           id: "suppliers",
-          code: "MOD-04",
+          code: "وحدة ٤",
           t: "الموردين",
           d: "مهل توريد، التزام، وأرصدة",
           stats: function () {
@@ -1701,7 +1701,7 @@
         },
         {
           id: "money",
-          code: "MOD-05",
+          code: "وحدة ٥",
           t: "الفلوس",
           d: "داخل وخارج ورصيد جاري",
           stats: function () {
@@ -1711,12 +1711,12 @@
             ];
           },
           foot: function () {
-            return "تصدير Excel وCSV";
+            return "تصدير ملف إكسل";
           },
         },
         {
           id: "projects",
-          code: "MOD-06",
+          code: "وحدة ٦",
           t: "المشاريع",
           d: "ميزانية مقابل مصروف وإنجاز",
           stats: function () {
@@ -1743,7 +1743,7 @@
         },
         {
           id: "team",
-          code: "MOD-07",
+          code: "وحدة ٧",
           t: "الفريق",
           d: "أعضاء، أدوار، ومهام مفتوحة",
           stats: function () {
@@ -1765,7 +1765,7 @@
         },
         {
           id: "analytics",
-          code: "MOD-08",
+          code: "وحدة ٨",
           t: "التحليلات",
           d: "مبيعات بالفئة واتجاه 30 يوم",
           stats: function () {
@@ -1780,7 +1780,7 @@
         },
         {
           id: "plan",
-          code: "MOD-09",
+          code: "وحدة ٩",
           t: "خطة الشهر",
           d: "ارفع ملف إكسل وطلع أحسن خطة",
           stats: function () {
@@ -1790,12 +1790,12 @@
             ];
           },
           foot: function () {
-            return "رفع xlsx / csv";
+            return "رفع ملف إكسل";
           },
         },
         {
           id: "nlu",
-          code: "MOD-12",
+          code: "وحدة ١٢",
           t: "فهم الكلام",
           d: "لهجات وأرقام وإملاء غلط — يفهم من محلك",
           stats: function () {
@@ -1805,12 +1805,12 @@
             ];
           },
           foot: function () {
-            return "قواعد إحصائية offline";
+            return "قواعد إحصائية بدون إنترنت";
           },
         },
         {
           id: "decide",
-          code: "MOD-10",
+          code: "وحدة ١٠",
           t: "القرار",
           d: "قرار واحد محسوب بسببه",
           stats: function () {
@@ -1825,13 +1825,13 @@
         },
         {
           id: "settings",
-          code: "MOD-11",
+          code: "وحدة ١١",
           t: "الإعدادات",
           d: "الحساب، البيانات، والتصدير",
           stats: function () {
             return [
               ["محلي", "التخزين"],
-              ["v2.0", "الإصدار"],
+              ["2.0", "الإصدار"],
             ];
           },
           foot: function () {
@@ -2533,7 +2533,7 @@
           o(i.name) +
           '</b></div><div class="row"><span>البريد</span><b class="mono" style="letter-spacing:0">' +
           o(i.email) +
-          '</b></div><div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div><div class="row"><span>مكان التخزين</span><b>على الجهاز ده بس</b></div><div class="row"><span>مزامنة بين موبايلات</span><b style="color:var(--orange)">قريب — محتاج سيرفر</b></div><div class="row"><span>مزامنة حية مع جوجل شيت / OneDrive</span><b style="color:var(--orange)">قريب — محتاج سيرفر</b></div><div class="row"><span>APK</span><b style="color:var(--muted)">بيتثبت من المتصفح</b></div><div class="row"><span>فهم الكلام</span><b style="color:var(--muted)">بالاحصاء من بيانات محلك — مش موديل متدرب</b></div><div class="row"><span>المحل</span><b>' +
+          '</b></div><div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div><div class="row"><span>مكان التخزين</span><b>على الجهاز ده بس</b></div><div class="row"><span>مزامنة بين موبايلات</span><b style="color:var(--orange)">قريب — محتاج سيرفر</b></div><div class="row"><span>مزامنة حية مع جوجل شيت / السحابة</span><b style="color:var(--orange)">قريب — محتاج سيرفر</b></div><div class="row"><span>تطبيق أندرويد</span><b style="color:var(--muted)">بيتثبت من المتصفح</b></div><div class="row"><span>فهم الكلام</span><b style="color:var(--muted)">بالاحصاء من بيانات محلك — مش موديل متدرب</b></div><div class="row"><span>المحل</span><b>' +
           o((t.profile && t.profile.shop) || "مش متسجل") +
           '</b></div><div class="row"><span>النشاط</span><b>' +
           o((t.profile && t.profile.activity) || "—") +
@@ -2565,7 +2565,7 @@
                 : "") +
               '<div class="row"><span>بياناتك انت</span><b style="color:var(--ok)">مش هتتلمس — المسح بيمسح التجريبي بس</b></div></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn primary" id="btnPurgeDemo">امسح البيانات التجريبية</button></div><div style="font-size:11.5px;color:var(--dim);margin-top:8px">المسح بيرجّع التطبيق فاضي (مش بيرجّع داتا وهمية تانية)، والشارة «بيانات تجريبية» في الهيدر بتختفي أول ما تمسح.</div></div></div>'
             : "") +
-          '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>📥 استيراد وتصدير إكسل (أوفلاين)</h2><div class="spacer"></div><span class="chip">بدون إنترنت</span></div><div style="padding:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn primary" id="btnImport">استيراد من إكسل</button><button class="btn" id="btnExportXlsx">تصدير إكسل</button><button class="btn" id="btnPrint">اطبع / احفظ PDF</button><button class="btn" id="btnExport">تصدير JSON</button><span style="flex-basis:100%;font-size:11.5px;color:var(--dim)">الاستيراد بيقرا xlsx/xls/csv ويعرض أول 5 صفوف وتقرير أخطاء قبل الحفظ. التصدير بيعمل ملف باسم فيه تاريخ النهاردة. PDF بيطلع من نافذة الطباعة في المتصفح (احفظ كـPDF) — مفيش مكتبة PDF خارجية.</span></div></div>' +
+          '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>📥 استيراد وتصدير إكسل (أوفلاين)</h2><div class="spacer"></div><span class="chip">بدون إنترنت</span></div><div style="padding:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn primary" id="btnImport">استيراد من إكسل</button><button class="btn" id="btnExportXlsx">تصدير إكسل</button><button class="btn" id="btnPrint">اطبع / احفظ PDF</button><button class="btn" id="btnExport">تصدير JSON</button><span style="flex-basis:100%;font-size:11.5px;color:var(--dim)">الاستيراد بيقرا إكسل أو CSV ويعرض أول 5 صفوف وتقرير أخطاء قبل الحفظ. التصدير بيعمل ملف باسم فيه تاريخ النهاردة. PDF بيطلع من نافذة الطباعة في المتصفح (احفظ كـPDF) — مفيش مكتبة PDF خارجية.</span></div></div>' +
           (n && ("owner" === n.role || "manager" === n.role) && window.QIDs
             ? '<div id="ownerIdsHost">' + window.QIDs.ownerPanel() + "</div>"
             : "")
@@ -3149,8 +3149,8 @@
                   '</td><td class="num">' +
                   t.i.daily +
                   '</td><td class="num">' +
-                  t.i.lead +
-                  ' يوم</td><td class="num">' +
+                  (t.i.lead == null || t.i.lead === "" ? "—" : t.i.lead + " يوم") +
+                  '</td><td class="num">' +
                   s(t.point) +
                   '</td><td class="num"><b>' +
                   (t.orderQty ? s(t.orderQty) : "—") +
@@ -4240,7 +4240,7 @@
         return (
           L(
             "خطة الشهر",
-            "ارفع ملف الشهر (xlsx أو csv) — التحليل و«أحسن خطة» بيتولدوا من أرقامك",
+            "ارفع ملف الشهر (إكسل أو CSV) — التحليل و«أحسن خطة» بيتولدوا من أرقامك",
             '<span class="chip">محسوب محليًا</span>',
           ) + window.QPlan.render()
         );

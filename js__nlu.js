@@ -1,4 +1,4 @@
-/* QARAR 2 — فهم الكلام: لهجات + مطابقة تقريبية + أرقام بكل الصيغ (offline، بدون موديل متدرب) */
+/* QARAR 2 — فهم الكلام: لهجات + مطابقة تقريبية + أرقام بكل الصيغ (بدون إنترنت، بدون موديل متدرب) */
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
@@ -134,10 +134,10 @@
     var D = window.QD.load();
     var names = D.items.map(function (i) { return i.name; });
     return '<div class="page-head"><div><h1>فهم الكلام</h1><div class="desc">اكتب طلبك بأي لهجة أو بإملاء غلط — التطبيق يفهم من قاموس لهجات + مطابقة تقريبية على أصناف محلك.</div></div>' +
-      '<div class="actions"><span class="chip gold">MOD-12</span></div></div>' +
+      '<div class="actions"><span class="chip gold">وحدة ١٢</span></div></div>' +
       '<div class="panel" style="border-color:rgba(216,183,120,.25);background:rgba(216,183,120,.05)">' +
       '<div style="padding:11px 14px;font-size:12.5px;color:var(--text-2);display:flex;gap:9px"><span>ⓘ</span><div>' +
-      'فهم بالاحصاء من بيانات محلك + مطابقة تقريبية (Dice + Levenshtein) وقاموس لهجات — <b>مش موديل ذكاء اصطناعي متدرب</b>. كله offline جوه المتصفح، بدون سيرفر.</div></div></div>' +
+      'فهم بالاحصاء من بيانات محلك + مطابقة تقريبية (مطابقة تقريبية) وقاموس لهجات — <b>مش موديل ذكاء اصطناعي متدرب</b>. كله بدون إنترنت جوه المتصفح، بدون سيرفر.</div></div></div>' +
       '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>اكتب طلبك</h2><div class="spacer"></div><span class="chip">عربي · إنجليزي · مختلط</span></div>' +
       '<div style="padding:14px">' +
       '<textarea id="nluIn" class="input" style="height:76px;padding:10px 12px;resize:vertical" placeholder="مثال: عايز 10 تلاف برسيل ومستعجل"></textarea>' +

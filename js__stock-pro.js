@@ -925,7 +925,7 @@
       '<div class="grow"><input class="sp-in" id="spValQ" data-sp-valq="1" value="' + esc(ST.valQ) + '" placeholder="ابحث باسم الصنف أو الكود"></div>' +
       '<select class="sp-in mid" id="spValCat" data-sp-valcat="1">' + catOpts + '</select>' +
       '<button class="sp-chip' + (ST.deadOnly ? ' on' : '') + '" data-sp-act="toggle" data-v="deadOnly">الراكد (' + fmt(dead) + ' يوم)</button>' +
-      '<button class="sp-chip" data-sp-act="export">تصدير CSV</button>' +
+      '<button class="sp-chip" data-sp-act="export">تصدير ملف</button>' +
       '</div></div>' +
       (rows.length ? '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl sp-tbl"><thead><tr>' +
         '<th>الكود</th><th>الصنف</th><th>الكمية</th>' +

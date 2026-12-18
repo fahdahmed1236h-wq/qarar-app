@@ -194,7 +194,7 @@
     return '<div class="panel"><div class="panel-head"><h2>1) ارفع ملف الشهر</h2><div class="spacer"></div><span class="chip">xlsx · csv</span></div>' +
       '<div style="padding:18px">' +
       '<div id="drop" style="border:1px dashed var(--line2);border-radius:10px;padding:26px;text-align:center;cursor:pointer;transition:.15s">' +
-      '<div class="mono" style="margin-bottom:8px">DROP FILE HERE</div>' +
+      '<div class="mono" style="margin-bottom:8px">اسحب الملف هنا</div>' +
       '<div style="font-size:14px;margin-bottom:4px">اسحب ملف الشهر هنا أو اضغط للاختيار</div>' +
       '<div class="tiny" style="color:var(--dim);font-size:11.5px">الأعمدة المفهومة: اسم الصنف، الكمية المباعة، المخزون، التكلفة، سعر البيع، المهلة، المورد</div>' +
       '<input type="file" id="file" accept=".xlsx,.xls,.csv" style="display:none">' +

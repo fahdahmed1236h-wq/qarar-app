@@ -90,7 +90,7 @@
   }
   function remove(id) { var d = tasks(); d.items = d.items.filter(function (x) { return x.id !== id; }); saveTasks(d); return { ok: true }; }
 
-  /* ===== تحليلات للـEcho AI ===== */
+  /* ===== تحليلات للـالمساعد الذكي ===== */
   function workload() {
     var rs = roster().filter(function (r) { return r.status !== 'مشي'; });
     var all = list('الكل');

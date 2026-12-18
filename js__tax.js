@@ -131,7 +131,7 @@
       '<span style="font-size:12.5px;font-weight:700;color:var(--text-2)">الفترة</span>' +
       '<select class="input" id="taxMonth" style="min-width:158px;max-width:190px;height:38px">' + opts + '</select>' +
       '<span class="spacer" style="flex:1"></span>' +
-      '<button class="btn" id="taxCsv">تصدير CSV</button>' +
+      '<button class="btn" id="taxCsv">تصدير ملف</button>' +
       '<button class="btn" id="taxPrint">طباعة</button></div></div>' +
 
       '<div class="print-only" style="padding:8px 0 10px;font-size:13px;color:#333">' +

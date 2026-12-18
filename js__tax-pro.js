@@ -1,5 +1,5 @@
 /* QARAR 2 — الوحدة الضريبية (tax-pro)
-   ملخص ض.ق.م شهري · الخصم والإضافة · سجل الفواتير الضريبية · تصدير CSV.
+   ملخص ض.ق.م شهري · الخصم والإضافة · سجل الفواتير الضريبية · تصدير ملف.
    مصدر ضريبة الفواتير واحد بس: QInvoices.all()/stats() — نفس اللي شاشة «الفواتير» بتقرا منه،
    فمفيش قراءة من الكاشير ولا جمع تاني جنبه (مفيش حساب مزدوج).
    بتكتب: إعدادات المنشأة والنسبة والمدة + سطور الخصم والإضافة + تعليم الإقرار «اتقدّم» — كلها في kv taxpro.v1.
@@ -13,7 +13,7 @@
     { id: 'summary', t: 'ملخص ض.ق.م' },
     { id: 'adjust', t: 'الخصم والإضافة' },
     { id: 'log', t: 'سجل الفواتير الضريبية' },
-    { id: 'csv', t: 'تصدير CSV' }
+    { id: 'csv', t: 'تصدير ملف' }
   ];
   var MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   var st = { tab: 'summary', month: null, logMonth: '', csvMonth: null };
@@ -340,7 +340,7 @@
     return '\ufeff' + lines.join('\r\n');
   }
   function downloadCsv(m) {
-    var g = guard('export', 'تصدير CSV');
+    var g = guard('export', 'تصدير ملف');
     if (!g.ok) { toast(g.msg); return; }
     var s = summary(m);
     if (!s.count && !s.adjCount) { toast('مفيش حركة في الفترة دي'); return; }
@@ -353,7 +353,7 @@
       a.click();
       a.remove();
       setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
-      audit('تصدير CSV ضريبي ' + s.period.label, { module: 'tax-pro' });
+      audit('تصدير ملف ضريبي ' + s.period.label, { module: 'tax-pro' });
       toast('اتصدّر ملف ' + s.period.label);
     } catch (e) { toast('التصدير مش متاح في المتصفح ده'); }
   }
@@ -602,7 +602,7 @@
       '</div></div>';
   }
 
-  /* ---------- 4) تصدير CSV ---------- */
+  /* ---------- 4) تصدير ملف ---------- */
   function viewCsv() {
     var m = st.csvMonth || st.month || monthNow();
     var s = summary(m);
@@ -622,7 +622,7 @@
       return '<option value="' + x + '"' + (x === m ? ' selected' : '') + '>' + esc(monthLabel(x)) + '</option>';
     }).join('');
 
-    return '<div id="txpRoot">' + headHTML('تصدير CSV: ملف واحد فيه فواتير الفترة وحركات الخصم والإضافة والإجماليات — بأرقام لاتينية وبفاصلة عربي عشان يفتح في إكسل على طول.') +
+    return '<div id="txpRoot">' + headHTML('تصدير ملف: ملف واحد فيه فواتير الفترة وحركات الخصم والإضافة والإجماليات — بأرقام لاتينية وبفاصلة عربي عشان يفتح في إكسل على طول.') +
       tabsHTML() +
       '<div class="txp-bar"><div class="txp-mon"><span style="font-size:11.5px;color:var(--text-2)">الفترة</span>' +
       '<select class="input" id="txpCsvMonth" style="height:34px;min-width:150px">' + opts + '</select></div>' +
