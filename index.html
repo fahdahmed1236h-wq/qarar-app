@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>قرار — منصة تشغيل وقرار</title>
-<link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json?v=df8adcf9">
+<link rel="icon" href="icon-192.png?v=49ea7e44">
 <meta name="theme-color" content="#EA580C">
-<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="apple-touch-icon" href="icon-180.png?v=4ba6c72c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="قرار">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -16,13 +16,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<script src="js__version.js?v=8917d278"></script>
-<link rel="stylesheet" href="css__fonts.css?v=67021540">
-  <link rel="stylesheet" href="css__app.css?v=e860a483">
-  <link rel="stylesheet" href="css__themes.css?v=e97ed037">
+<script src="js__version.js?v=4672c26d"></script>
+<link rel="stylesheet" href="css__fonts.css?v=f93297e3">
+  <link rel="stylesheet" href="css__app.css?v=fe4f607a">
+  <link rel="stylesheet" href="css__themes.css?v=898ef8ff">
   <link rel="stylesheet" href="css__b.css?v=f555072f">
 <link rel="stylesheet" href="css__tokens.css?v=37ff52de">
-<link rel="stylesheet" href="css__mobile.css?v=20bb7dd6">
+<link rel="stylesheet" href="css__mobile.css?v=f488e3a1">
 </head>
 <body>
 
@@ -114,7 +114,14 @@
       <div class="mark">ق</div><b>قرار</b><span class="ver">v2.0</span>
       <button class="icon-btn side-close" id="sideClose" title="اقفل القائمة" aria-label="اقفل القائمة">✕</button>
     </div>
-    <div class="side-scroll" id="navList"></div>
+    <div class="side-scroll">
+      <div class="side-search">
+        <svg class="sic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="navSearch" type="search" placeholder="دوّر على أي شاشة…" aria-label="ابحث في الشاشات" autocomplete="off">
+        <button type="button" class="sclr" id="navSearchClear" aria-label="امسح البحث">✕</button>
+      </div>
+      <div id="navList"></div>
+    </div>
     <div class="side-foot">
       <div class="avatar" id="avatar">ف</div>
       <div class="who"><b id="whoName">—</b><span id="whoMail">—</span></div>
@@ -162,7 +169,7 @@
 <script src="js__gtype.js?v=c651edf2"></script>
 <script src="js__data.js?v=fff73728"></script>
 <script src="js__auth.js?v=488a01c7"></script>
-<script src="js__vendor__xlsx.full.min.js?v=206"></script>
+<script src="js__vendor__xlsx.full.min.js?v=56e27b47"></script>
 <script src="js__coach.js?v=2a0218a5"></script>
 <script src="js__plan.js?v=ca2eb869"></script>
 <script src="js__nlu.js?v=8316f63d"></script>
@@ -225,7 +232,7 @@
 <script src="js__echo.js?v=7388648b"></script>
 <script src="js__advisor.js?v=942f7793"></script>
 <script src="js__assistant.js?v=a983c357"></script>
-<script src="js__shell.js?v=5374308c"></script>
+<script src="js__shell.js?v=34f4eefe"></script>
 <script src="js__pwa.js?v=280cb6fd"></script>
 </body>
 </html>

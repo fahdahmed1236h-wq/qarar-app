@@ -343,3 +343,10 @@ td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
   .panel [style*="min-width:180px"],.panel [style*="min-width:140px"],.panel [style*="min-width:130px"],.panel [style*="min-width:110px"]{flex:1 1 100%!important;min-width:100%!important}
   #ttAdd{width:100%}
 }
+
+@media (max-width:600px){
+  .side-search{position:sticky;top:0;z-index:3;background:#111827;padding:8px 2px 8px;margin:0 0 10px}
+  .side-search input{height:42px;font-size:14px}
+  .side-ghead{padding:2px 8px 8px}
+  .side-ghead .mono{font-size:11px}
+}
