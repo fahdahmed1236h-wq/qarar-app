@@ -362,9 +362,11 @@
       }
     }
 
-    /* 5) نسخة احتياطية قديمة */
+    /* 5) نسخة احتياطية قديمة — بتتشال خالص لو المزامنة شغالة (البيانات على السحابة) */
+    var syncOn = false;
+    try { syncOn = !!(window.QSync && window.QSync.state && window.QSync.state().on); } catch (e) {}
     var b = S.backup;
-    if (!b || b.age >= 7) {
+    if (!syncOn && (!b || b.age >= 7)) {
       out.push({
         key: 'backup', tone: b ? 'warn' : 'bad', weight: b ? 40 + Math.min(15, b.age / 3) : 55,
         tag: 'نسخة احتياطية',
