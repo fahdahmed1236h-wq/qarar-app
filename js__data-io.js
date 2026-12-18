@@ -26,8 +26,59 @@
       label: 'مصاريف', sheet: 'المصاريف',
       fields: [['name', 'بند المصروف', true], ['amount', 'المبلغ', true]],
       sample: ['إيجار', 4500]
+    },
+    employees: {
+      label: 'موظفين ومرتبات', sheet: 'الموظفين',
+      fields: [
+        ['name', 'اسم الموظف', true], ['role', 'الوظيفة', false], ['dept', 'القسم', false],
+        ['salary', 'المرتب الشهري', false], ['hire', 'تاريخ التعيين', false], ['status', 'الحالة (شغال/مشي/إجازة)', false],
+        ['phone', 'الموبايل', false], ['shift', 'نظام الشيفت (واحد/شيفتين)', false], ['workdays', 'أيام العمل', false],
+        ['attDays', 'أيام الحضور', false], ['deduction', 'خصومات', false], ['loan', 'سلف', false]
+      ],
+      sample: ['محمد سيد', 'كاشير', 'البيع', 6500, '2025-03-01', 'شغال', '01000000000', 'شيفتين', 'السبت — الخميس', 26, 0, 0]
     }
   };
+
+  /* كلمات مفتاحية لكل حقل — عربي وإنجليزي — عشان الملف يتقري من غير ما المستخدم يظبط حاجة */
+  var SYN = {
+    name: ['اسم', 'الموظف', 'الموظفين', 'employee', 'name', 'staff', 'worker', 'full name'],
+    role: ['وظيفة', 'الوظيفة', 'المسمى', 'role', 'job', 'title', 'position', 'designation'],
+    dept: ['قسم', 'القسم', 'إدارة', 'department', 'dept', 'section', 'team'],
+    salary: ['مرتب', 'المرتب', 'راتب', 'أجر', 'salary', 'wage', 'pay', 'basic', 'net'],
+    hire: ['تعيين', 'التعيين', 'تاريخ', 'بداية', 'hire', 'hired', 'start', 'joining', 'date'],
+    status: ['حالة', 'الحالة', 'شغال', 'مشي', 'status', 'state', 'active', 'left', 'resigned'],
+    phone: ['موبايل', 'تليفون', 'هاتف', 'phone', 'mobile', 'tel', 'contact'],
+    shift: ['شيفت', 'شفت', 'وردية', 'shift', 'roster'],
+    workdays: ['أيام', 'ايام', 'أيام العمل', 'days', 'workdays', 'schedule'],
+    attDays: ['حضور', 'أيام الحضور', 'attendance', 'present', 'days present'],
+    deduction: ['خصم', 'خصومات', 'deduction', 'deductions', 'penalty'],
+    loan: ['سلف', 'سلفة', 'سلفة', 'loan', 'advance', 'advances']
+  };
+
+  /* تطبيع النص العربي: نشيل التشكيل والهمزات والمسافات الزيادة */
+  function norm(v) {
+    return String(v == null ? '' : v)
+      .replace(/[\u064B-\u0652\u0640]/g, '')
+      .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+      .replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  function guessCol(head, key) {
+    var words = SYN[key] || [];
+    var best = -1, bestScore = 0;
+    head.forEach(function (h, i) {
+      var nh = norm(h);
+      if (!nh) return;
+      words.forEach(function (w) {
+        var nw = norm(w);
+        if (!nw) return;
+        var score = 0;
+        if (nh === nw) score = 100;
+        else if (nh.indexOf(nw) > -1) score = 70 - Math.abs(nh.length - nw.length);
+        if (score > bestScore) { bestScore = score; best = i; }
+      });
+    });
+    return bestScore >= 30 ? best : -1;
+  }
 
   /* ---------- تصدير قالب ---------- */
   function downloadTemplate(type) {
@@ -123,10 +174,9 @@
           state.head = (aoa[0] || []).map(function (h) { return String(h || '').trim(); });
           state.rows = aoa.slice(1).filter(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
           state.map = {};
-          t.fields.forEach(function (f, ix) {
-            var guess = state.head.findIndex(function (h) { return h && (h.indexOf(f[1].split(' ')[0]) > -1 || f[1].indexOf(h) > -1); });
-            // مفيش تخمين بالترتيب: الحقل اللي مش لاقي عمود واضح يفضل «مش موجود» بدل ما ياخد عمود غلط
-            state.map[f[0]] = guess;
+          t.fields.forEach(function (f) {
+            // تخمين بكلمات مفتاحية عربي/إنجليزي؛ الحقل اللي مش لاقي عمود واضح يفضل «مش موجود»
+            state.map[f[0]] = guessCol(state.head, f[0]);
           });
           renderBody(); $('impName').textContent = f.name;
           preview();
@@ -196,6 +246,26 @@
         added++;
       } else if (state.type === 'suppliers') {
         D.suppliers.push({ id: 'SP-' + (950 + D.suppliers.length), name: name, items: 0, lead: num(get(row, 'lead')) || 7, otif: 0, balance: num(get(row, 'balance')), rating: 0 });
+        added++;
+      } else if (state.type === 'employees') {
+        var st = String(get(row, 'status') || '').trim();
+        var stNorm = norm(st);
+        var status = 'شغال';
+        if (stNorm && (stNorm.indexOf('مشي') > -1 || stNorm.indexOf('استقال') > -1 || stNorm.indexOf('left') > -1 || stNorm.indexOf('resign') > -1 || stNorm.indexOf('inactive') > -1)) status = 'مشي';
+        else if (stNorm && (stNorm.indexOf('اجاز') > -1 || stNorm.indexOf('leave') > -1 || stNorm.indexOf('vacation') > -1)) status = 'إجازة';
+        var shiftRaw = norm(get(row, 'shift'));
+        var shift = (shiftRaw.indexOf('2') > -1 || shiftRaw.indexOf('اتنين') > -1 || shiftRaw.indexOf('شيفتين') > -1 || shiftRaw.indexOf('double') > -1 || shiftRaw.indexOf('two') > -1) ? 'شيفتين' : 'شيفت واحد';
+        var r = window.QOps && window.QOps.addEmployee({
+          name: name, role: String(get(row, 'role') || '').trim() || 'موظف', dept: String(get(row, 'dept') || '').trim(),
+          salary: num(get(row, 'salary')), phone: String(get(row, 'phone') || '').trim(),
+          hire: String(get(row, 'hire') || '').trim(), status: status, shift: shift,
+          workdays: String(get(row, 'workdays') || '').trim() || 'السبت — الخميس'
+        });
+        if (!r || !r.ok) { errors.push('صف ' + (ri + 2) + ' (' + name + '): ' + ((r && r.msg) || 'مش اتحفظ')); return; }
+        r.emp.attDays = num(get(row, 'attDays'));
+        r.emp.deduction = num(get(row, 'deduction'));
+        r.emp.loan = num(get(row, 'loan'));
+        if (window.QOps && window.QOps.saveEmp) window.QOps.saveEmp(r.emp);
         added++;
       } else if (state.type === 'expenses') {
         var amt = num(get(row, 'amount'));

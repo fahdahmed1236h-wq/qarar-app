@@ -44,10 +44,48 @@
     var name = String(o.name || '').trim();
     if (!name) return { ok: false, msg: 'اكتب اسم الموظف' };
     var d = empDb();
-    var rec = { id: uid('EM'), name: name, role: o.role || 'موظف', salary: num(o.salary), commissionPct: num(o.commissionPct),
-      phone: o.phone || '', active: true, at: nowIso() };
+    var rec = { id: uid('EM'), name: name, role: o.role || 'موظف', dept: o.dept || '', salary: num(o.salary),
+      commissionPct: num(o.commissionPct), phone: o.phone || '', hire: o.hire || '',
+      status: o.status || 'شغال', active: (o.status || 'شغال') !== 'مشي',
+      shift: o.shift || 'شيفت واحد', shiftFrom: o.shiftFrom || '٩:٠٠ ص', shiftTo: o.shiftTo || '٥:٠٠ م',
+      workdays: o.workdays || 'السبت — الخميس', at: nowIso() };
     d.items.push(rec); save('org.employees', d);
     return { ok: true, emp: rec };
+  }
+
+  /* ===== حضور اليوم: حاضر/غايب/متأخر + كام شيفت اشتغل ===== */
+  function attDb() { var d = load('org.attendance', { days: {} }); d.days = d.days || {}; return d; }
+  function attGet(date, empId) {
+    var d = attDb(); var day = d.days[date] || {};
+    return day[empId] || null;
+  }
+  function attSet(date, empId, rec) {
+    var d = attDb(); d.days[date] = d.days[date] || {};
+    d.days[date][empId] = rec; save('org.attendance', d); return rec;
+  }
+  /* أجر اليوم من المرتب ونظام الشيفت (٢٦ يوم شغل في الشهر) */
+  function dayRate(e) { return Math.round(num(e.salary) / 26); }
+  function shiftRate(e) { var s = e.shift === 'شيفتين' ? 2 : 1; return Math.round(dayRate(e) / s); }
+  function todayReport() {
+    var t = todayISO();
+    var list = employees('').filter(function (e) { return e.status !== 'مشي'; });
+    var out = { total: list.length, present: 0, absent: 0, late: 0, twoShifts: 0, oneShift: 0, none: 0, due: 0 };
+    list.forEach(function (e) {
+      var a = attGet(t, e.id);
+      if (!a) { out.none++; return; }
+      if (a.status === 'غايب') { out.absent++; return; }
+      out.present++;
+      if (a.status === 'متأخر') out.late++;
+      if (num(a.shifts) >= 2) { out.twoShifts++; out.due += dayRate(e); }
+      else { out.oneShift++; out.due += shiftRate(e); }
+    });
+    return out;
+  }
+  function saveEmp(rec) {
+    var d = empDb();
+    var i = d.items.map(function (x) { return x.id; }).indexOf(rec.id);
+    if (i < 0) d.items.push(rec); else d.items[i] = rec;
+    save('org.employees', d); return rec;
   }
   function setActive(id, on) {
     var d = empDb(), e = d.items.filter(function (x) { return x.id === id; })[0];
@@ -82,8 +120,18 @@
         '<td class="num">' + money(e.salary) + '</td><td class="num">' + fmt(e.commissionPct) + '٪</td>' +
         '<td class="num">' + fmt(mine.filter(function (x) { return x.status === 'خلص'; }).length) + '</td>' +
         '<td class="num">' + money(doneV) + '</td>' +
-        '<td>' + (e.active === false ? '<span class="tag">موقوف</span>' : '<span class="tag ok">شغال</span>') + '</td>' +
-        '<td><button class="btn sm ghost" data-emp-toggle="' + e.id + '">' + (e.active === false ? 'رجّعه' : 'وقّفه') + '</button></td></tr>';
+        '<td>' + (e.status === 'مشي' ? '<span class="tag bad">مشي</span>' : e.status === 'إجازة' ? '<span class="tag warn">إجازة</span>' : '<span class="tag ok">شغال</span>') + '</td>' +
+        '<td style="font-size:11.5px">' + esc(e.shift || 'شيفت واحد') + '<div style="color:var(--dim)">' + esc((e.shiftFrom || '') + ' — ' + (e.shiftTo || '')) + '</div></td>' +
+        '<td>' + (function () {
+          var a = attGet(todayISO(), e.id);
+          var cur = a ? a.status + (num(a.shifts) >= 2 ? ' · شيفتين' : ' · شيفت') : 'مسجلش';
+          return '<div style="font-size:11.5px;margin-bottom:4px">' + esc(cur) + '</div>' +
+            '<button class="btn sm" data-att="' + e.id + '" data-st="حاضر">حاضر</button> ' +
+            '<button class="btn sm" data-att="' + e.id + '" data-st="متأخر">متأخر</button> ' +
+            '<button class="btn sm" data-att="' + e.id + '" data-st="غايب">غايب</button> ' +
+            '<button class="btn sm ghost" data-att="' + e.id + '" data-st="شيفتين">خلّص شيفتين</button>';
+        })() + '</td>' +
+        '<td><button class="btn sm ghost" data-emp-toggle="' + e.id + '">' + (e.status === 'مشي' ? 'رجّعه' : 'وقّفه') + '</button></td></tr>';
     }).join('');
     var opt = list.filter(function (e) { return e.active !== false; })
       .map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.name) + '</option>'; }).join('');
@@ -96,6 +144,18 @@
         if (m) { m.textContent = r.ok ? 'اتضاف: ' + r.emp.name : r.msg; m.className = 'qdate-hint ' + (r.ok ? 'ok' : 'bad'); }
         if (r.ok) window.QShell.go('employees');
       };
+      [].forEach.call(document.querySelectorAll('[data-att]'), function (x) {
+        x.onclick = function () {
+          var id = x.getAttribute('data-att'), st = x.getAttribute('data-st');
+          var e = employees('').filter(function (y) { return y.id === id; })[0];
+          var prev = attGet(todayISO(), id) || {};
+          if (st === 'شيفتين') { attSet(todayISO(), id, { status: prev.status || 'حاضر', shifts: 2, at: nowIso() }); }
+          else { attSet(todayISO(), id, { status: st, shifts: num(prev.shifts) || (st === 'غايب' ? 0 : 1), at: nowIso() }); }
+          window.QShell.go('employees');
+        };
+      });
+      var impBtn = document.getElementById('empImport');
+      if (impBtn) impBtn.onclick = function () { if (window.QIO) window.QIO.open('employees'); };
       [].forEach.call(document.querySelectorAll('[data-emp-toggle]'), function (x) {
         x.onclick = function () {
           var id = x.getAttribute('data-emp-toggle');
@@ -105,7 +165,18 @@
         };
       });
     }, 30);
-    return head('الموظفين', 'الاسم والدور والمرتب والنسبة — ونفس البيانات هي اللي مكسب الموظفين بيحسب منها') +
+    var R = todayReport();
+    return '<div class="page-head"><div><h1>الموظفين</h1><div class="desc">الاسم والدور والمرتب والشيفت — ونفس البيانات هي اللي مكسب الموظفين بيحسب منها</div></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="empImport">استيراد إكسل</button></div></div>' +
+      '<div class="panel" style="padding:14px;margin-bottom:12px"><div class="panel-head" style="padding:0 0 10px"><h2>يوم ' + esc(arD(new Date().toISOString())) + '</h2><div class="spacer"></div><span class="chip">' + fmt(R.total) + ' موظف</span></div>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px">' +
+      '<div class="kpi"><div class="k"><span>حاضر</span></div><div class="v num">' + fmt(R.present) + '</div></div>' +
+      '<div class="kpi"><div class="k"><span>غايب</span></div><div class="v num">' + fmt(R.absent) + '</div></div>' +
+      '<div class="kpi"><div class="k"><span>متأخر</span></div><div class="v num">' + fmt(R.late) + '</div></div>' +
+      '<div class="kpi"><div class="k"><span>خلّص شيفتين</span></div><div class="v num">' + fmt(R.twoShifts) + '</div></div>' +
+      '<div class="kpi"><div class="k"><span>لسه مسجلش</span></div><div class="v num">' + fmt(R.none) + '</div></div>' +
+      '<div class="kpi"><div class="k"><span>أجر اليوم المستحق</span></div><div class="v num">' + money(R.due) + '</div></div>' +
+      '</div></div>' +
       '<div class="panel" style="padding:14px"><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:8px;align-items:end">' +
       '<label><div class="fl">اسم الموظف</div><input class="input" id="empName"></label>' +
       '<label><div class="fl">الدور</div><input class="input" id="empRole" value="موظف"></label>' +
@@ -114,8 +185,8 @@
       '<button class="btn sm primary" id="empAdd">ضيف موظف</button></div>' +
       '<div id="empMsg" class="qdate-hint"></div></div>' +
       '<div class="panel" style="margin-top:12px"><div class="panel-head"><h2>الفريق</h2><div class="spacer"></div><span class="chip">' + fmt(list.length) + '</span></div>' +
-      '<div class="tbl-wrap"><table><thead><tr><th>الاسم</th><th>الدور</th><th>المرتب</th><th>النسبة</th><th>شغل خلص</th><th>قيمته</th><th>الحالة</th><th></th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="8" style="padding:14px;color:var(--text-2)">مفيش موظفين مسجلين. ضيف أول موظف من الفورم فوق.</td></tr>') +
+      '<div class="tbl-wrap"><table><thead><tr><th>الاسم</th><th>الدور</th><th>المرتب</th><th>النسبة</th><th>شغل خلص</th><th>قيمته</th><th>الحالة</th><th>الشيفت</th><th>حضور اليوم</th><th></th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="10" style="padding:14px;color:var(--text-2)">مفيش موظفين مسجلين. ضيف أول موظف من الفورم فوق، أو استورد ملف إكسل.</td></tr>') +
       '</tbody></table></div></div>' +
       '<div class="panel" style="margin-top:12px;padding:14px"><b>شغلانة جديدة</b>' +
       '<div style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end;margin-top:8px">' +
@@ -241,6 +312,7 @@
   }
 
   window.QOps = { load: load2, loadFor: loadFor, stats: stats, viewEmployees: viewEmployees, viewWork: viewWork, viewCrm: viewCrm, bind: bind,
+    addEmployee: addEmployee, saveEmp: saveEmp, employees: employees, attGet: attGet, attSet: attSet, todayReport: todayReport, dayRate: dayRate, shiftRate: shiftRate,
     addEmployee: addEmployee, setActive: setActive, addWork: addWork, setWorkStatus: setWorkStatus,
     employees: employees, work: work };
 })();
