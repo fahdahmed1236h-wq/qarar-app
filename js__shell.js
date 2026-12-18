@@ -230,6 +230,7 @@
     dayclose: "قفل اليوم",
     start: "ابدأ من هنا",
     expenses: "المصاريف",
+    invoices: "الفواتير",
     cashbox: "الخزنة",
     purchasing: "دفتر الموردين",
     "clinic-setup": "إعدادات العيادة",
@@ -649,6 +650,7 @@
       { id: "start", t: "ابدأ من هنا", ic: "hub" },
       { id: "growth", t: "خطط", ic: "plan" },
       { id: "expenses", t: "مصاريف", ic: "money" },
+      { id: "invoices", t: "فواتير", ic: "money" },
       { id: "cashier", t: "كاشير سريع", ic: "orders" },
       { id: "dayclose", t: "قفل اليوم", ic: "money" },
     ],
@@ -2655,6 +2657,9 @@
       },
       expenses: function () {
         return window.QExpenses ? window.QExpenses.render() : "";
+      },
+      invoices: function () {
+        return window.QInvoices ? window.QInvoices.render() : "";
       },
       growth: function () {
         return window.QGrowth ? window.QGrowth.render() : "";
