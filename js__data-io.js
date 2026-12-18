@@ -1,0 +1,227 @@
+/* QARAR 2 — استيراد/تصدير إكسل أوفلاين (SheetJS محلي). مفيش سيرفر ومفيش CDN. */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+  function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^\d.\-]/g, '')); return isFinite(n) ? n : 0; }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+  var TYPES = {
+    items: {
+      label: 'أصناف', sheet: 'الأصناف',
+      fields: [['name', 'اسم الصنف', true], ['price', 'السعر', false], ['stock', 'الكمية', false], ['supplier', 'المورد', false], ['barcode', 'الباركود', false],
+        ['cat', 'الفئة', false], ['cost', 'التكلفة', false], ['daily', 'بيع/يوم', false], ['lead', 'مهلة التوريد (يوم)', false], ['expiry', 'أيام الصلاحية', false]],
+      sample: ['زيت عافية 2 لتر', 118, 8, 'شركة النيل للتوزيع', '6221001234567', 'زيوت', 96, 4, 7, 30]
+    },
+    customers: {
+      label: 'عملاء وديون', sheet: 'العملاء',
+      fields: [['name', 'اسم العميل', true], ['due', 'المستحق عليه', false], ['phone', 'التليفون', false]],
+      sample: ['سوبر ماركت المدينة', 4817, '01000000000']
+    },
+    suppliers: {
+      label: 'موردين', sheet: 'الموردين',
+      fields: [['name', 'اسم المورد', true], ['lead', 'مهلة التوريد (يوم)', false], ['balance', 'الرصيد المستحق', false]],
+      sample: ['شركة النيل للتوزيع', 3, 18500]
+    },
+    expenses: {
+      label: 'مصاريف', sheet: 'المصاريف',
+      fields: [['name', 'بند المصروف', true], ['amount', 'المبلغ', true]],
+      sample: ['إيجار', 4500]
+    }
+  };
+
+  /* ---------- تصدير قالب ---------- */
+  function downloadTemplate(type) {
+    if (window.QSec && !window.QSec.can('export')) { alert('التصدير والطباعة محتاجين صلاحية «تصدير وطباعة» — كلّم المالك.'); return; }
+
+    var t = TYPES[type]; if (!t || !window.XLSX) return false;
+    var head = t.fields.map(function (f) { return f[1]; });
+    var ws = XLSX.utils.aoa_to_sheet([head, t.sample]);
+    ws['!cols'] = head.map(function () { return { wch: 20 }; });
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, t.sheet);
+    XLSX.writeFile(wb, 'قالب-' + t.label + '-' + today() + '.xlsx');
+    return true;
+  }
+
+  /* ---------- تصدير البيانات ---------- */
+  function exportAll() {
+    if (window.QSec && !window.QSec.can('export')) { alert('التصدير والطباعة محتاجين صلاحية «تصدير وطباعة» — كلّم المالك.'); return; }
+
+    if (!window.XLSX) return false;
+    var D = window.QD.load();
+    var wb = XLSX.utils.book_new();
+    function add(name, rows, head) {
+      if (!rows.length) return;
+      var ws = XLSX.utils.aoa_to_sheet([head].concat(rows));
+      XLSX.utils.book_append_sheet(wb, ws, name);
+    }
+    add('الأصناف', D.items.map(function (i) { return [i.name, i.cat, i.cost, i.price, i.stock, i.daily, i.lead, i.supplier]; }),
+      ['الصنف', 'الفئة', 'التكلفة', 'سعر البيع', 'المخزون', 'بيع/يوم', 'مهلة التوريد', 'المورد']);
+    add('الطلبات', D.orders.map(function (o) { return [o.id, o.date, o.customer, o.item, o.qty, o.total, o.cost, o.status, o.due]; }),
+      ['الكود', 'التاريخ', 'العميل', 'الصنف', 'الكمية', 'الإجمالي', 'التكلفة', 'الحالة', 'الاستحقاق']);
+    add('العملاء', D.customers.map(function (c) { return [c.name, c.orders, c.revenue, c.due]; }), ['العميل', 'عدد الطلبات', 'إجمالي الشراء', 'المستحق']);
+    add('الموردين', D.suppliers.map(function (s) { return [s.name, s.lead, s.balance]; }), ['المورد', 'مهلة التوريد', 'الرصيد']);
+    add('المصاريف', (D.expenses || []).map(function (x) { return [x.name, x.amount]; }), ['البند', 'المبلغ']);
+    if (!wb.SheetNames.length) return false;
+    XLSX.writeFile(wb, 'قرار-بيانات-' + today() + '.xlsx');
+    return true;
+  }
+
+  /* ---------- استيراد ---------- */
+  var state = { type: 'items', rows: [], head: [], map: {} };
+
+  function openModal(type) {
+    state = { type: type || 'items', rows: [], head: [], map: {} };
+    var el = document.createElement('div');
+    el.id = 'impModal';
+    el.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,20,.78);backdrop-filter:blur(6px);z-index:95;display:grid;place-items:center;padding:20px;overflow:auto';
+    el.innerHTML = '<div style="width:100%;max-width:820px;background:linear-gradient(150deg,#1B2450,#141B33 60%);border:1px solid rgba(10,132,255,.4);border-radius:22px;padding:22px;box-shadow:0 30px 90px rgba(3,7,22,.7)">' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><h2 style="margin:0;font-size:22px;font-weight:800">📥 استيراد من إكسل</h2>' +
+      '<span class="chip" style="margin-right:auto">أوفلاين · SheetJS محلي</span></div>' +
+      '<div style="color:var(--text-2);font-size:12.5px;margin-bottom:14px">اختار النوع، ارفع الملف، راجع أول 5 صفوف، ظبّط الأعمدة، وبعدها استورد. أي صف فيه مشكلة بيظهر في تقرير الأخطاء ومش بيتحفظ.</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
+      Object.keys(TYPES).map(function (k) {
+        return '<button class="btn' + (k === state.type ? ' primary' : '') + '" data-imp-type="' + k + '">' + esc(TYPES[k].label) + '</button>';
+      }).join('') +
+      '<button class="btn" id="impTemplate">حمّل القالب</button></div>' +
+      '<div id="impBody"></div>' +
+      '<div style="display:flex;gap:8px;margin-top:16px;align-items:center"><button class="btn" id="impClose">إغلاق</button>' +
+      '<span style="margin-right:auto;font-size:11px;color:var(--text-2)">الاستيراد بيضيف على البيانات الموجودة، مش بيمسح حاجة.</span></div></div>';
+    document.body.appendChild(el);
+    $('impClose').onclick = function () { el.remove(); };
+    $('impTemplate').onclick = function () { downloadTemplate(state.type); };
+    Array.prototype.forEach.call(el.querySelectorAll('[data-imp-type]'), function (b) {
+      b.onclick = function () {
+        state.type = b.getAttribute('data-imp-type'); state.rows = []; state.head = []; state.map = {};
+        Array.prototype.forEach.call(el.querySelectorAll('[data-imp-type]'), function (x) { x.className = 'btn'; });
+        b.className = 'btn primary';
+        renderBody();
+      };
+    });
+    renderBody();
+  }
+
+  function renderBody() {
+    var host = $('impBody'); if (!host) return;
+    var t = TYPES[state.type];
+    host.innerHTML =
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">' +
+      '<input type="file" id="impFile" accept=".xlsx,.xls,.csv" style="display:none">' +
+      '<button class="btn primary" id="impPick">اختار ملف إكسل أو CSV</button>' +
+      '<span id="impName" style="font-size:12px;color:var(--text-2)">مفيش ملف</span></div>' +
+      '<div id="impPreview"></div>';
+    $('impPick').onclick = function () { $('impFile').click(); };
+    $('impFile').onchange = function (e) {
+      var f = e.target.files && e.target.files[0]; if (!f) return;
+      $('impName').textContent = f.name + ' · ' + Math.round(f.size / 1024) + 'KB';
+      var fr = new FileReader();
+      fr.onload = function (ev) {
+        try {
+          var wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          var ws = wb.Sheets[wb.SheetNames[0]];
+          var aoa = XLSX.utils.sheet_to_json(ws, { header: 1, blankrows: false, defval: '' });
+          state.head = (aoa[0] || []).map(function (h) { return String(h || '').trim(); });
+          state.rows = aoa.slice(1).filter(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
+          state.map = {};
+          t.fields.forEach(function (f, ix) {
+            var guess = state.head.findIndex(function (h) { return h && (h.indexOf(f[1].split(' ')[0]) > -1 || f[1].indexOf(h) > -1); });
+            // مفيش تخمين بالترتيب: الحقل اللي مش لاقي عمود واضح يفضل «مش موجود» بدل ما ياخد عمود غلط
+            state.map[f[0]] = guess;
+          });
+          renderBody(); $('impName').textContent = f.name;
+          preview();
+        } catch (err) { $('impPreview').innerHTML = '<div class="tag bad">الملف مش مقروء: ' + esc(err.message) + '</div>'; }
+      };
+      fr.readAsArrayBuffer(f);
+    };
+    if (state.rows.length) preview();
+  }
+
+  function preview() {
+    var host = $('impPreview'); if (!host) return;
+    var t = TYPES[state.type];
+    var headCells = state.head.map(function (h) { return '<th>' + esc(h || '—') + '</th>'; }).join('');
+    var bodyRows = state.rows.slice(0, 5).map(function (r) {
+      return '<tr>' + state.head.map(function (_, i) { return '<td>' + esc(r[i]) + '</td>'; }).join('') + '</tr>';
+    }).join('');
+    host.innerHTML =
+      '<div class="panel" style="margin-bottom:12px"><div class="panel-head"><h2>أول 5 صفوف من الملف</h2><div class="spacer"></div><span class="chip">' + state.rows.length + ' صف في الملف</span></div>' +
+      '<div class="tbl-wrap" style="max-height:220px"><table><thead><tr>' + headCells + '</tr></thead><tbody>' + bodyRows + '</tbody></table></div></div>' +
+      '<div class="panel"><div class="panel-head"><h2>خرائط الأعمدة</h2><div class="spacer"></div><span class="chip">طابِق كل حقل بعمود</span></div>' +
+      '<div style="padding:14px;display:grid;grid-template-columns:repeat(2,1fr);gap:10px">' +
+      t.fields.map(function (f) {
+        return '<label style="display:block"><div style="font-size:12px;color:var(--text-2);margin-bottom:5px">' + esc(f[1]) + (f[2] ? ' *' : '') + '</div>' +
+          '<select data-map="' + f[0] + '" style="width:100%;background:var(--surface-2);border:1px solid var(--border-strong);border-radius:10px;padding:9px;color:var(--text);font:inherit;font-size:13px">' +
+          '<option value="-1">— مش موجود —</option>' +
+          state.head.map(function (h, i) { return '<option value="' + i + '"' + (state.map[f[0]] === i ? ' selected' : '') + '>' + esc(h || ('عمود ' + (i + 1))) + '</option>'; }).join('') +
+          '</select></label>';
+      }).join('') + '</div>' +
+      '<div style="padding:0 14px 14px">' + (function () {
+        var bad = 0;
+        state.rows.forEach(function (r) {
+          var nm = state.map.name >= 0 ? String(r[state.map.name] || '').trim() : '';
+          if (!nm) bad++;
+        });
+        return '<div style="margin-bottom:10px;font-size:13px;color:var(--text)">لقينا <b>' + state.rows.length + '</b> ' + esc(TYPES[state.type].label) + '، فيهم <b style="color:' + (bad ? 'var(--red)' : 'var(--green)') + '">' + bad + '</b> صف ناقص الاسم ومش هيتحفظ.</div>' +
+          '<button class="btn primary" id="impGo">أكّد واستورد ' + (state.rows.length - bad) + ' صف</button>';
+      })() + '</div></div>' +
+      '<div id="impReport" style="margin-top:12px"></div>';
+    Array.prototype.forEach.call(host.querySelectorAll('[data-map]'), function (s) {
+      s.onchange = function () { state.map[s.getAttribute('data-map')] = parseInt(s.value, 10); };
+    });
+    $('impGo').onclick = doImport;
+  }
+
+  function doImport() {
+    var t = TYPES[state.type], D = window.QD.load(), errors = [], added = 0;
+    var get = function (row, key) { var ix = state.map[key]; return ix >= 0 ? row[ix] : ''; };
+    state.rows.forEach(function (row, ri) {
+      var name = String(get(row, 'name') || '').trim();
+      if (!name) { errors.push('صف ' + (ri + 2) + ': الاسم فاضي'); return; }
+      if (state.type === 'items') {
+        var cost = num(get(row, 'cost')), price = num(get(row, 'price')) || Math.round(cost * 1.25);
+        if (cost <= 0) { errors.push('صف ' + (ri + 2) + ' (' + name + '): التكلفة صفر أو مش رقم'); return; }
+        var daily = num(get(row, 'daily'));
+        D.items.push({
+          id: 'IT-' + (9200 + D.items.length), name: name, cat: String(get(row, 'cat') || 'مستورد').trim(),
+          cost: cost, price: price, stock: num(get(row, 'stock')), daily: daily,
+          lead: num(get(row, 'lead')) || 7, supplier: String(get(row, 'supplier') || 'مورد المحل').trim(),
+          days: daily > 0 ? Math.round((num(get(row, 'stock')) / daily) * 10) / 10 : 999,
+          expiry: get(row, 'expiry') !== '' ? num(get(row, 'expiry')) : undefined,
+          barcode: String(get(row, 'barcode') || '').trim()
+        });
+        added++;
+      } else if (state.type === 'customers') {
+        D.customers.push({ id: 'CU-' + (950 + D.customers.length), name: name, orders: 0, revenue: 0, due: num(get(row, 'due')), phone: String(get(row, 'phone') || '') });
+        added++;
+      } else if (state.type === 'suppliers') {
+        D.suppliers.push({ id: 'SP-' + (950 + D.suppliers.length), name: name, items: 0, lead: num(get(row, 'lead')) || 7, otif: 0, balance: num(get(row, 'balance')), rating: 0 });
+        added++;
+      } else if (state.type === 'expenses') {
+        var amt = num(get(row, 'amount'));
+        if (amt <= 0) { errors.push('صف ' + (ri + 2) + ' (' + name + '): المبلغ مش رقم'); return; }
+        D.expenses = D.expenses || []; D.expenses.push({ name: name, amount: amt });
+        added++;
+      }
+    });
+    window.QD.save(D);
+    var rep = $('impReport');
+    if (rep) {
+      rep.innerHTML = '<div class="panel"><div class="panel-head"><h2>تقرير الاستيراد</h2><div class="spacer"></div>' +
+        '<span class="tag ok">' + added + ' صف اتضاف</span>' + (errors.length ? '<span class="tag bad">' + errors.length + ' صف مرفوض</span>' : '') + '</div>' +
+        '<div style="padding:14px;font-size:13px">' + (errors.length ? '<ul style="margin:0;padding-right:18px;color:#FF8A82;line-height:1.9">' + errors.slice(0, 20).map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>' : '<span style="color:#57F0A0">كل الصفوف دخلت من غير أخطاء.</span>') + '</div></div>';
+    }
+    if (window.QShell && window.QShell.start) window.QShell.start(window.QAuth && window.QAuth.session(), true);
+    return { added: added, errors: errors };
+  }
+
+  /* ---------- PDF: طباعة المتصفح ---------- */
+  function printScreen() {
+    if (window.QSec && !window.QSec.can('export')) { alert('التصدير والطباعة محتاجين صلاحية «تصدير وطباعة» — كلّم المالك.'); return; }
+
+    window.print();
+    return true;
+  }
+
+  window.QIO = { open: openModal, template: downloadTemplate, exportAll: exportAll, print: printScreen, types: TYPES };
+})();

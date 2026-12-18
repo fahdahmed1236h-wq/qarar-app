@@ -1,0 +1,148 @@
+/* ==========================================================================
+   QARAR — طبقة التوكنز (نظام التصميم الموحّد)
+   مصدر القيم: qarar-design-system.html
+   كل المتغيرات مبدوءة بـ --q- عشان متتعارضش مع متغيرات الثيمات الحالية.
+   الربط بالكلاسات الموجودة في آخر الملف، من غير إعادة كتابة أي شاشة.
+   ========================================================================== */
+:root{
+  /* ---- الألوان: العلامة ---- */
+  --q-brand-50:#FFF7ED; --q-brand-100:#FFEDD5; --q-brand-200:#FED7AA; --q-brand-300:#FDBA74;
+  --q-brand-400:#FB923C; --q-brand-500:#F97316; --q-brand-600:#EA580C; --q-brand-700:#C2410C;
+  --q-brand-800:#9A3412; --q-brand-900:#7C2D12;
+  /* ---- رمادي محايد ---- */
+  --q-n-50:#FAFAF9; --q-n-100:#F5F5F4; --q-n-200:#E7E5E4; --q-n-300:#D6D3D1; --q-n-400:#A8A29E;
+  --q-n-500:#78716C; --q-n-600:#57534E; --q-n-700:#44403C; --q-n-800:#292524; --q-n-900:#1C1917;
+  /* ---- كحلي ---- */
+  --q-navy-50:#F1F5F9; --q-navy-100:#E2E8F0; --q-navy-200:#CBD5E1; --q-navy-300:#94A3B8;
+  --q-navy-400:#64748B; --q-navy-500:#475569; --q-navy-600:#334155; --q-navy-700:#1E293B;
+  --q-navy-800:#172033; --q-navy-900:#0F172A;
+  /* ---- دلالات ---- */
+  --q-success-50:#F0FDF4; --q-success-100:#DCFCE7; --q-success-200:#BBF7D0; --q-success-600:#16A34A; --q-success-700:#15803D;
+  --q-warning-50:#FFFBEB; --q-warning-100:#FEF3C7; --q-warning-200:#FDE68A; --q-warning-600:#D97706; --q-warning-700:#B45309;
+  --q-danger-50:#FEF2F2;  --q-danger-100:#FEE2E2;  --q-danger-200:#FECACA;  --q-danger-600:#DC2626;  --q-danger-700:#B91C1C;
+  --q-info-50:#EFF6FF;    --q-info-100:#DBEAFE;    --q-info-200:#BFDBFE;    --q-info-600:#2563EB;    --q-info-700:#1D4ED8;
+
+  /* ---- أدوار السطح والنص ---- */
+  --q-page-bg:#F5F5F4;
+  --q-surface:#FFFFFF;
+  --q-surface-muted:#FAFAF9;
+  --q-border:#E7E5E4;
+  --q-border-strong:#D6D3D1;
+  --q-text-primary:#292524;
+  --q-text-secondary:#57534E;
+  --q-text-muted:#78716C;
+  --q-text-disabled:#A8A29E;
+  --q-action:#EA580C;
+  --q-action-hover:#C2410C;
+  --q-action-soft:#FFF7ED;
+  --q-focus-ring:#FB923C;
+
+  /* ---- الخط ---- */
+  --q-font-ar:'Cairo','IBM Plex Sans Arabic',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --q-fs-2xs:0.6875rem; --q-fs-xs:0.75rem;  --q-fs-sm:0.875rem; --q-fs-md:1rem;
+  --q-fs-lg:1.125rem;   --q-fs-xl:1.25rem;  --q-fs-2xl:1.5rem;  --q-fs-3xl:1.875rem;
+  --q-fs-4xl:2.25rem;   --q-fs-5xl:3rem;
+  --q-fw-regular:400; --q-fw-medium:500; --q-fw-semibold:600; --q-fw-bold:700;
+  --q-lh-tight:1.2; --q-lh-normal:1.5; --q-lh-relaxed:1.7;
+  --q-ls-tight:-0.02em; --q-ls-normal:0; --q-ls-wide:0.02em;
+
+  /* ---- المسافات (شبكة ٤) ---- */
+  --q-space-0:0; --q-space-1:4px; --q-space-2:8px; --q-space-3:12px; --q-space-4:16px;
+  --q-space-5:20px; --q-space-6:24px; --q-space-8:32px; --q-space-10:40px; --q-space-12:48px; --q-space-16:64px;
+
+  /* ---- الزوايا ---- */
+  --q-radius-xs:4px; --q-radius-sm:8px; --q-radius-md:12px; --q-radius-lg:16px;
+  --q-radius-xl:20px; --q-radius-2xl:24px; --q-radius-full:9999px;
+
+  /* ---- الظلال ---- */
+  --q-shadow-card:0 1px 2px rgba(28,25,23,.04),0 3px 10px rgba(28,25,23,.035);
+  --q-shadow-raised:0 4px 12px rgba(28,25,23,.07),0 12px 28px rgba(28,25,23,.05);
+  --q-shadow-modal:0 16px 48px rgba(15,23,42,.16),0 4px 12px rgba(15,23,42,.08);
+  --q-shadow-input:0 1px 2px rgba(28,25,23,.035);
+  --q-shadow-button:0 2px 4px rgba(194,65,12,.16);
+  --q-shadow-focus:0 0 0 3px rgba(249,115,22,.20);
+
+  /* ---- القياسات ---- */
+  --q-content-max:1440px; --q-sidebar-w:252px; --q-header-h:64px; --q-control-h:44px;
+
+  /* ---- الحركة ---- */
+  --q-motion-fast:120ms; --q-motion-normal:200ms; --q-motion-slow:280ms;
+  --q-ease-standard:cubic-bezier(.2,0,0,1);
+  --q-ease-enter:cubic-bezier(.16,1,.3,1);
+  --q-ease-exit:cubic-bezier(.4,0,1,1);
+
+  /* ================= الربط بالمتغيرات القديمة ================= */
+  /* مقياس الخط */
+  --fs-title:var(--q-fs-2xl);
+  --fs-card:var(--q-fs-md);
+  --fs-body:var(--q-fs-sm);
+  --fs-small:var(--q-fs-xs);
+  --fs-kpi:var(--q-fs-3xl);
+  --fs-table:var(--q-fs-sm);
+  --fs-head:var(--q-fs-2xs);
+  /* الزوايا */
+  --radius:var(--q-radius-lg);
+  --radius-sm:var(--q-radius-md);
+  /* الظلال */
+  --shadow:var(--q-shadow-card);
+  --shadow-sm:var(--q-shadow-card);
+  /* ارتفاع الصف */
+  --row-h:var(--q-control-h);
+}
+
+/* ================= توحيد الأزرار والحقول ================= */
+.btn,.input,select,.field input,.field select,.search input{
+  height:var(--q-control-h);
+  border-radius:var(--q-radius-md);
+  font-size:var(--q-fs-sm);
+  transition:background var(--q-motion-fast) var(--q-ease-standard),
+             border-color var(--q-motion-fast) var(--q-ease-standard),
+             box-shadow var(--q-motion-fast) var(--q-ease-standard),
+             transform var(--q-motion-fast) var(--q-ease-standard);
+}
+.btn.sm{height:34px;border-radius:var(--q-radius-sm);font-size:var(--q-fs-xs)}
+.btn:active{transform:translateY(1px)}
+.btn.primary,.btn.gold{box-shadow:var(--q-shadow-button)}
+.input{box-shadow:var(--q-shadow-input)}
+.input:focus,.input:focus-visible,select:focus,select:focus-visible,.btn:focus-visible,.nav-item:focus-visible{
+  outline:none;
+  border-color:var(--q-focus-ring);
+  box-shadow:var(--q-shadow-focus);
+}
+
+/* ================= المسافات ================= */
+.kpis{gap:var(--q-space-3)}
+.mods-grid,.mod-grid{gap:var(--q-space-3)}
+.mod{padding:var(--q-space-4)}
+.panel-head{padding:var(--q-space-3) var(--q-space-4)}
+.chip{border-radius:var(--q-radius-sm);transition:background var(--q-motion-fast) var(--q-ease-standard)}
+.nav-item{border-radius:var(--q-radius-sm);transition:background var(--q-motion-fast) var(--q-ease-standard),color var(--q-motion-fast) var(--q-ease-standard)}
+.mod{transition:background var(--q-motion-fast) var(--q-ease-standard),box-shadow var(--q-motion-normal) var(--q-ease-standard),transform var(--q-motion-normal) var(--q-ease-standard)}
+
+/* ================= الأيقونات: سماكة واحدة ================= */
+svg[stroke]{stroke-width:2}
+svg[stroke][width="14"],svg[stroke][width="15"]{stroke-width:2}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms!important;transition-duration:.001ms!important}
+}
+
+/* ===== عناصر فاضية مش ظاهرة ===== */
+.qm-note:empty,.qdate-hint:empty{display:none}
+
+/* ===== أزرار الكاشير على مقاس 44 ===== */
+.qCashGrid .btn,.qCashTotals .btn{height:var(--q-control-h,44px);border-radius:var(--radius-sm,12px)}
+@media (max-width:760px){ .qCashGrid .btn,.qCashTotals .btn{height:46px} }
+
+/* ===== مسافات جوه الكروت + أيقونات السايدبار ===== */
+#view .panel[style*="padding:14px"]{padding:16px!important}
+.sidebar svg,.side-foot svg{width:16px;height:16px}
+
+/* ===== صفوف البيانات: عرض مقروء بدل ما تتشد على آخر الشاشة ===== */
+#view .panel .telemetry{max-width:760px}
+@media (min-width:1200px){#view .panel .telemetry{max-width:100%;display:grid;grid-template-columns:1fr 1fr;column-gap:36px;align-content:start}}
+#view .panel .telemetry .row{min-height:38px}
+
+/* ===== توست: تأكيد سريع بعد أي إجراء ===== */
+.qToast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#0F172A;color:#fff;padding:10px 18px;border-radius:12px;font-size:13.5px;z-index:99999;box-shadow:0 10px 30px rgba(0,0,0,.28);max-width:80vw;text-align:center;animation:qToastIn .18s ease-out}
+@keyframes qToastIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}

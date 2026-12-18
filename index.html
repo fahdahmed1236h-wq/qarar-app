@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قرار — منصة تشغيل وقرار</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#EA580C">
+<link rel="apple-touch-icon" href="icons__icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="قرار">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="description" content="قرار: بيع ومخزون ومصروفات وقرارات الشهر — كل البيانات محفوظة على جهازك.">
+<link rel="stylesheet" href="css__fonts.css">
+  <link rel="stylesheet" href="css__app.css">
+  <link rel="stylesheet" href="css__themes.css">
+  <link rel="stylesheet" href="css__b.css">
+<link rel="stylesheet" href="css__tokens.css">
+<link rel="stylesheet" href="css__mobile.css">
+</head>
+<body>
+
+<!-- ============ AUTH ============ -->
+<div id="authScreen" class="auth">
+  <div class="auth-brand">
+    <div class="wordmark"><div class="mark">ق</div><b>قرار</b></div>
+    <h1>قرارات التشغيل<br><span>بتتحسب</span>، مش بتتخمّن.</h1>
+    <p class="lead">منصة تشغيل واحدة: طلبات، مخزون، فلوس، مشاريع، فريق — وطبقة قرار بتقولك تعمل إيه الشهر ده بالأرقام والسبب.</p>
+    <div class="telemetry">
+      <div class="row"><span>الإصدار</span><b class="mono" style="letter-spacing:.06em">QARAR 2.0</b></div>
+      <div class="row"><span>التخزين</span><b>على جهازك بس</b></div>
+      <div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div>
+      <div class="row"><span>حالة السيرفر</span><b style="color:#D8B778">مش متصل — نسخة محلية</b></div>
+    </div>
+    <div class="auth-foot"><span>© 2026 قرار</span><span class="mono">LOCAL BUILD · NO SERVER</span></div>
+  </div>
+
+  <div class="auth-form-wrap">
+    <div class="auth-card">
+      <!-- login -->
+      <div id="pane-login">
+        <h2>تسجيل الدخول</h2>
+        <p class="sub">ادخل بحسابك على الجهاز ده.</p>
+        <form id="formLogin" autocomplete="on">
+          <div class="field"><label for="liEmail">البريد الإلكتروني</label><input class="input" id="liEmail" type="email" placeholder="name@company.com" autocomplete="username" required></div>
+          <div class="field"><label for="liPass">كلمة السر</label><input class="input" id="liPass" type="password" placeholder="••••••••" autocomplete="current-password" required></div>
+          <div class="err" id="liErr"></div>
+          <button class="btn primary wide" type="submit" id="liBtn">دخول</button>
+        </form>
+        <div class="auth-alt">
+          <a id="goSignup">إنشاء حساب جديد</a>
+          <a id="goReset">نسيت كلمة السر؟</a>
+        </div>
+        <div class="note"><span>ⓘ</span><div>الحساب محلي على الجهاز ده وكلمة السر متشفرة — مفيش سيرفر ولا مزامنة بين الأجهزة لحد ما يتبني السيرفر. لو مسحت بيانات المتصفح، الحساب بيتمسح معاها.</div></div>
+      </div>
+
+      <!-- signup -->
+      <div id="pane-signup" class="hidden">
+        <h2>إنشاء حساب</h2>
+        <p class="sub">حساب واحد لكل مستخدم على الجهاز ده.</p>
+        <form id="formSignup">
+          <div class="field"><label for="suName">الاسم</label><input class="input" id="suName" type="text" placeholder="فهد أحمد" autocomplete="name" required></div>
+          <div class="field"><label for="suEmail">البريد الإلكتروني</label><input class="input" id="suEmail" type="email" placeholder="name@company.com" autocomplete="email" required></div>
+          <div class="field"><label for="suPass">كلمة السر (8 حروف على الأقل)</label><input class="input" id="suPass" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
+          <div class="field"><label for="suPass2">تأكيد كلمة السر</label><input class="input" id="suPass2" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
+          <div class="err" id="suErr"></div>
+          <button class="btn primary wide" type="submit" id="suBtn">إنشاء الحساب</button>
+        </form>
+        <div class="auth-alt"><a id="goLogin">رجوع لتسجيل الدخول</a><span></span></div>
+      </div>
+
+      <!-- recovery code shown once -->
+      <div id="pane-code" class="hidden">
+        <h2>حسابك جاهز</h2>
+        <p class="sub">ده كود الاسترجاع — بيتعرض مرة واحدة بس. احفظه في مكان آمن، بيه بتغيّر كلمة السر لو نسيتها.</p>
+        <div class="recovery" id="codeBox">—</div>
+        <button class="btn primary wide" id="codeDone">حفظته — يلا ندخل</button>
+        <div class="note"><span>ⓘ</span><div>مفيش إيميل استرجاع في النسخة المحلية. الكود ده هو الطريقة الوحيدة لاسترجاع الحساب على الجهاز ده.</div></div>
+      </div>
+
+      <!-- reset -->
+      <div id="pane-reset" class="hidden">
+        <h2>استرجاع الحساب</h2>
+        <p class="sub">اكتب كود الاسترجاع اللي أخدته وقت إنشاء الحساب وكلمة سر جديدة.</p>
+        <form id="formReset">
+          <div class="field"><label for="reEmail">البريد الإلكتروني</label><input class="input" id="reEmail" type="email" placeholder="name@company.com" required></div>
+          <div class="field"><label for="reCode">كود الاسترجاع</label><input class="input" id="reCode" type="text" placeholder="XXXX-XXXX" style="font-family:var(--mono);letter-spacing:.14em" required></div>
+          <div class="field"><label for="rePass">كلمة السر الجديدة</label><input class="input" id="rePass" type="password" placeholder="••••••••" required></div>
+          <div class="err" id="reErr"></div>
+          <button class="btn primary wide" type="submit" id="reBtn">تغيير كلمة السر</button>
+        </form>
+        <div class="auth-alt"><a id="goLogin2">رجوع لتسجيل الدخول</a><span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="app hidden">
+  <aside class="sidebar" id="sidebar">
+    <div class="side-head">
+      <div class="mark">ق</div><b>قرار</b><span class="ver">v2.0</span>
+    </div>
+    <div class="side-scroll" id="navList"></div>
+    <div class="side-foot">
+      <div class="avatar" id="avatar">ف</div>
+      <div class="who"><b id="whoName">—</b><span id="whoMail">—</span></div>
+      <button class="icon-btn" id="btnOut" title="خروج" aria-label="خروج"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg></button>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="btnMenu" style="display:none" title="القائمة">☰</button>
+      <div class="crumb" id="crumb"><span>قرار</span> / <b>نظرة عامة</b></div>
+      <div class="spacer"></div>
+      <div id="branchHost" style="display:flex;align-items:center;gap:6px"></div>
+      <div class="cmdbox"><input id="q" placeholder="اكتب أمر… أو دوّر على صنف أو عميل"><button class="mic" id="cmdMic" title="ميكروفون">🎙</button></div>
+      <button class="btn" id="btnBrief" style="height:30px;font-size:12px;padding:0 10px">الموجز الصباحي</button>
+      <div class="theme-switch" id="themeSwitch"></div>
+      <span class="chip" id="demoChip" style="display:none;background:#CA8A04;color:#1a1200;font-weight:700;cursor:pointer" title="التطبيق فيه بيانات تجريبية — امسحها من الإعدادات">بيانات تجريبية</span>
+      <span class="chip gold" id="trialChip">نسخة تجريبية</span>
+      <span class="chip" id="saveChip" style="display:none;background:#B91C1C;color:#fff;font-weight:700;cursor:pointer" title="آخر محاولة حفظ فشلت — دوس تفتح النسخة الاحتياطية">الحفظ فاشل</span>
+      <span class="chip" id="spaceChip" style="display:none;background:#B45309;color:#fff;font-weight:700;cursor:pointer" title="مساحة الجهاز — دوس تفتح النسخة الاحتياطية">المساحة</span>
+      <span class="chip" id="pwaChip" style="display:none;background:#0284C7;color:#fff;font-weight:700" title="تثبيت التطبيق على الجهاز">تثبيت التطبيق</span>
+      <span class="chip" id="offChip" style="display:none;background:#334155;color:#fff;font-weight:700" title="مفيش نت — التطبيق شغال من الملفات المحفوظة على جهازك">أوفلاين — شغال من الكاش</span>
+      <span class="chip teal" id="syncChip">محلي · على جهازك</span>
+    </header>
+    <div id="cmdOut"></div>
+    <main class="content" id="view"></main>
+  </div>
+</div>
+
+<script src="js__theme.js"></script>
+<script src="js__store.js"></script>
+<script src="js__write.js"></script>
+<script src="js__migrate.js"></script>
+<script src="js__migrate1.js"></script>
+<script src="js__registry.js"></script>
+<script src="js__rental.js"></script>
+<script src="js__stock.js"></script>
+<script src="js__retail.js"></script>
+<script src="js__reports.js"></script>
+<script src="js__food.js"></script>
+<script src="js__engine.js"></script>
+<script src="js__media.js"></script>
+<script src="js__types.js"></script>
+<script src="js__gtype.js"></script>
+<script src="js__data.js"></script>
+<script src="js__auth.js"></script>
+<script src="js__vendor__xlsx.full.min.js"></script>
+<script src="js__plan.js"></script>
+<script src="js__nlu.js"></script>
+<script src="js__ids.js"></script>
+<script src="js__brief.js"></script>
+<script src="js__setup.js"></script>
+<script src="js__data-io.js"></script>
+<script src="js__verticals.js"></script>
+<script src="js__methods.js"></script>
+<script src="js__moneyguard.js"></script>
+<script src="js__cashbox.js"></script>
+<script src="js__ui.js"></script>
+<script src="js__security.js"></script>
+<script src="js__backup.js"></script>
+<script src="js__period.js"></script>
+<script src="js__mydata.js"></script>
+<script src="js__hadada.js"></script>
+<script src="js__mokawalat.js"></script>
+<script src="js__sebaka.js"></script>
+<script src="js__electric.js"></script>
+<script src="js__purchasing.js"></script>
+<script src="js__drugs.js"></script>
+<script src="js__ops.js"></script>
+<script src="js__docs.js"></script>
+<script src="js__panels.js"></script>
+<script src="js__onboard.js"></script>
+<script src="js__license.js"></script>
+<script src="js__school.js"></script>
+<script src="js__quick.js"></script>
+<script src="js__org.js"></script>
+<script src="js__command.js"></script>
+<script src="js__brain.js"></script>
+<script src="js__brainmath.js"></script>
+<script src="js__payroll.js"></script>
+<script src="js__branches.js"></script>
+<script src="js__clinic.js"></script>
+<script src="js__clinic-ui.js"></script>
+<script src="js__testdata.js"></script>
+<script src="js__expenses.js"></script>
+<script src="js__growth.js"></script>
+<script src="js__services.js"></script>
+<script src="js__pharmacy.js"></script>
+<script src="js__restaurant.js"></script>
+<script src="js__wear.js"></script>
+<script src="js__workshop.js"></script>
+<script src="js__mobile.js"></script>
+<script src="js__ui2.js"></script>
+  <script src="js__devices.js"></script>
+  <script src="js__carpentry.js"></script>
+<script src="js__sub.js"></script>
+<script src="js__guard.js"></script>
+<script src="js__extras.js"></script>
+<script src="js__tax.js"></script>
+<script src="js__fixdigits.js"></script>
+<script src="js__shell.js"></script>
+<script src="js__pwa.js"></script>
+</body>
+</html>

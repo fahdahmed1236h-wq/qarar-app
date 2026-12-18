@@ -1,0 +1,209 @@
+/* QARAR 2 — بيانات تشغيل حقيقية محسوبة (مولّدة بشكل ثابت لكل مستخدم) */
+(function () {
+  var KEY = 'data.v1';
+  function rng(seed) {
+    var s = seed >>> 0;
+    return function () { s = (s + 0x6D2B79F5) >>> 0; var t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  var CATS = ['بقالة', 'مشروبات', 'منظفات', 'عناية', 'مخبوزات', 'معلبات'];
+  var NAMES = ['أرز مصري 5 كيلو', 'سكر ناعم 1 كيلو', 'زيت عافية 2 لتر', 'شاي العروسة 250 جم', 'لبن جهينة 1 لتر',
+    'مكرونة إيطالية 400 جم', 'عصير مانجو 1 لتر', 'مياه معدنية 1.5 لتر', 'صابون سائل 2 لتر', 'كلور 1 لتر',
+    'شامبو هيد آند شولدرز', 'معجون أسنان سيجنال', 'خبز فينو', 'توست أبيض', 'تونة صن شاين', 'فول مدمس 400 جم',
+    'صلصة طماطم 320 جم', 'دقيق فاخر 1 كيلو', 'قهوة تركي 100 جم', 'نسكافيه 200 جم', 'شيكولاتة كادبوري',
+    'بسكويت أوريو', 'جبنة رومي كيلو', 'جبنة بيضاء 500 جم', 'زبادي 170 جم', 'بيض 30 بيضة',
+    'فراخ مجمدة كيلو', 'لحمة مفرومة كيلو', 'سمك بلطي كيلو', 'زيتون أخضر 500 جم',
+    'عسل نحل 500 جم', 'مربى مشمش', 'حلاوة طحينية', 'طحينة 400 جم', 'كمون 100 جم', 'فلفل أسود 50 جم',
+    'ملح 1 كيلو', 'سكر بني 500 جم', 'شوفان 500 جم', 'كورن فليكس 375 جم', 'لبن بودرة 400 جم',
+    'كريمة خفق 250 مل', 'زبد 250 جم', 'جبنة شيدر شرائح', 'بيبروني 250 جم', 'دجاج شاورما مجمد',
+    'أرز بسمتي 5 كيلو', 'عدس أصفر 1 كيلو', 'فاصوليا بيضاء 500 جم', 'لوبيا 500 جم',
+    'شاي أخضر 100 جم', 'كركديه 100 جم', 'تمر سيوي 500 جم', 'مكسرات مشكلة 250 جم',
+    'شيبسي كبير', 'مياه غازية 1 لتر', 'ريد بُل 250 مل', 'قهوة سريعة 100 جم', 'سكر ستيفيا', 'عصير برتقال 1 لتر'];
+  var SUP = ['شركة النيل للتوزيع', 'مخازن الدلتا', 'يونيليفر مصر', 'جهينة للصناعات الغذائية', 'الشرق للمواد الغذائية',
+    'بيتسي مصر', 'كوكاكولا مصر', 'العربية للأدوية', 'مصنع الصفا', 'مجموعة طيبة', 'التوفيق للتجارة', 'سمنود للتوزيع'];
+  var CUST = ['سوبرماركت الأمانة', 'بقالة النور', 'ميني ماركت الصفوة', 'هايبر السلام', 'أسواق الخير', 'بقالة البركة',
+    'ماركت الوفاء', 'سوبر ماركت المدينة', 'بقالة الهدى', 'مخبز السنابل', 'كافيتيريا النخيل', 'أسواق الرحمة',
+    'بقالة الأمل', 'ماركت الفتح', 'سوبر ماركت مصر', 'بقالة الصديق', 'هايبر العائلة', 'ماركت الريف',
+    'بقالة الشروق', 'سوبر ماركت النصر', 'بقالة الحرمين', 'ماركت الإخلاص', 'أسواق المستقبل', 'بقالة الزهور',
+    'سوبر ماركت النخبة', 'بقالة السلام', 'ماركت الندى', 'أسواق الأصيل', 'بقالة الفردوس', 'سوبر ماركت الرواد'];
+
+  function todayISO(offset) { var d = new Date(); d.setDate(d.getDate() + (offset || 0)); return window.QDay.iso(d); }
+
+  function build(seed) {
+    var r = rng(seed || 20261217);
+    var items = NAMES.map(function (n, i) {
+      var cost = Math.round((12 + r() * 180) * 100) / 100;
+      var stock = Math.round(r() * 240);
+      var daily = Math.round((1 + r() * 18) * 10) / 10;
+      return {
+        id: 'IT-' + String(1001 + i), name: n, cat: CATS[i % CATS.length],
+        cost: cost, price: Math.round(cost * (1.18 + r() * 0.35) * 100) / 100,
+        stock: stock, daily: daily, lead: 2 + Math.round(r() * 12),
+        supplier: SUP[Math.floor(r() * SUP.length)],
+        expiry: Math.round(2 + r() * 120),
+        days: daily > 0 ? Math.round((stock / daily) * 10) / 10 : 999
+      };
+    });
+    var orders = [];
+    for (var d = 150; d >= 0; d--) {
+      var n = 1 + Math.floor(r() * 3);
+      for (var k = 0; k < n; k++) {
+        var it = items[Math.floor(r() * items.length)];
+        var qty = 1 + Math.floor(r() * 24);
+        var c = CUST[Math.floor(r() * CUST.length)];
+        var paid = r() > 0.28;
+        var hour = 9 + Math.floor(r() * 13);           // من 9 الصبح لـ10 بالليل
+        var minute = Math.floor(r() * 12) * 5;
+        var BR = ['الفرع الرئيسي', 'فرع فيصل'];
+        var SELLERS = ['سارة محمود', 'نورهان سامي', 'محمود عبد الله'];
+        orders.push({
+          id: 'SO-' + (2600 - d) + '-' + (k + 1), date: todayISO(-d),
+          time: String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0'),
+          branch: BR[Math.floor(r() * BR.length)], seller: SELLERS[Math.floor(r() * SELLERS.length)],
+          customer: c,
+          item: it.name, itemId: it.id, qty: qty,
+          total: Math.round(qty * it.price * 100) / 100,
+          cost: Math.round(qty * it.cost * 100) / 100,
+          status: paid ? 'مدفوع' : (r() > 0.5 ? 'آجل' : 'متأخر'),
+          due: paid ? '' : todayISO(Math.round(r() * 20) - 6)
+        });
+      }
+    }
+    var suppliers = SUP.map(function (s, i) {
+      var it = items.filter(function (x) { return x.supplier === s; });
+      return {
+        id: 'SP-' + (201 + i), name: s, items: it.length,
+        lead: 3 + Math.round(r() * 10), otif: 72 + Math.round(r() * 27),
+        balance: Math.round(r() * 60000), rating: Math.round((3.2 + r() * 1.7) * 10) / 10
+      };
+    });
+    var customers = CUST.map(function (c, i) {
+      var os = orders.filter(function (o) { return o.customer === c; });
+      var rev = os.reduce(function (a, o) { return a + o.total; }, 0);
+      var due = os.filter(function (o) { return o.status !== 'مدفوع'; }).reduce(function (a, o) { return a + o.total; }, 0);
+      return { id: 'CU-' + (301 + i), name: c, orders: os.length, revenue: Math.round(rev), due: Math.round(due) };
+    }).sort(function (a, b) { return b.revenue - a.revenue; });
+    var projects = [
+      { id: 'PR-01', name: 'افتتاح فرع الشيخ زايد', budget: 450000, spent: 312400, tasks: 24, done: 16, due: todayISO(38) },
+      { id: 'PR-02', name: 'إطلاق المتجر الإلكتروني', budget: 180000, spent: 96750, tasks: 18, done: 7, due: todayISO(72) },
+      { id: 'PR-03', name: 'توسعة مخزن 6 أكتوبر', budget: 260000, spent: 228900, tasks: 12, done: 11, due: todayISO(9) },
+      { id: 'PR-04', name: 'خطة تسويق رمضان', budget: 95000, spent: 41300, tasks: 15, done: 5, due: todayISO(120) }
+    ];
+    var team = [
+      { name: 'فهد أحمد', role: 'مالك', email: 'fahd@qarar.local', tasks: 8, open: 3, commission: 0 },
+      { name: 'سارة محمود', role: 'مشرف مخزون', email: 'sara@qarar.local', tasks: 12, open: 5, commission: 0 },
+      { name: 'محمود عبد الله', role: 'محاسب', email: 'mahmoud@qarar.local', tasks: 6, open: 2, commission: 0 },
+      { name: 'نورهان سامي', role: 'مبيعات', email: 'nour@qarar.local', tasks: 9, open: 4, commission: 1.5 }
+    ];
+    var branches = [{ id: 'BR-01', name: 'الفرع الرئيسي', city: 'الجيزة' }, { id: 'BR-02', name: 'فرع فيصل', city: 'الجيزة' }];
+    return { items: items, orders: orders, suppliers: suppliers, customers: customers, projects: projects, team: team, branches: branches,
+      expenses: [{ name: 'إيجار', amount: 0 }, { name: 'مرتبات', amount: 0 }, { name: 'كهربا ومياه', amount: 0 }],
+      demo: true, created: new Date().toISOString() };
+  }
+
+  function store() { return window.QStore || null; }
+  function validDoc(x) {
+    return !!(x && typeof x === 'object' && (x.blank === true || Array.isArray(x.items)));
+  }
+  /* البيانات التالفة مش «مفيش بيانات»: لو فيه مستند موجود ومش سليم، ممنوع أي كتابة فوقه */
+  function corruptState(raw) {
+    window.__dataCorrupt = { at: new Date().toISOString(), kind: (raw == null ? 'غير مقروء' : 'مستند غير سليم') };
+    return { items: [], orders: [], suppliers: [], customers: [], expenses: [], projects: [], team: [], branches: [],
+      blank: true, demo: false, corrupt: true, created: new Date().toISOString() };
+  }
+  function load() {
+    var raw = null, bad = false;
+    try {
+      raw = store() ? store().read() : null;
+    } catch (e) { bad = true; }
+    if (!bad && !raw) {
+      try {
+        var legacy = localStorage.getItem('qarar2.data.v1');
+        if (legacy) raw = JSON.parse(legacy);
+      } catch (e2) { bad = true; }
+    }
+    if (!bad && raw != null && !validDoc(raw)) bad = true;
+    if (bad) return corruptState(raw);
+    if (raw) {
+      try { if (store()) store().write(raw); } catch (e) {}
+      return raw;
+    }
+    /* مفيش بيانات خالص: نبني الداتاسِت الافتراضي */
+    var d = build(20261217);
+    try { if (store()) store().write(d); else localStorage.setItem('qarar2.' + KEY, JSON.stringify(d)); } catch (e) {}
+    return d;
+  }
+  /* الحفظ بيرجع true/false. لو فشل: العملية بتفشل بصوت عالي — مفيش نجاح كداب */
+  function save(D) {
+    var ok = true, err = null;
+    try {
+      if (store()) ok = store().write(D) !== false;
+      else localStorage.setItem('qarar2.' + KEY, JSON.stringify(D));
+    } catch (e) { ok = false; err = e; }
+    if (!ok) {
+      var why = '';
+      try { var f = window.QWrite && window.QWrite.failures(); if (f && f.length) why = f[0].error; } catch (e2) {}
+      var info = { at: new Date().toISOString(), error: why || (err && err.message) || 'الكتابة على الجهاز فشلت' };
+      window.QD.lastSaveError = info;
+      try { if (window.QDataGuard && window.QDataGuard.saveFailed) window.QDataGuard.saveFailed(info); } catch (e3) {}
+      return false;
+    }
+    window.QD.lastSaveError = null;
+    try { if (window.QDataGuard && window.QDataGuard.saveOk) window.QDataGuard.saveOk(); } catch (e4) {}
+    return true;
+  }
+  /* داتاسِت فاضي: بعد مسح البيانات التجريبية التطبيق بيفضل فاضي لحد ما المستخدم يدخل بياناته */
+  function blank() {
+    var d = { profile: null, items: [], orders: [], suppliers: [], customers: [], expenses: [],
+      projects: [], team: [], branches: [], blank: true, demo: false, created: new Date().toISOString() };
+    try { if (store()) store().write(d); else localStorage.setItem('qarar2.' + KEY, JSON.stringify(d)); } catch (e) {}
+    return d;
+  }
+  function reset() { try { if (store()) store().write(null); else localStorage.removeItem('qarar2.' + KEY); } catch (e) {} return load(); }
+
+  function metrics(D) {
+    var today = todayISO(0), month = today.slice(0, 7);
+    var mOrders = D.orders.filter(function (o) { return o.date.slice(0, 7) === month; });
+    var revenue = mOrders.reduce(function (a, o) { return a + o.total; }, 0);
+    var cost = mOrders.reduce(function (a, o) { return a + o.cost; }, 0);
+    var ordersDue = D.orders.filter(function (o) { return o.status !== 'مدفوع'; }).reduce(function (a, o) { return a + o.total; }, 0);
+    // رصيد افتتاحي = رصيد العميل المسجل ناقص اللي جاي من طلباته (عشان مايتحسبش مرتين)
+    var opening = D.customers.reduce(function (a, c) {
+      var od = D.orders.filter(function (o) { return o.customer === c.name && o.status !== 'مدفوع'; }).reduce(function (x, o) { return x + o.total; }, 0);
+      return a + Math.max(0, (c.due || 0) - od);
+    }, 0);
+    var due = ordersDue + opening;
+    var low = D.items.filter(function (i) { return i.days < 7; });
+    var stockVal = D.items.reduce(function (a, i) { return a + i.stock * i.cost; }, 0);
+    /* الكاش: من حركات الخزنة الحقيقية. لو مفيش حركات مسجلة، بنحسب من المحصّل ناقص المصروفات
+       وبنقول إن المشتريات المدفوعة مش مسجلة — مفيش رقم مخترع. */
+    var cash = null, cashSource = 'none', cashNote = 'الخزنة مفيهاش حركات مسجلة';
+    try {
+      var cb = window.QCashbox && window.QCashbox.load ? window.QCashbox.load() : null;
+      if (cb && (cb.moves || []).length) {
+        cash = Math.round(window.QCashbox.drawer(cb));
+        cashSource = 'ledger'; cashNote = 'من حركات الخزنة المسجلة';
+      }
+    } catch (e) {}
+    if (cash === null) {
+      var collected = D.orders.filter(function (o) { return o.status === 'مدفوع'; }).reduce(function (a, o) { return a + Number(o.total || 0); }, 0);
+      var expPaid = (D.expenses || []).reduce(function (a, x) { return a + Number(x.amount || 0); }, 0);
+      if (collected || expPaid) {
+        cash = Math.round(collected - expPaid); cashSource = 'computed';
+        cashNote = 'محصّل ناقص مصروفات — المشتريات المدفوعة مش مسجلة';
+      }
+    }
+    return {
+      revenue: Math.round(revenue), cost: Math.round(cost), margin: revenue ? (revenue - cost) / revenue : 0,
+      ordersMonth: mOrders.length, receivables: Math.round(due), payables: Math.round(D.suppliers.reduce(function (a, s) { return a + s.balance; }, 0)),
+      lowCount: low.length, stockValue: Math.round(stockVal), cash: cash,
+      cashKnown: cash !== null, cashSource: cashSource, cashNote: cashNote,
+      items: D.items.length, customers: D.customers.length, suppliers: D.suppliers.length,
+      projects: D.projects.length, orders: D.orders.length, team: D.team.length,
+      branches: (D.branches || []).length,
+      expenses: Math.round((D.expenses || []).reduce(function (a, x) { return a + (x.amount || 0); }, 0)),
+      profile: D.profile || null
+    };
+  }
+
+  window.QD = { load: load, save: save, reset: reset, blank: blank, metrics: metrics, todayISO: todayISO };
+})();
