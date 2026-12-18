@@ -707,7 +707,7 @@
     return head('الفواتير', 'كل فاتورة برقمها وتاريخها وبنودها. الترقيم تلقائي، والطباعة A4، وإرسال الفاتورة على واتساب بضغطة.') +
       banner +
       '<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:12px">' +
-        kpi('إجمالي الشهر', moneyTxt(s.month), 'فاتورة سارية في الشهر الحالي', 'gold') +
+        kpi('إجمالي الشهر (شامل الضريبة)', moneyTxt(s.month), 'فاتورة سارية في الشهر الحالي', 'gold') +
         kpi('فواتير النهاردة', dec(s.todayCount), moneyTxt(s.today), 'من أول اليوم لحد دلوقتي', 'green') +
         kpi('محصّل', moneyTxt(s.paid), 'من إجمالي ' + moneyTxt(s.total), 'green') +
         kpi('متبقي على العملاء', moneyTxt(s.due), s.due > 0 ? 'فواتير لسه ما اتحصّلتش' : 'مفيش متأخرات', s.due > 0 ? 'red' : 'green') +
