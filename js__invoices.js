@@ -190,11 +190,21 @@
   /* ===== إنشاء وتعديل ===== */
   function cleanLines(lines) {
     var out = [];
+    var cat = null;
+    try { cat = (window.QD && window.QD.load ? (window.QD.load().items || []) : []); } catch (e) { cat = null; }
     (lines || []).forEach(function (l) {
       var name = String(l.name == null ? '' : l.name).trim();
       var qty = num(l.qty), price = num(l.price);
       if (!name || qty <= 0) return;
-      out.push({ name: name, qty: qty, price: price, disc: Math.max(0, num(l.disc)) });
+      /* تكلفة البند = تكلفة الوحدة × الكمية، ومن كتالوج الأصناف الأول عشان الأرقام تطلع صح
+         في الأرباح والهوامش. لو الصنف مش في الكتالوج، بناخد اللي جاي مع البند. */
+      var cost = num(l.cost);
+      if (cat) {
+        var it = null;
+        for (var i = 0; i < cat.length; i++) { if (cat[i] && cat[i].name === name) { it = cat[i]; break; } }
+        if (it) cost = num(it.cost) * qty;
+      }
+      out.push({ name: name, qty: qty, price: price, disc: Math.max(0, num(l.disc)), cost: cost });
     });
     return out;
   }
