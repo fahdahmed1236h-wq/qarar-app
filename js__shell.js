@@ -1494,10 +1494,7 @@
       '<span style="font-size:11.5px;color:var(--dim)">بيفتح نفس خطوات أول دخول: المحل، الأصناف، الموردين، العملاء، المصاريف.</span></div></div>' +
       (window.QTestData ? (function () {
         var d = window.QTestData.details();
-        if (!d.dataset && !d.tracked) {
-          return '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>البيانات التجريبية</h2><div class="spacer"></div><span class="tag ok">مفيش بيانات تجريبية</span></div>' +
-            '<div style="padding:14px;font-size:12px;color:var(--text-2)">كل اللي في التطبيق بياناتك انت. لو عايز تجرب على بيانات وهمية فيه زرار «ولّد بيانات تجريبية» تحت، وهيتوسم باسم «بيانات تجريبية» وتقدر تمسحه في أي وقت.</div></div>';
-        }
+        if (!d.dataset && !d.tracked) return '';
         return '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>البيانات التجريبية</h2><div class="spacer"></div><span class="tag warn">موجودة</span></div>' +
           '<div style="padding:14px">' +
           '<div class="telemetry">' +
@@ -1507,7 +1504,6 @@
           '</div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
           '<button class="btn primary" id="btnPurgeDemo">امسح البيانات التجريبية</button>' +
-          '<button class="btn" id="btnDemoAgain">ولّد بيانات تجريبية جديدة</button>' +
           '</div>' +
           '<div style="font-size:11.5px;color:var(--dim);margin-top:8px">المسح بيرجّع التطبيق فاضي (مش بيرجّع داتا وهمية تانية)، والشارة «بيانات تجريبية» في الهيدر بتختفي أول ما تمسح.</div>' +
           '</div></div>';
@@ -1730,8 +1726,6 @@
         go('settings');
         setTimeout(function () { alert('اتمسح: ' + (r.dataset ? 'الداتاسِت التجريبي · ' : '') + fmt(r.rows) + ' سجل من السجلات التجريبية. باقي بياناتك زي ما هي.'); }, 120);
       };
-      var dg = $('btnDemoAgain');
-      if (dg) dg.onclick = function () { if (window.QTestData) window.QTestData.begin(); D = window.QD.reset(); M = window.QD.metrics(D); syncDemoChip(); go('hub'); };
       var rs = $('btnReset');
       if (rs) rs.onclick = function () { D = window.QD.reset(); M = window.QD.metrics(D); go('hub'); };
       var st = $('btnSetup');

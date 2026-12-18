@@ -127,8 +127,8 @@
       try { if (store()) store().write(raw); } catch (e) {}
       return raw;
     }
-    /* مفيش بيانات خالص: نبني الداتاسِت الافتراضي */
-    var d = build(20261217);
+    /* مفيش بيانات خالص: التطبيق يفتح فاضي — المستخدم يسجل كل حاجاته بنفسه */
+    var d = blank();
     try { if (store()) store().write(d); else localStorage.setItem('qarar2.' + KEY, JSON.stringify(d)); } catch (e) {}
     return d;
   }

@@ -43,6 +43,10 @@
   }
 
   function status() {
+    if (family()) {
+      return { plan: 'family', name: 'نسخة العائلة', price: 0, start: null, expires: null,
+        daysLeft: 0, expired: false, canWrite: true, trial: false, family: true };
+    }
     var s = ensure();
     var exp = new Date(s.expires).getTime();
     var left = Math.ceil((exp - Date.now()) / DAY);
@@ -98,9 +102,10 @@
   /* ===== بوابـة الإدخال: لما ينتهي الاشتراك، القراءة والتصدير شغالين، الإدخال الجديد مقفول ===== */
   var FREE_KEYS = ['session', 'theme', 'theme2', 'wizard.done', 'type.current', 'sub.v1', 'sub.owner', 'lang', 'ui.', 'demo.'];
   var lastNotice = 0;
+  function family() { try { return !!(window.QEdition && window.QEdition.family()); } catch (e) { return false; } }
   function allowWrite(k, doc) {
     try {
-      if (window.__qsubBypass) return true;
+      if (family()) return true;
       if (doc && doc.blank) return true;
       var key = String(k || '');
       for (var i = 0; i < FREE_KEYS.length; i++) if (key.indexOf(FREE_KEYS[i]) === 0) return true;
@@ -141,6 +146,21 @@
 
   function render() {
     var st = status();
+    if (st.family) {
+      return '<div class="page-head"><div><h1>الاشتراك</h1>' +
+        '<div class="desc">النسخة دي نسخة العائلة — كل المميزات مفتوحة على الجهاز ده من غير دفع ومن غير مفتاح.</div></div>' +
+        '<div style="display:flex;gap:8px;align-items:center"><span class="chip gold">مفعّلة دايمًا</span></div></div>' +
+        '<div class="panel" style="padding:18px">' +
+        '<div style="font-size:14px;font-weight:800;margin-bottom:6px">نسخة العائلة</div>' +
+        '<div style="font-size:12.5px;color:var(--text-2);line-height:1.9">مفيش أيام ولا تجديد ولا مفتاح على النسخة دي. ' +
+        'المميزات اللي في الخطة الاحترافية والفرع الإضافي كلها شغالة.<br>' +
+        'لو وزّعت التطبيق على حد بره البيت، ابعتله النسخة العادية — دي مخصصة لك ولأهلك.</div>' +
+        '</div>' +
+        '<div class="panel" style="padding:18px;margin-top:14px"><div style="font-size:13px;font-weight:700;margin-bottom:8px">الخطط (للمرجع)</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">' +
+        planCard(PLANS.basic, {plan: ''}) + planCard(PLANS.pro, {plan: ''}) + planCard(PLANS.branch, {plan: ''}) + '</div>' +
+        '<div style="font-size:11.5px;color:var(--text-2);margin-top:10px">الأسعار دي بتاعة النسخة العادية اللي بتتوزّع للناس — مش بتنطبق على النسخة دي.</div></div>';
+    }
     var pct = Math.max(0, Math.min(100, Math.round((st.daysLeft / (st.trial ? PLANS.trial.days : 30)) * 100)));
     var tone = st.expired ? 'var(--red)' : (st.daysLeft <= 5 ? '#B45309' : 'var(--sec)');
 
