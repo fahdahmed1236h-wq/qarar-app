@@ -320,18 +320,22 @@
   function fromRetail(r) {
     if (!r) return null;
     var lines = (r.lines || []).map(function (l) {
-      return { name: String(l.label || l.sku || 'بند'), qty: num(l.qty), price: num(l.price), disc: num(l.disc) };
+      return { name: String(l.label || l.sku || 'بند'), qty: num(l.qty), price: num(l.price), disc: num(l.disc), cost: num(l.cost) };
     });
     if (!lines.length) return null;
     var pays = (r.payments || []).map(function (p) {
       return { at: r.at, amount: num(p.amount), method: String(p.method || 'كاش'), by: String(r.by || '') };
     });
     var paid = r2(pays.reduce(function (a, p) { return a + p.amount; }, 0));
+    /* ضريبة فاتورة الكاشير: بنحوّلها لنسبة على الصافي عشان الحساب الموحد يطلع نفس مبلغ الضريبة */
+    var gross = num(r.gross) || lines.reduce(function (a, l) { return a + r2((num(l.price) - num(l.disc)) * num(l.qty)); }, 0);
+    var vatAmt = num(r.vat);
+    var taxPct = (gross > 0 && vatAmt > 0) ? Math.round((vatAmt / gross) * 10000) / 100 : 0;
     return {
       id: 'RT-' + String(r.id || r.no), n: 0, no: String(r.no || r.id || ''),
       at: String(r.at || nowIso()), date: String(r.at || '').slice(0, 10), due: '',
       customer: { name: String(r.client || '').trim(), phone: '', address: '' },
-      lines: lines, discount: 0, taxPct: 0, paid: paid,
+      lines: lines, discount: 0, taxPct: taxPct, paid: paid,
       method: (pays[0] && pays[0].method) || 'كاش', note: '', status: r.closed === false ? 'سارية' : 'سارية',
       cancel: null, payments: pays, orderId: '', source: 'كاشير', by: String(r.by || ''), shopSnap: null,
       src: 'retail', ref: String(r.id || '')

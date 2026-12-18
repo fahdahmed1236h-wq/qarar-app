@@ -76,25 +76,27 @@
 
   /* ================= مصادر البيانات ================= */
   /* الفواتير الحقيقية من الكاشير لو موجودة، وإلا دفتر الطلبات — مصدر واحد، مفيش جمع بينهم */
+  /* مصدر واحد للفواتير: QInvoices.all() — بيضم فواتير الكاشير وفواتير الوحدة مع بعض */
   function salesSource(orders) {
     var inv = [];
-    try { inv = (window.QRetail && window.QRetail.invoices) ? (window.QRetail.invoices() || []) : []; } catch (e) { inv = []; }
+    try { inv = (window.QInvoices && window.QInvoices.all) ? (window.QInvoices.all() || []) : []; } catch (e) { inv = []; }
     var rows = [];
     if (inv.length) {
       inv.forEach(function (it) {
-        if (!it) return;
-        var day = dayOf(it.at);
+        if (!it || it.status === 'ملغية') return;
+        var day = String(it.date || String(it.at || '').slice(0, 10));
         if (!day) return;
-        var lines = it.lines || [];
-        var cost = lines.reduce(function (a, l) { return a + num(l.cost); }, 0);
-        var vat = num(it.vat);
-        var total = num(it.total);
-        var sales = Math.max(0, total - vat);
-        var paid = (it.payments || []).reduce(function (a, p) { return a + num(p.amount); }, 0);
-        rows.push({ day: day, sales: sales, cost: cost, credit: paid + 0.01 < total ? sales : 0,
-          branch: it.branch || '', client: it.client || '', no: it.no || '' });
+        var c = null;
+        try { c = window.QInvoices.calc(it); } catch (e) { c = null; }
+        var total = c ? c.total : num(it.total);
+        var tax = c ? c.tax : num(it.vat);
+        var due = c ? c.due : 0;
+        var cost = (it.lines || []).reduce(function (a, l) { return a + num(l.cost); }, 0);
+        var sales = Math.max(0, total - tax);
+        rows.push({ day: day, sales: sales, cost: cost, credit: due > 0 ? sales : 0,
+          branch: it.branch || '', client: (it.customer && it.customer.name) || '', no: it.no || '' });
       });
-      return { kind: 'invoices', label: 'فواتير الكاشير', rows: rows };
+      return { kind: 'invoices', label: 'الفواتير', rows: rows };
     }
     (orders || []).forEach(function (o) {
       if (!o) return;
