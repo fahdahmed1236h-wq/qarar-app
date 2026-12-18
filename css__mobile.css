@@ -104,11 +104,24 @@
   .cod-tbl td.dt{white-space:normal;line-height:1.5}
 }
 
-/* ===== منيو الموبايل: يفتح، يتقفل بزرار، بتكة برّه، وبزرار الرجوع ===== */
+/* ===== منيو الموبايل: يفتح، يتقفل بزرار واضح جوه القائمة، بتكة برّه، وبمفتاح Esc ===== */
 .side-close{display:none;margin-inline-start:auto;font-size:14px;line-height:1}
 .side-backdrop{display:none}
-@media (max-width:1024px){
-  .side-close{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9px}
+@media (max-width:900px){
+  /* زرار القفل: أبيض على خلفية ظاهرة، 40px عشان الإصبع يلمسه، وفوق أي حاجة في القائمة */
+  /* بالـid عشان قواعد الثيم على .icon-btn (بـ!important) مش تغلّبه */
+  #sideClose{
+    display:inline-flex!important;align-items:center;justify-content:center;
+    width:40px!important;height:40px!important;min-width:40px;flex:0 0 auto;
+    border-radius:12px;position:relative;z-index:3;
+    background:rgba(255,255,255,.16)!important;
+    border:1px solid rgba(255,255,255,.34)!important;
+    color:#fff!important;font-size:17px!important;font-weight:800;
+    box-shadow:0 2px 8px rgba(0,0,0,.35);
+  }
+  #sideClose:hover{background:rgba(255,255,255,.24)!important}
+  #sideClose:active{background:rgba(255,255,255,.34)!important;transform:scale(.96)}
+  .side-head{position:relative;z-index:2}
   .side-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:55;opacity:0;pointer-events:none;transition:opacity .18s}
   body.side-open .side-backdrop{opacity:1;pointer-events:auto}
   body.side-open{overflow:hidden}
