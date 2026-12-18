@@ -586,3 +586,10 @@ td.num,th.num{display:table-cell}
 .nav-empty{padding:16px 10px;color:#8A97B4;font-size:12px;line-height:1.8;text-align:center}
 .nav-empty b{color:#C7D2EE;font-size:12.5px}
 .nav-hits .nav-item{margin-bottom:2px}
+
+/* ===== توحيد المسافات: مسافة واحدة بين بلوكات الشاشة (١٤px) ===== */
+#view > * + *:not(.page-head) { margin-top: 14px !important; }
+#view > :first-child { margin-top: 0 !important; }
+#view > .page-head + * { margin-top: 18px !important; }
+
+#view > *:not(.page-head) { margin-bottom: 0 !important; }
