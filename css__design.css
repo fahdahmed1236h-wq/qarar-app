@@ -250,3 +250,6 @@ div[style*="display:flex"]:has(> .kpi)> .kpi{flex:1 1 160px!important;min-width:
 /* ===== توحيد خلفية الصفحة: تدرّج واحد بهوية البرتقالي بدل لون لكل صفحة ===== */
 [data-theme="b"] #view{background:linear-gradient(180deg,rgba(234,88,12,.085) 0px,rgba(234,88,12,.025) 170px,rgba(234,88,12,0) 380px)!important}
 #view .page-head h1:before{background:var(--dq-brand)!important}
+
+/* ===== شريط الكارت بيتّبع هوية البرتقالي في كل الأقسام (كان بياخد لون القسم) ===== */
+#view .kpi:before{background:var(--dq-brand)!important}
