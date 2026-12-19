@@ -3925,7 +3925,7 @@
                 ),
                 s(t.orders.length) + " طلب",
               ) +
-              A("الهامش", d(i.margin), "بعد تكلفة البضاعة") +
+              A("الهامش", t.orders.length ? d(i.margin) : "—", t.orders.length ? "بعد تكلفة البضاعة" : "مفيش مبيعات مسجلة") +
               A(
                 "متوسط الطلب",
                 t.orders.length
@@ -3939,7 +3939,7 @@
               ) +
               A("فئات", s(Object.keys(n).length), "في الكتالوج") +
               '</div><div class="panel"><div class="panel-head"><h2>المبيعات بالفئة</h2></div>' +
-              c +
+              (c || '<div style="padding:16px 14px;color:var(--muted);font-size:12.5px">مفيش مبيعات مسجلة بالفئة لسه. أول ما تسجّل طلبات هتتوزّع هنا على الفئات.</div>') +
               "</div>" +
               (function () {
                 var i = t.orders.filter(function (t) {
