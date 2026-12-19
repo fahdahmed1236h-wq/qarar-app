@@ -253,3 +253,9 @@ div[style*="display:flex"]:has(> .kpi)> .kpi{flex:1 1 160px!important;min-width:
 
 /* ===== شريط الكارت بيتّبع هوية البرتقالي في كل الأقسام (كان بياخد لون القسم) ===== */
 #view .kpi:before{background:var(--dq-brand)!important}
+
+/* ===== القايمة الجانبية: العنصر المفتوح برتقالي في كل الأقسام ===== */
+.nav-item[data-sec].active{background:var(--dq-brand)!important;border-color:var(--dq-brand)!important;color:#fff!important}
+.nav-item[data-sec].active .ic,.nav-item[data-sec].active .cnt{color:#fff!important}
+.nav-item[data-sec] .ic{color:rgba(255,255,255,.62)!important}
+.nav-item[data-sec]:hover .ic{color:#fff!important}
