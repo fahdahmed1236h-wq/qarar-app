@@ -11,14 +11,14 @@
   function K() { try { return window.QBranch ? window.QBranch.key(KEY) : KEY; } catch (e) { return KEY; } }
   var SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
 
-  function blank() { return { settings: { name: 'محل ستايل', phone: '0235556666', addr: 'شارع العشرين — فيصل', deadDays: 60, lowQty: 2 }, seeded: false, models: [], sales: [], log: [] }; }
+  function blank() { return { settings: { name: 'محل ستايل', phone: '', addr: '', deadDays: 60, lowQty: 2 }, seeded: false, models: [], sales: [], log: [] }; }
   function load() {
     var p = null;
     try { p = window.QStore.kv(K()); } catch (e) {}
     if (!p || typeof p !== 'object') p = blank();
     p.settings = Object.assign(blank().settings, p.settings || {});
     p.models = p.models || []; p.sales = p.sales || []; p.log = p.log || [];
-    if (!p.seeded) { seed(p); p.seeded = true; save(p); }
+    if (!p.seeded) { p.seeded = true; save(p); } /* مفيش بيانات وهمية: بنبدأ فاضي */
     return p;
   }
   function save(p) { try { window.QStore.setKv(K(), p); } catch (e) {} return p; }

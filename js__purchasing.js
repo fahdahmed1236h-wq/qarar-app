@@ -38,7 +38,7 @@
     ['suppliers', 'pos', 'receipts', 'invoices', 'payments', 'creditNotes'].forEach(function (k) { p[k] = p[k] || []; });
     p.suppliers.forEach(function (s) { if (s.creditDays == null) s.creditDays = 30; });
     p.pos.forEach(function (x) { x.receipts = x.receipts || []; });
-    if (!p.seeded) { seed(p); p.seeded = true; save(p); }
+    if (!p.seeded) { p.seeded = true; save(p); } /* مفيش بيانات وهمية: بنبدأ فاضي */
     return p;
   }
   function save(p) { try { window.QStore.setKv(K(), p); } catch (e) {} return p; }
@@ -853,7 +853,7 @@
           window.__qarar2.go('purchasing');
         };
         if (window.QSec && window.QSec.hasPin()) {
-          api.msg('بنأكد بالـ PIN…');
+          api.msg('بنأكد بالرمز السري…');
           window.QSec.ask('إلغاء ' + what + ' مش بيتمسح — بينزل عليه قيد عكسي').then(function (ok) { if (ok) run(); else api.msg('اتلغى — مفيش PIN صحيح', true); });
           return false;
         }

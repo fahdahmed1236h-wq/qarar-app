@@ -234,3 +234,15 @@ div[style*="display:flex"]:has(> .kpi)> .kpi{flex:1 1 160px!important;min-width:
   #view table.qcards tbody tr{border-radius:14px!important}
   .page-head{margin-bottom:16px!important}
 }
+
+/* ===== نافذة الحوار: تعتيم واضح عشان الكارت يبان فوق الصفحة ===== */
+.qm-back,[data-theme="b"] .qm-back{background:rgba(15,23,42,.54)!important;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.qm-card{border-radius:20px;box-shadow:0 34px 90px rgba(15,23,42,.34),0 2px 0 rgba(255,255,255,.6) inset}
+.qm-title{font-size:17px}
+.qm-note{font-size:12.5px;line-height:1.75;padding:9px 12px;border-radius:12px}
+@media (max-width:760px){
+  .qm-back{padding:14px}
+  .qm-card{width:100%;max-height:90vh;border-radius:18px}
+  .qm-head{padding:13px 14px}.qm-body{padding:13px 14px}.qm-foot{padding:11px 14px;flex-wrap:wrap}
+  .qm-foot .btn{flex:1 1 auto}
+}

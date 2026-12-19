@@ -22,7 +22,7 @@
     try { p = window.QStore.kv(K()); } catch (e) {}
     if (!p || typeof p !== 'object') p = blank();
     p.parts = p.parts || []; p.jobs = p.jobs || []; p.log = p.log || [];
-    if (!p.seeded) { seed(p); p.seeded = true; save(p); }
+    if (!p.seeded) { p.seeded = true; save(p); } /* مفيش بيانات وهمية: بنبدأ فاضي */
     return p;
   }
   function save(p) { try { window.QStore.setKv(K(), p); } catch (e) {} return p; }
