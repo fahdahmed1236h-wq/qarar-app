@@ -69,8 +69,19 @@
     return out;
   }
 
+  /* البنود الافتراضية مش بتتحط لوحدها: فهد هو اللي بيقرر يضيفها بزرار */
+  function optIn(typeId) { return String(load('defaults.' + typeId, '')) === '1'; }
+  function enableDefaults(typeId) {
+    typeId = typeId || currentTypeId();
+    saveKv('defaults.' + typeId, '1');
+    ensure(typeId);
+    return rows(typeId);
+  }
+
   /* بنود الشهر الحالي: بتتفتح مرة واحدة بس لكل بند/فترة */
   function ensure(typeId) {
+    var d0 = db();
+    if (!d0.items.some(function (x) { return x.typeId === typeId; }) && !optIn(typeId)) return [];
     var d = db(), cat = catalog(typeId), t = today(), mk = t.slice(0, 7), yr = t.slice(0, 4), changed = false;
     cat.forEach(function (c) {
       var isYear = c.recurring === 'year';
@@ -258,6 +269,13 @@
         '</tr>';
     }).join('') || '<tr><td colspan="7" style="padding:16px;color:var(--text-2)">مفيش بنود مصاريف لسه — ضيف أول بند من تحت.</td></tr>';
 
+    var empty = !s.rows.length;
+    var emptyBlock = empty ? ('<div class="panel" style="margin-bottom:12px"><div style="padding:18px 16px;text-align:center;line-height:2">' +
+      '<div style="font-size:15px;font-weight:700;color:var(--dq-ink,#1C1917)">مفيش بنود مصاريف لسه</div>' +
+      '<div style="font-size:12.5px;color:var(--text-2)">تقدر تضيف بنودك واحدة واحدة من الفورم تحت، أو تبدأ ببنود شائعة لمحلك وتحدّد مبالغها.</div>' +
+      (cat.length ? '<button class="btn primary" id="expDefaults" style="margin-top:10px">ضيف البنود الشائعة (' + fmt(cat.length) + ')</button>' : '') +
+      '</div></div>') : '';
+
     var catOpts = cat.map(function (c) { return '<option value="' + esc(c.label) + '" data-day="' + c.day + '" data-rec="' + esc(c.recurring) + '" data-amt="' + (c.amount || '') + '">' + esc(c.label) + '</option>'; }).join('');
 
     var kpi = '<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:12px">' +
@@ -291,7 +309,7 @@
 
     setTimeout(bind, 30);
     return head('المصاريف — ' + typeName(typeId), 'بنود المصروفات جاية من تعريف النوع، والاستحقاق والدفع بيتسجلوا هنا. المستحق عليك منفصل عن المستحق ليك.') +
-      banner + kpi +
+      banner + kpi + emptyBlock +
       '<div class="panel"><div class="panel-head"><h2>بنود المصروفات</h2><div class="spacer"></div><span class="chip">' + fmt(s.rows.length) + ' بند</span></div>' +
       '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl"><thead><tr><th>البند</th><th>المبلغ</th><th>الاستحقاق</th><th>التكرار</th><th>الحالة</th><th>الدفع</th><th></th></tr></thead>' +
       '<tbody>' + trs + '</tbody></table></div></div>' + netPanel + form;
@@ -315,6 +333,11 @@
 
   function bind() {
     var typeId = currentTypeId();
+    var dflt = document.getElementById('expDefaults');
+    if (dflt) dflt.onclick = function () {
+      window.QExpenses.enableDefaults(typeId);
+      try { window.__qarar2.go('expenses'); } catch (e) {}
+    };
     var pick = document.getElementById('expPick');
     if (pick) pick.onchange = function () {
       var o = pick.options[pick.selectedIndex], nm = document.getElementById('expName');
@@ -367,7 +390,7 @@
     });
   }
 
-  window.QExpenses = { render: render, bind: bind, catalog: catalog, rows: rows, ensure: ensure, summary: summary,
+  window.QExpenses = { render: render, bind: bind, catalog: catalog, rows: rows, ensure: ensure, summary: summary, enableDefaults: enableDefaults,
     allSummary: allSummary, shopMonth: shopMonth, receivables: receivables, add: add, pay: pay, unpay: unpay,
     setAmount: setAmount, remove: remove, currentTypeId: currentTypeId, parseDate: parseDate };
 })();
