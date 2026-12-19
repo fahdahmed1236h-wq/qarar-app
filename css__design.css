@@ -177,6 +177,44 @@ textarea,textarea.input{min-height:96px;padding:11px 13px!important}
 }
 .odx-empty b{font-size:15.5px!important;color:var(--dq-ink)}
 
+
+/* ---------- صف الأزرار/الفلاتر: سطر واحد بيتزحلق أفقيًا بدل ما يتقص ---------- */
+.page-head,.panel-head{row-gap:10px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.actions .btn{white-space:nowrap!important;flex:0 0 auto}
+@media (max-width:760px){
+  .page-head{display:block!important}
+  .page-head .actions,.panel-head .actions{
+    display:flex!important;flex-wrap:wrap!important;align-items:center!important;
+    gap:8px!important;margin-top:12px!important;padding:0!important;
+    overflow:visible!important;
+  }
+  .page-head .actions::-webkit-scrollbar,.panel-head .actions::-webkit-scrollbar{display:none;height:0}
+  .page-head .actions .btn,.panel-head .actions .btn,.page-head .actions .chip,.panel-head .actions .chip{
+    flex:0 0 auto!important;white-space:nowrap!important;
+    height:38px!important;line-height:36px!important;padding:0 14px!important;
+    font-size:13.5px!important;font-weight:700!important;border-radius:999px!important;
+  }
+  .page-head .actions .btn.primary{box-shadow:0 4px 12px rgba(234,88,12,.24)!important}
+  .panel-head .actions{overflow-x:auto!important}
+}
+
+
+/* كروت الأرقام لما تكون اتنين بس: تتمدّد على العرض بدل ما تسيب فراغ */
+.kpis:has(> .kpi:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.kpis:has(> .kpi:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.kpis:has(> .kpi:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))!important}
+@media (max-width:760px){
+  .kpis:has(> .kpi:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  .kpis:has(> .kpi:nth-child(2):last-child) .kpi{padding:13px!important}
+  .kpis:has(> .kpi:nth-child(2):last-child) .kpi .v{font-size:22px!important}
+}
+
+
+/* كروت أرقام جوّه صف flex مكتوب inline: تتمدد على العرض */
+div[style*="display:flex"]:has(> .kpi){gap:12px!important}
+div[style*="display:flex"]:has(> .kpi)> .kpi{flex:1 1 160px!important;min-width:0}
+
 /* ---------- الموبايل ---------- */
 @media (max-width:760px){
   body{font-size:14px}
