@@ -190,10 +190,17 @@ textarea,textarea.input{min-height:96px;padding:11px 13px!important}
     overflow:visible!important;
   }
   .page-head .actions::-webkit-scrollbar,.panel-head .actions::-webkit-scrollbar{display:none;height:0}
-  .page-head .actions .btn,.panel-head .actions .btn,.page-head .actions .chip,.panel-head .actions .chip{
+  .page-head .actions .btn,.panel-head .actions .btn{
     flex:0 0 auto!important;white-space:nowrap!important;
     height:38px!important;line-height:36px!important;padding:0 14px!important;
     font-size:13.5px!important;font-weight:700!important;border-radius:999px!important;
+  }
+  /* الشيبس اللي جواها كلام: تلف على سطرين بدل ما تتقص */
+  .page-head .actions .chip,.panel-head .actions .chip{
+    flex:0 0 auto!important;white-space:normal!important;height:auto!important;
+    min-height:32px!important;line-height:1.7!important;padding:5px 12px!important;
+    font-size:12.5px!important;font-weight:700!important;border-radius:999px!important;
+    max-width:100%!important;text-align:center;
   }
   .page-head .actions .btn.primary{box-shadow:0 4px 12px rgba(234,88,12,.24)!important}
   .panel-head .actions{overflow-x:auto!important}
