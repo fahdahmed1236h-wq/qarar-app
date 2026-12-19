@@ -246,3 +246,7 @@ div[style*="display:flex"]:has(> .kpi)> .kpi{flex:1 1 160px!important;min-width:
   .qm-head{padding:13px 14px}.qm-body{padding:13px 14px}.qm-foot{padding:11px 14px;flex-wrap:wrap}
   .qm-foot .btn{flex:1 1 auto}
 }
+
+/* ===== توحيد خلفية الصفحة: تدرّج واحد بهوية البرتقالي بدل لون لكل صفحة ===== */
+[data-theme="b"] #view{background:linear-gradient(180deg,rgba(234,88,12,.085) 0px,rgba(234,88,12,.025) 170px,rgba(234,88,12,0) 380px)!important}
+#view .page-head h1:before{background:var(--dq-brand)!important}
