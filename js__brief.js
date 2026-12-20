@@ -59,7 +59,7 @@
         var margin = Math.max(0, i.price - i.cost);
         return { name: i.name, qty: q, profit: q * margin, cost: q * i.cost, score: q * margin };
       }).sort(function (a, b) { return b.score - a.score; })[0];
-      best = { name: cand.name, qty: cand.qty, margin: cand.profit, cost: cand.cost };
+      best = cand ? { name: cand.name, qty: cand.qty, margin: cand.profit, cost: cand.cost } : { name: '', qty: 0, margin: 0, cost: 0 };
     }
     return {
       lowCount: soon.length, lowNames: soon.slice(0, 3).map(function (i) { return i.name; }), soonLabel: soonLabel,
@@ -84,7 +84,8 @@
         (f.custDays > 0 ? '، أقدمها من ' + fmt(f.custDays) + ' يوم' + (f.custDays >= 30 ? ' — متأخرة' : '') : '') + '.');
     }
     else L.push('ومفيش تحصيل متأخر على العملاء.');
-    L.push('أفضل قرار النهاردة: اشتري ' + fmt(f.buyQty) + ' ' + f.buyName + '، هتكسبك ' + money(f.profit) + '.');
+    if (f.buyName && f.buyQty > 0) L.push('أفضل قرار النهاردة: اشتري ' + fmt(f.buyQty) + ' ' + f.buyName + '، هتكسبك ' + money(f.profit) + '.');
+    else L.push('مفيش أصناف في المخزن لسه — ضيف أصنافك الأول عشان أقدر أقولك تشتري إيه.');
     var c = custodyLine(); if (c) L.push(c);
     var g = guardLine(); if (g) L.push(g);
     return L;
@@ -130,7 +131,11 @@
   function show(opts) {
     if (document.getElementById('briefModal')) return;
     var f = facts(), L = lines(f), canSpeak = 'speechSynthesis' in window;
-    var body = quiet(f) && f.lowCount === 0 && f.custDue === 0 ? ['الدنيا تمام، مفيش حاجة مستعجلة النهاردة.', 'أفضل قرار لو حبيت تتحرك: اشتري ' + fmt(f.buyQty) + ' ' + f.buyName + '.'] : L;
+    var body = quiet(f) && f.lowCount === 0 && f.custDue === 0
+      ? (f.buyName && f.buyQty > 0
+        ? ['الدنيا تمام، مفيش حاجة مستعجلة النهاردة.', 'أفضل قرار لو حبيت تتحرك: اشتري ' + fmt(f.buyQty) + ' ' + f.buyName + '.']
+        : ['الدنيا تمام، مفيش حاجة مستعجلة النهاردة.', 'لسه مفيش أصناف في المخزن — أول ما تضيف أصناف هحسبلك أفضل قرار شراء.'])
+      : L;
     var el = document.createElement('div');
     el.id = 'briefModal';
     el.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,11,.74);backdrop-filter:blur(6px);z-index:90;display:grid;place-items:center;padding:20px';
