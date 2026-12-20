@@ -701,7 +701,7 @@
     var filters = '<div class="panel" style="margin-bottom:12px"><div style="padding:12px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end">' +
       '<label><div class="fl">بحث</div><input class="input" id="qinvQ" value="' + esc(F.q) + '" placeholder="رقم الفاتورة، اسم العميل، صنف، تليفون"></label>' +
       '<label><div class="fl">من تاريخ</div><input class="input" id="qinvFrom" value="' + esc(F.from) + '" placeholder="مثال: 1 ديسمبر 2026"></label>' +
-      '<label><div class="fl">لـ تاريخ</div><input class="input" id="qinvTo" value="' + esc(F.to) + '" placeholder="مثال: 31 ديسمبر 2026"></label>' +
+      '<label><div class="fl">إلى تاريخ</div><input class="input" id="qinvTo" value="' + esc(F.to) + '" placeholder="مثال: 31 ديسمبر 2026"></label>' +
       '<label><div class="fl">الحالة</div><select class="input" id="qinvStatus">' +
         [['', 'الكل'], ['سارية', 'سارية'], ['ملغية', 'ملغية']].map(function (o) {
           return '<option value="' + o[0] + '"' + (F.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';

@@ -571,7 +571,7 @@
       '<div class="rc-chips">' + chips + '</div>' +
       '<div class="rc-dates">' +
         '<label><div class="fl">من تاريخ</div><input class="input" id="rcFrom" value="' + esc(arDate(R.from)) + '" placeholder="مثال: 1 ديسمبر 2026" autocomplete="off"></label>' +
-        '<label><div class="fl">لـ تاريخ</div><input class="input" id="rcTo" value="' + esc(arDate(R.to)) + '" placeholder="مثال: 31 ديسمبر 2026" autocomplete="off"></label>' +
+        '<label><div class="fl">إلى تاريخ</div><input class="input" id="rcTo" value="' + esc(arDate(R.to)) + '" placeholder="مثال: 31 ديسمبر 2026" autocomplete="off"></label>' +
         '<button class="btn" data-rc="apply" type="button">طبّق المدى</button>' +
       '</div></div>' +
       '<div class="rc-sum"><span>المدى: من <b>' + esc(arDate(R.from)) + '</b> إلى <b>' + esc(arDate(R.to)) + '</b> · ' + fmt(daysIn(R.from, R.to)) + ' يوم · ' + esc(R.label) + '</span>' + lockedChip + '</div>' +
