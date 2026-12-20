@@ -259,3 +259,18 @@ div[style*="display:flex"]:has(> .kpi)> .kpi{flex:1 1 160px!important;min-width:
 .nav-item[data-sec].active .ic,.nav-item[data-sec].active .cnt{color:#fff!important}
 .nav-item[data-sec] .ic{color:rgba(255,255,255,.62)!important}
 .nav-item[data-sec]:hover .ic{color:#fff!important}
+
+/* ===== الفواتير المتكررة: كروت الأرقام والجداول (كانت كلاسات مش متعرّفة) ===== */
+.rc-kpis{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:14px!important;margin:0 0 16px!important}
+.rc-kpi{background:var(--dq-surface)!important;border:1px solid var(--dq-line)!important;border-radius:var(--dq-r-card)!important;box-shadow:var(--dq-shadow)!important;padding:16px 18px!important;position:relative;overflow:hidden}
+.rc-kpi:before{content:"";position:absolute;right:0;top:0;bottom:0;width:3px;background:var(--dq-brand)}
+.rc-kpi span{display:block!important;font-size:12.5px!important;font-weight:600!important;color:var(--dq-ink-3)!important}
+.rc-kpi b{display:block!important;font-size:28px!important;font-weight:800!important;color:var(--dq-ink)!important;margin-top:8px!important;letter-spacing:-.02em}
+.rc-chip{display:inline-block!important;padding:4px 10px!important;border-radius:999px!important;font-size:11.5px!important;border:1px solid var(--dq-line)!important;color:var(--dq-ink-3)!important}
+.rc-chip.on{background:#ECFDF5!important;border-color:#A7F3D0!important;color:#047857!important}
+.rc-chip.off{background:#FEF2F2!important;border-color:#FECACA!important;color:#B91C1C!important}
+.rc-tbl{width:100%!important;border-collapse:collapse!important;font-size:13.5px!important}
+.rc-tbl th{text-align:right!important;font-size:12px!important;color:var(--dq-ink-3)!important;padding:10px!important;border-bottom:1px solid var(--dq-line)!important;white-space:nowrap}
+.rc-tbl td{padding:11px 10px!important;border-bottom:1px solid var(--dq-line-soft)!important}
+@media (max-width:900px){.rc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media (max-width:480px){.rc-kpis{grid-template-columns:1fr!important}}
