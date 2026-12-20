@@ -247,7 +247,7 @@
 
     return '<div class="page-head"><div><h1>بياناتي</h1>' +
       '<div class="desc">الأرقام اللي كل شاشة وكل قرار بيتبني عليها: اسم المحل، الأصناف بتكلفتها وسعرها، المصاريف الثابتة، ومهل الموردين. أي تعديل هنا بيمشي على طول.</div></div>' +
-      '<div style="display:flex;gap:8px;align-items:center"><span class="chip">' + (window.QStore.kv('demoCleared') ? 'بياناتك' : 'بيانات تجريبية') + '</span></div></div>' +
+      '<div style="display:flex;gap:8px;align-items:center"><span class="chip">' + ((function(){try{var dd=window.QD&&window.QD.load?window.QD.load():null;return (dd&&dd.demo===true)?'بيانات تجريبية':'بياناتك'}catch(e){return 'بياناتك'}})()) + '</span></div></div>' +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
       kpi('أصناف', fmt(items.length), 'مسجلة باسمك', 'green') +
       kpi('قيمة المخزون', sens ? '•••' : money(stockCost), 'بسعر التكلفة', 'gold') +
