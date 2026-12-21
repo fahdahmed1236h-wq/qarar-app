@@ -1,15 +1,191 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>قرار — نسخة العائلة</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;background:#FDF8F2;font-family:system-ui,sans-serif;color:#334">
-<div style="padding:24px;text-align:center;font-size:14px">بيفتح نسخة العائلة…</div>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>قرار — نسخة العائلة</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#EA580C">
+<style>
+:root{--orange:#EA580C;--navy:#0F1E3D;--cream:#FDF8F2}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(160deg,#EA580C 0%,#0F1E3D 100%);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#334;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{width:100%;max-width:390px;background:var(--cream);border-radius:18px;padding:26px 22px 20px;box-shadow:0 18px 40px rgba(15,30,61,.35)}
+.lock{width:52px;height:52px;border-radius:14px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;margin:0 auto 14px}
+h1{font-size:19px;margin:0 0 6px;text-align:center;color:var(--navy)}
+p.sub{font-size:13px;line-height:1.75;margin:0 0 18px;text-align:center;color:#5b6472}
+label{display:block;font-size:12px;margin:12px 0 6px;color:#5b6472}
+input{width:100%;padding:13px 14px;border:1px solid #d8d2c8;border-radius:12px;background:#fff;font-size:16px;direction:ltr;text-align:left;letter-spacing:1px;font-family:ui-monospace,Menlo,Consolas,monospace}
+input:focus{outline:2px solid var(--orange);outline-offset:1px;border-color:transparent}
+button{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:var(--orange);color:#fff;font-size:16px;font-weight:700;font-family:inherit}
+button:disabled{opacity:.6}
+.err{min-height:18px;margin:10px 0 0;font-size:12.5px;color:#B42318;text-align:center;line-height:1.6}
+.ok{color:#067647}
+.foot{margin:14px 0 0;font-size:11.5px;color:#8a8f98;text-align:center;line-height:1.7}
+.hide{display:none}
+</style></head>
+<body>
+<div class="card">
+  <div class="lock">🔒</div>
+  <h1 id="ttl">نسخة العائلة</h1>
+  <p class="sub" id="sub">بنشوف الجهاز ده مفتوح قبل كده ولا لأ…</p>
+
+  <form id="f" class="hide" autocomplete="off">
+    <label for="p" id="lb">كود العيلة</label>
+    <input id="p" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="••••••••">
+    <div id="row2" class="hide">
+      <label for="p2">تأكيد الكود</label>
+      <input id="p2" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="••••••••">
+    </div>
+    <button id="b" type="submit">افتح النسخة</button>
+  </form>
+
+  <div class="err" id="e"></div>
+  <p class="foot" id="ft"></p>
+</div>
 <script>
-fetch('../index.html', {cache:'no-store'}).then(function(r){ return r.text(); }).then(function(t){
-  var html = t.replace('<head>', '<head><base href="../">')
-              .replace('js__edition.js', 'family__edition.js');
-  document.open(); document.write(html); document.close();
-}).catch(function(){
-  document.body.innerHTML = '<div style="padding:24px;text-align:center;font-size:14px">محتاج نت أول مرة عشان يفتح. جرّب تاني.</div>';
-});
+(function(){
+  var API = "https://qarar-family.fahdahmed1236h.workers.dev";
+  var TK = "qarar.family.token.v1", BC = "qarar.family.boot.v1", ITER = 600000;
+  var el = function(id){ return document.getElementById(id); };
+  var state = "check";
+
+  function b64u(buf){ var u = new Uint8Array(buf), s=""; for (var i=0;i<u.length;i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+  function hex(buf){ return Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,"0");}).join(""); }
+  function store(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  function read(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function drop(k){ try{ localStorage.removeItem(k); }catch(e){} }
+
+  function derive(code, salt){
+    var enc = new TextEncoder();
+    return crypto.subtle.importKey("raw", enc.encode(String(code).trim()), "PBKDF2", false, ["deriveBits"])
+      .then(function(base){
+        return crypto.subtle.deriveBits({name:"PBKDF2", salt: enc.encode(salt), iterations:ITER, hash:"SHA-256"}, base, 256);
+      }).then(hex);
+  }
+
+  function boot(code){
+    return fetch("../index.html", {cache:"no-store"}).then(function(r){
+      if (!r.ok) throw new Error("net");
+      return r.text();
+    }).then(function(t){
+      var html = t.replace("<head>", '<head><base href="../">');
+      var re = /<script[^>]*src="js__edition\.js[^"]*"[^>]*><\/script>/;
+      if (!re.test(html)) throw new Error("noboot");
+      html = html.replace(re, "<script>" + code + "<\/script>");
+      document.open(); document.write(html); document.close();
+    });
+  }
+
+  function bootWith(token){
+    return fetch(API + "/api/gate/boot?t=" + encodeURIComponent(token), {cache:"no-store"})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if (!j.ok) throw new Error("locked");
+        store(BC, JSON.stringify({code: j.code, v: j.v}));
+        return boot(j.code);
+      });
+  }
+
+  function api(path, body){
+    return fetch(API + path, {method: body ? "POST" : "GET", headers: {"Content-Type":"application/json"}, cache:"no-store",
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function(r){ return r.json().then(function(j){ j.__status = r.status; return j; }); });
+  }
+
+  function show(mode){
+    state = mode;
+    el("f").classList.remove("hide");
+    el("e").textContent = "";
+    el("b").disabled = false;
+    if (mode === "setup") {
+      el("ttl").textContent = "حدد كود العيلة";
+      el("sub").textContent = "ده أول فتح للنسخة. اختار كود للعيلة واكتبه مرتين — من غيره محدش يفتح النسخة، ومن غيرك محدش يعرفه.";
+      el("lb").textContent = "كود العيلة الجديد";
+      el("row2").classList.remove("hide");
+      el("b").textContent = "احفظ وافتح";
+      el("ft").innerHTML = "اكتبه ٦ حروف/أرقام على الأقل، وافتكره كويس.<br>لو نسيته قولّي وأنا أصفّره ونحدد واحد جديد.";
+    } else if (mode === "unlock") {
+      el("ttl").textContent = "نسخة العائلة";
+      el("sub").textContent = "النسخة دي للعيلة بس. اكتب كود العيلة عشان تفتح.";
+      el("lb").textContent = "كود العيلة";
+      el("row2").classList.add("hide");
+      el("b").textContent = "افتح النسخة";
+      el("ft").innerHTML = "الجهاز ده هيفضل مفتوح بعد أول مرة.<br>لو مش جهازك: <a href=\"?lock=1\" style=\"color:var(--orange)\">اقفل النسخة</a>";
+    }
+  }
+
+  function fail(msg){ el("e").textContent = msg; el("b").disabled = false; el("b").textContent = state === "setup" ? "احفظ وافتح" : "افتح النسخة"; }
+
+  function afterToken(j){
+    store(TK, j.token);
+    el("b").textContent = "بيفتح…";
+    return bootWith(j.token).catch(function(){
+      // الشبكة قطعت بعد ما الكود اتقبل — بنفتح من النسخة المحفوظة لو موجودة
+      var c = read(BC); if (c) { try { return boot(JSON.parse(c).code); } catch(e){} }
+      throw new Error("boot");
+    });
+  }
+
+  function start(){
+    if (location.search.indexOf("lock=1") > -1) { drop(TK); drop(BC); history.replaceState(null, "", "?"); }
+    var tok = read(TK);
+    if (tok) {
+      el("b").disabled = true;
+      el("sub").textContent = "بيفتح نسخة العيلة…";
+      el("f").classList.add("hide");
+      bootWith(tok).catch(function(){
+        var c = read(BC);
+        if (c) { try { return boot(JSON.parse(c).code); } catch(e){} }
+        drop(TK); drop(BC);
+        show("unlock");
+      });
+      return;
+    }
+    api("/api/gate/state").then(function(j){
+      if (!j.ok) throw new Error("net");
+      show(j.set ? "unlock" : "setup");
+      window.__salt = j.salt || null;
+    }).catch(function(){
+      el("sub").textContent = "محتاج نت أول مرة عشان تتأكد من الكود. جرّب تاني لما النت يرجع.";
+      el("e").textContent = "";
+    });
+  }
+
+  el("f").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var code = el("p").value;
+    if (!code || code.trim().length < 6) { fail("الكود لازم ٦ حروف أو أرقام على الأقل."); return; }
+    el("e").textContent = "";
+    el("b").disabled = true;
+    el("b").textContent = "بيتحقق…";
+
+    if (state === "setup") {
+      if (el("p2").value !== code) { fail("الكودين مش زي بعض."); return; }
+      var salt = b64u(crypto.getRandomValues(new Uint8Array(16)));
+      derive(code, salt).then(function(key){
+        return api("/api/gate/setup", {key:key, salt:salt});
+      }).then(function(j){
+        if (j.ok && j.token) return afterToken(j);
+        if (j.error === "already_set") { show("unlock"); fail("فيه كود متسجل بالفعل. اكتبه هنا."); return; }
+        throw new Error("setup");
+      }).catch(function(){ fail("مش عارف أحفظ الكود دلوقتي. جرّب تاني."); });
+      return;
+    }
+
+    api("/api/gate/state").then(function(j){
+      if (!j.ok) throw new Error("net");
+      if (!j.set) { show("setup"); fail("مفيش كود متسجل. حدده من الأول."); return; }
+      return derive(code, j.salt).then(function(key){
+        return api("/api/gate/unlock", {key:key}).then(function(u){
+          if (u.ok && u.token) return afterToken(u);
+          if (u.error === "too_many") { fail("محاولات كتير غلط. استنى " + Math.ceil((u.retryAfter||900)/60) + " دقيقة وجرّب تاني."); return; }
+          if (u.error === "bad_code") { fail("الكود غلط." + (u.left ? " فاضل " + u.left + " محاولة قبل القفل المؤقت." : "")); return; }
+          throw new Error("unlock");
+        });
+      });
+    }).catch(function(){ fail("مش عارف أتأكد دلوقتي. اتأكد من النت وجرّب تاني."); });
+  });
+
+  start();
+})();
 </script>
 </body></html>
