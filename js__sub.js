@@ -154,11 +154,12 @@
     return n || 'حسابي';
   }
 
+  var ownerOpen = false;
   function ownerPanel() {
     var opts = [PLANS.basic, PLANS.pro, PLANS.branch].map(function (p) {
       return '<option value="' + p.id + '">' + p.name + ' — ' + money0(p.price) + '</option>';
     }).join('');
-    return '<div class="panel" style="padding:18px;margin-bottom:14px">' +
+    return '<div class="panel" id="subOwnerPanel" style="padding:18px;margin-bottom:14px' + (ownerOpen ? '' : ';display:none') + '">' +
       '<div style="font-size:13px;font-weight:700;margin-bottom:6px">لوحة التفعيل (للمالك)</div>' +
       '<div style="font-size:12px;color:var(--text-2);margin-bottom:10px">تولّد مفتاح لعميل بعد ما يبعت الإيصال. محتاج كود المالك — بيتحقق على السيرفر، ومحاولات الغلط محدودة.</div>' +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
@@ -246,8 +247,9 @@
       '<span id="subMsg" style="font-size:12px;color:var(--text-2)"></span>' +
       '</div>' +
       '<ol style="margin:12px 0 0;padding-inline-start:18px;font-size:12.5px;line-height:1.95;color:var(--text-2)">' +
-      '<li>حوّل مبلغ الخطة على المحفظة اللي فوق.</li>' +
-      '<li>ابعت صورة الإيصال على نفس الرقم واتساب.</li>' +
+      '<li>اختار الباقة اللي تحبها من فوق — زرار «اشترك في الباقة دي».</li>' +
+      '<li>حوّل ' + money0(sel.price) + ' ج (مبلغ ' + sel.name + ') على المحفظة اللي فوق.</li>' +
+      '<li>اضغط «افتح واتساب وابعت الإيصال» — الرسالة بتتنسخ لوحدها، حطّها مع صورة الإيصال.</li>' +
       '<li>هيوصلك مفتاح تفعيل — اكتبه تحت واضغط «فعّل».</li>' +
       '</ol>' +
       '<div style="font-size:11.5px;color:var(--text-2);margin-top:10px">التحويل والإيصال بره التطبيق. التطبيق نفسه مش بيلمس فلوس ومش بيطلب بيانات كارت.</div>' +
@@ -263,7 +265,8 @@
       '<div style="font-size:11.5px;color:var(--text-2);margin-top:10px">المفتاح بيتحقق على السيرفر وبيتستخدم مرة واحدة.</div>' +
       '</div>';
 
-    return head + nowCard + plans + pay + act + ownerPanel();
+    var ownerLink = '<div style="text-align:left;margin:-4px 0 18px"><button id="subOwnerToggle" style="background:none;border:0;padding:6px 2px;font-size:11.5px;color:var(--text-2);cursor:pointer;text-decoration:underline">للمالك</button></div>';
+    return head + nowCard + plans + pay + act + ownerLink + ownerPanel();
   }
 
   function bind() {
@@ -293,6 +296,15 @@
         }, 120);
       };
     });
+    var tl = $('subOwnerToggle');
+    if (tl) tl.onclick = function () {
+      ownerOpen = !ownerOpen;
+      try { window.QShell.go('subscription'); } catch (e) {}
+      setTimeout(function () {
+        var el = document.getElementById(ownerOpen ? 'subOwnerPanel' : 'subOwnerToggle');
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }, 120);
+    };
     var og = $('subOwnerGen');
     if (og) og.onclick = function () {
       var codeEl = $('subOwnerCode'), planEl = $('subOwnerPlan'), monEl = $('subOwnerMonths'), m = $('subOwnerMsg'), out = $('subOwnerOut');
@@ -310,7 +322,7 @@
         og.disabled = false;
         if (!j.ok) {
           if (j.error === 'locked') { if (m) { m.textContent = 'مقفول مؤقتًا — ' + (j.message || 'محاولات كتير غلط') + '. استنى ربع ساعة وجرّب.'; m.style.color = 'var(--red)'; } }
-          else if (j.error === 'bad_owner_code') { if (m) { m.textContent = 'كود المالك غلط' + (typeof j.triesLeft === 'number' ? ' — باقي ' + j.triesLeft + ' محاولة' : ''); m.style.color = 'var(--red)'; } }
+          else if (j.error === 'bad_owner_code') { if (m) { var left = (typeof j.triesLeft === 'number') ? (j.triesLeft === 1 ? ' — باقي محاولة واحدة' : (j.triesLeft === 2 ? ' — باقي محاولتين' : ' — باقي ' + j.triesLeft + ' محاولات')) : ''; m.textContent = 'كود المالك غلط' + left; m.style.color = 'var(--red)'; } }
           else { if (m) { m.textContent = 'حصلت مشكلة — جرّب تاني'; m.style.color = 'var(--red)'; } }
           return;
         }
