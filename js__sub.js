@@ -6,6 +6,7 @@
   var SECRET = 'QARAR-2-CAIRO';
   var DAY = 86400000;
 
+  var API = 'https://qarar-sync.fahdahmed1236h.workers.dev';
   var PICK_KV = 'sub.pick';
   var PLANS = {
     trial: { id: 'trial', name: 'تجربة', price: 0, days: 14, code: 'T', short: 'كل حاجة مفتوحة 14 يوم' },
@@ -167,6 +168,24 @@
     return n || 'حسابي';
   }
 
+  function ownerPanel() {
+    var opts = [PLANS.basic, PLANS.pro, PLANS.branch].map(function (p) {
+      return '<option value="' + p.id + '">' + p.name + ' — ' + money0(p.price) + '</option>';
+    }).join('');
+    return '<div class="panel" style="padding:18px;margin-bottom:14px">' +
+      '<div style="font-size:13px;font-weight:700;margin-bottom:6px">لوحة التفعيل (للمالك)</div>' +
+      '<div style="font-size:12px;color:var(--text-2);margin-bottom:10px">تولّد مفتاح لعميل بعد ما يبعت الإيصال. محتاج كود المالك — بيتحقق على السيرفر، ومحاولات الغلط محدودة.</div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
+      '<input id="subOwnerCode" class="input" type="password" placeholder="كود المالك" autocomplete="off" style="flex:1;min-width:180px;text-align:center" />' +
+      '<select id="subOwnerPlan" class="input" style="min-width:150px;flex:0 0 auto">' + opts + '</select>' +
+      '<input id="subOwnerMonths" class="input" type="number" min="1" max="24" value="1" style="width:80px;text-align:center;flex:0 0 auto" />' +
+      '<button class="btn primary" id="subOwnerGen" style="flex:0 0 auto">ولّد مفتاح</button>' +
+      '</div>' +
+      '<div id="subOwnerMsg" style="font-size:12px;color:var(--text-2);margin-top:8px"></div>' +
+      '<div id="subOwnerOut" style="margin-top:10px"></div>' +
+      '</div>';
+  }
+
   function planCard(p, cur, noBtn) {
     var on = cur.plan === p.id;
     var picked = pickId() === p.id && !on;
@@ -258,7 +277,7 @@
       '<div style="font-size:11.5px;color:var(--text-2);margin-top:10px">المفتاح بيتحقق على السيرفر وبيتستخدم مرة واحدة.</div>' +
       '</div>';
 
-    return head + nowCard + plans + pay + act;
+    return head + nowCard + plans + pay + act + ownerPanel();
   }
 
   function bind() {
@@ -288,6 +307,45 @@
         }, 120);
       };
     });
+    var og = $('subOwnerGen');
+    if (og) og.onclick = function () {
+      var codeEl = $('subOwnerCode'), planEl = $('subOwnerPlan'), monEl = $('subOwnerMonths'), m = $('subOwnerMsg'), out = $('subOwnerOut');
+      var code = String((codeEl || {}).value || '').trim();
+      var plan = (planEl || {}).value || 'basic';
+      var months = Math.max(1, Math.min(24, Number((monEl || {}).value) || 1));
+      if (!code) { if (m) { m.textContent = 'اكتب كود المالك'; m.style.color = 'var(--red)'; } return; }
+      og.disabled = true;
+      if (m) { m.textContent = 'بنتحقق من السيرفر…'; m.style.color = 'var(--text-2)'; }
+      if (out) out.innerHTML = '';
+      fetch(API + '/api/owner/key', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: code, plan: plan, months: months })
+      }).then(function (r) { return r.json().then(function (j) { return j || {}; }); }).then(function (j) {
+        og.disabled = false;
+        if (!j.ok) {
+          if (j.error === 'locked') { if (m) { m.textContent = 'مقفول مؤقتًا — ' + (j.message || 'محاولات كتير غلط') + '. استنى ربع ساعة وجرّب.'; m.style.color = 'var(--red)'; } }
+          else if (j.error === 'bad_owner_code') { if (m) { m.textContent = 'كود المالك غلط' + (typeof j.triesLeft === 'number' ? ' — باقي ' + j.triesLeft + ' محاولة' : ''); m.style.color = 'var(--red)'; } }
+          else { if (m) { m.textContent = 'حصلت مشكلة — جرّب تاني'; m.style.color = 'var(--red)'; } }
+          return;
+        }
+        if (codeEl) codeEl.value = '';
+        var pn = (PLANS[plan] || PLANS.basic).name;
+        if (m) { m.textContent = 'المفتاح اتولّد على السيرفر — ابعته للعميل'; m.style.color = 'var(--green)'; }
+        if (out) {
+          out.innerHTML = '<div class="num" style="font-size:16px;font-weight:800;letter-spacing:1px;direction:ltr;text-align:center;padding:10px;border:1px dashed var(--line,#E5E5E5);border-radius:10px">' + String(j.key) + '</div>' +
+            '<button class="btn sm" id="subOwnerCopy" style="margin-top:8px">انسخ المفتاح</button>' +
+            '<div style="font-size:11.5px;color:var(--text-2);margin-top:8px">' + pn + ' — ' + j.months + ' شهر · المفتاح بيتستخدم مرة واحدة ومتسجل باسم المحل اللي هيتفعّل بيه.</div>';
+          var cb = $('subOwnerCopy');
+          if (cb) cb.onclick = function () {
+            try { navigator.clipboard.writeText(String(j.key)); } catch (e) {}
+            if (m) { m.textContent = 'اتنسخ: ' + j.key; m.style.color = 'var(--text-2)'; }
+          };
+        }
+      }).catch(function () {
+        og.disabled = false;
+        if (m) { m.textContent = 'السيرفر مش متاح دلوقتي — جرّب تاني'; m.style.color = 'var(--red)'; }
+      });
+    };
     var ab = $('subAct');
     if (ab) ab.onclick = function () {
       var v = ($('subKey') || {}).value || '';
