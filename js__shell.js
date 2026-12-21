@@ -686,16 +686,20 @@
       '</div>';
   }
   function C(t) {
+    var i = n && n.role;
+    var boss = (!i || "owner" === i || "manager" === i);
+    var e0 = window.QIDs && window.QIDs.roles[i];
+    var inRole = function (x) { return !e0 || (e0.nav || []).indexOf(x) > -1; };
     if (typeof EXTRA !== "undefined" && EXTRA && EXTRA[t]) {
       var ex = EXTRA[t];
       try { if (ex.when && !ex.when()) return !1; } catch (e) { return !1; }
-      return permOK(t);
+      if (!permOK(t)) return !1;
+      if (boss) return !0;
+      return inRole(t);
     }
-    var i = n && n.role;
-    if (!i || "owner" === i || "manager" === i) return permOK(t);
+    if (boss) return permOK(t);
     if (!permOK(t)) return !1;
-    var e = window.QIDs && window.QIDs.roles[i];
-    return !e || (e.nav || []).indexOf(t) > -1;
+    return inRole(t);
   }
   ((m.ngr = "مشروع جديد"),
     (m["ngr-board"] = "المشاريع"),
