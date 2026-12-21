@@ -92,12 +92,54 @@
   }
   function dateField(id, opts) {
     opts = opts || {};
-    return '<input class="input" id="' + id + '" autocomplete="off" placeholder="' + (opts.placeholder || '17 ديسمبر 2026') + '" value="' + (opts.value || '') + '">' +
+    return '<div class="qdate-wrap">' +
+      '<input class="input" id="' + id + '" autocomplete="off" placeholder="' + (opts.placeholder || '17 ديسمبر 2026') + '" value="' + (opts.value || '') + '">' +
+      '<button type="button" class="qdate-btn" id="' + id + '_btn" tabindex="-1" aria-label="افتح التقويم" title="افتح التقويم" onclick="window.__qdateOpen(\'' + id + '\')">' +
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>' +
+      '</button>' +
+      '</div>' +
       '<div class="qdate-hint" id="' + id + '_hint">' + (opts.hint || 'اكتب التاريخ بالعربي — مثال: 17 ديسمبر 2026') + '</div>';
   }
+  /* تقويم منبثق: بنعمل حقل التاريخ لحظة الضغط بره أي فورم، عشان مايعطلش حفظ أي نموذج */
+  window.__qdateOpen = function (id) {
+    try {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var iso = parseArDate(String(el.value || '').trim());
+      var d0 = new Date();
+      if (!iso) iso = d0.getFullYear() + '-' + ('0' + (d0.getMonth() + 1)).slice(-2) + '-' + ('0' + d0.getDate()).slice(-2);
+      var btn = document.getElementById(id + '_btn');
+      var r = btn ? btn.getBoundingClientRect() : { left: 40, bottom: 120 };
+      var nat = document.createElement('input');
+      nat.type = 'date';
+      nat.value = iso;
+      nat.setAttribute('aria-hidden', 'true');
+      nat.style.cssText = 'position:fixed;left:' + Math.max(8, Math.round(r.left)) + 'px;top:' + Math.round(r.bottom + 6) + 'px;width:1px;height:1px;opacity:0;border:0;padding:0;z-index:9999';
+      document.body.appendChild(nat);
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        try { nat.remove(); } catch (e) {}
+      }
+      nat.onchange = function () {
+        if (!nat.value) { finish(); return; }
+        var dt = new Date(nat.value + 'T12:00:00');
+        el.value = (window.QAr && window.QAr.date) ? window.QAr.date(dt) : nat.value;
+        try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+        try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+        var hint = document.getElementById(id + '_hint');
+        if (hint) { hint.textContent = 'هيتسجل: ' + el.value; hint.className = 'qdate-hint ok'; }
+        finish();
+      };
+      nat.onblur = function () { setTimeout(finish, 400); };
+      try { if (nat.showPicker) nat.showPicker(); else nat.click(); } catch (e) { try { nat.click(); } catch (x) {} }
+    } catch (e) {}
+  };
   function bindDate(id) {
     var el = document.getElementById(id), hint = document.getElementById(id + '_hint');
-    if (!el) return;
+    if (!el || el.__qdateBound) return;
+    el.__qdateBound = true;
     function upd() {
       var v = String(el.value || '').trim();
       if (!hint) return;

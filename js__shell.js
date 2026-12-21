@@ -2524,6 +2524,70 @@
       return "dev";
     }
   }
+  var SET_TABS = [
+    { id: "acc", t: "الحساب", keys: ["الحساب", "تحديث النسخة", "إعداد المحل", "سجل الدخول", "معالج"] },
+    { id: "look", t: "الشكل", keys: ["شكل التطبيق"] },
+    { id: "data", t: "البيانات", keys: ["توحيد المصدر", "البيانات التجريبية", "استيراد", "نسخة احتياطية"] },
+    { id: "act", t: "نشاطك", keys: ["أنواع النشاط"] },
+    { id: "more", t: "متقدم", keys: [] }
+  ];
+  function settingsTabs() {
+    try {
+      var v = document.getElementById("view");
+      if (!v || v.querySelector(".set-tabs")) return;
+      var head = null, panels = [];
+      [].slice.call(v.children).forEach(function (el) {
+        if (!head && el.tagName === "H1") { head = el; return; }
+        if (el.nodeType === 1 && !el.classList.contains("set-tabs")) panels.push(el);
+      });
+      if (panels.length < 3) return;
+      function groupOf(el) {
+        var h = el.querySelector ? el.querySelector("h2,h3") : null;
+        var t = (h ? h.textContent : (el.textContent || "").slice(0, 80)) || "";
+        for (var i = 0; i < SET_TABS.length; i++) {
+          var ks = SET_TABS[i].keys;
+          for (var j = 0; j < ks.length; j++) if (t.indexOf(ks[j]) > -1) return SET_TABS[i].id;
+        }
+        return "more";
+      }
+      var counts = {};
+      panels.forEach(function (el) {
+        var g = groupOf(el);
+        el.setAttribute("data-set", g);
+        counts[g] = (counts[g] || 0) + 1;
+      });
+      var bar = document.createElement("div");
+      bar.className = "set-tabs";
+      bar.setAttribute("role", "tablist");
+      var html = "";
+      SET_TABS.forEach(function (x) {
+        if (!counts[x.id]) return;
+        html += '<button type="button" class="set-tab" role="tab" data-set-tab="' + x.id + '">' + x.t + "</button>";
+      });
+      bar.innerHTML = html;
+      var firstBody = null;
+      for (var pi = 0; pi < panels.length; pi++) {
+        if (!panels[pi].querySelector || !panels[pi].querySelector("h1")) { firstBody = panels[pi]; break; }
+      }
+      v.insertBefore(bar, firstBody || panels[0]);
+      function pick(id) {
+        [].slice.call(bar.children).forEach(function (b) {
+          var on = b.getAttribute("data-set-tab") === id;
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        panels.forEach(function (el) {
+          el.style.display = el.getAttribute("data-set") === id ? "" : "none";
+        });
+        try { window.scrollTo(0, 0); } catch (e) {}
+      }
+      bar.addEventListener("click", function (e) {
+        var b = e.target && e.target.closest ? e.target.closest("[data-set-tab]") : null;
+        if (b) pick(b.getAttribute("data-set-tab"));
+      });
+      pick(bar.children.length ? bar.children[0].getAttribute("data-set-tab") : "acc");
+    } catch (e) {}
+  }
   function Y(i) {
     return (
       (function (i) {
@@ -4592,6 +4656,7 @@
       "settings" === r &&
         window.QCmd &&
         a("view").insertAdjacentHTML("beforeend", window.QCmd.logPanel()),
+      "settings" === r && setTimeout(settingsTabs, 0),
       N(a("view")),
       P(a("view")),
       E(a("view")),

@@ -268,3 +268,53 @@ div[style*="display:flex"]:has(> .kpi)> .kpi{flex:1 1 160px!important;min-width:
 .rc-kpi b{display:block!important;font-size:28px!important;font-weight:800!important;color:var(--dq-ink)!important;margin-top:8px!important;letter-spacing:-.02em}
 @media (max-width:900px){.rc-kpis:has(> .rc-kpi){grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media (max-width:480px){.rc-kpis:has(> .rc-kpi){grid-template-columns:1fr!important}}
+
+/* ===== منتقي التاريخ الموحّد (نص عربي + تقويم) ===== */
+.qdate-wrap{display:flex;align-items:center;gap:6px;position:relative}
+.qdate-wrap .input{flex:1 1 auto;min-width:0}
+.qdate-btn{flex:0 0 auto;width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--dq-line);background:var(--dq-surface);color:var(--dq-ink-3);border-radius:10px;cursor:pointer;padding:0}
+.qdate-btn:hover{color:var(--dq-brand);border-color:var(--dq-brand)}
+.qdate-native{position:absolute;inset-inline-end:0;bottom:0;width:0;height:0;opacity:0;pointer-events:none;border:0;padding:0}
+.qdate-hint{font-size:11px;color:var(--dq-ink-3);margin-top:4px}
+.qdate-hint.ok{color:#0F9D58}
+.qdate-hint.bad{color:#C0392B}
+
+/* ===== أرقام الكروت ما تتكسرش على سطرين ===== */
+.kpi .v,.rc-kpi b{white-space:nowrap!important;letter-spacing:normal!important}
+.kpi .v{font-size:clamp(19px,5vw,31px)!important}
+.rc-kpi b{font-size:clamp(18px,4.6vw,28px)!important}
+
+/* ===== شارة العدد في القائمة الجانبية ===== */
+.nav-item .cnt{margin-inline-start:8px;margin-right:auto;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.10);line-height:1.6;font-variant-numeric:tabular-nums}
+
+/* ===== تابات الإعدادات ===== */
+.set-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.set-tab{border:1px solid var(--dq-line);background:var(--dq-surface);color:var(--dq-ink-2);border-radius:999px;padding:9px 18px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s ease,color .15s ease}
+.set-tab:hover{border-color:var(--dq-brand);color:var(--dq-brand)}
+.set-tab.on{background:var(--dq-brand);border-color:var(--dq-brand);color:#fff}
+@media (max-width:520px){.set-tab{padding:8px 14px;font-size:12.5px}}
+
+/* ===== معاينة شاشة الترقية (مطفية، معلّمة إنها معاينة) ===== */
+.qp-prev{border:1px dashed var(--dq-line);border-radius:var(--dq-r-card);background:var(--dq-surface-2,rgba(15,23,42,.03));padding:14px 16px;margin:14px 0 4px}
+.qp-prev-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.qp-prev-tag{background:var(--dq-brand);color:#fff;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:700}
+.qp-prev-note{font-size:12px;color:var(--dq-ink-3)}
+.qp-prev-body{opacity:.75}
+.qp-prev-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--dq-line);font-size:13px}
+.qp-prev-row span{color:var(--dq-ink-3)}
+.qp-prev-row b{color:var(--dq-ink)}
+.qp-prev-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.qp-prev-actions .btn[disabled]{opacity:.55;cursor:not-allowed}
+.qp-prev-hint{font-size:11.5px;color:var(--dq-ink-3)}
+
+/* ===== كروت الأرقام على الموبايل: ٢ في الصف مش ٤ ===== */
+@media (max-width:760px){
+  .kpis:has(> .kpi:nth-child(3):last-child),
+  .kpis:has(> .kpi:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  .kpis:has(> .kpi) .kpi{padding:13px!important}
+  .kpis:has(> .kpi) .kpi .v{font-size:20px!important}
+}
+@media (max-width:380px){
+  .kpis:has(> .kpi) .kpi{padding:11px!important}
+  .kpis:has(> .kpi) .kpi .v{font-size:18px!important}
+}
