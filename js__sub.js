@@ -244,7 +244,15 @@
       var pName = (pick && pick.name) ? pick.name : st.name;
       var pPrice = (pick && pick.price != null) ? pick.price : (st.price || 0);
       var txt = 'إيصال تحويل — اشتراك قرار\nالخطة: ' + pName + '\nالمبلغ: ' + money0(pPrice) + ' ج\nالمحل: ' +
-        (function () { try { return (window.QD.load().profile || {}).shop || ''; } catch (e) { return ''; } })();
+        (function () {
+          try {
+            var d = window.QD.load() || {};
+            var shop = (d.profile || {}).shop || d.shop || '';
+            if (shop) return shop;
+            var ses = (window.QAuth && window.QAuth.session) ? window.QAuth.session() : null;
+            return (ses && (ses.name || ses.shop)) || '';
+          } catch (e) { return ''; }
+        })();
       try { navigator.clipboard.writeText(txt); } catch (e) {}
       var m = $('subMsg'); if (m) m.textContent = 'الرسالة اتنسخت — الصقها في واتساب مع صورة الإيصال';
       window.open('https://wa.me/201020821779', '_blank');
