@@ -52,7 +52,7 @@
   function readUsers() {
     return new Promise(function (resolve) {
       try {
-        var req = indexedDB.open('qarar2', 1);
+        var req = indexedDB.open('qarar2', 2);
         req.onupgradeneeded = function () {
           try { var d = req.result; if (!d.objectStoreNames.contains('users')) d.createObjectStore('users', { keyPath: 'email' }); } catch (e) {}
         };
@@ -73,7 +73,7 @@
     return new Promise(function (resolve) {
       if (!users || !users.length) return resolve(false);
       try {
-        var req = indexedDB.open('qarar2', 1);
+        var req = indexedDB.open('qarar2', 2);
         req.onupgradeneeded = function () {
           try { var d = req.result; if (!d.objectStoreNames.contains('users')) d.createObjectStore('users', { keyPath: 'email' }); } catch (e) {}
         };

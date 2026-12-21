@@ -3,17 +3,45 @@
   var DB = 'qarar2', STORE = 'users', ITER = 210000, SES = 'qarar2.session';
   var enc = new TextEncoder();
 
-  function open() {
+  /* قاعدة qarar2: نسخة 2 عشان الترقية تشتغل على أي قاعدة قديمة (كانت بتتعمل نسخة 1 من غير stores
+     فـonupgradeneeded مكانش بيشتغل تاني والـusers store مكنش بيتعمل أبدًا). */
+  var DB_VER = 2;
+  function upgrade(db) {
+    try { if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'email' }); } catch (e) {}
+  }
+  function openVer() {
     return new Promise(function (res, rej) {
-      var r = indexedDB.open(DB, 1);
-      r.onupgradeneeded = function () {
-        var db = r.result;
-        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'email' });
-      };
+      var r = indexedDB.open(DB, DB_VER);
+      r.onupgradeneeded = function () { upgrade(r.result); };
       r.onsuccess = function () { res(r.result); };
-      r.onerror = function () { rej(r.error); };
+      r.onerror = function () { rej(r.error || new Error('idb')); };
+      r.onblocked = function () { rej(new Error('blocked')); };
     });
   }
+  function dropDb() {
+    return new Promise(function (res) {
+      try {
+        var d = indexedDB.deleteDatabase(DB);
+        d.onsuccess = function () { res(true); };
+        d.onerror = function () { res(false); };
+        d.onblocked = function () { res(false); };
+      } catch (e) { res(false); }
+    });
+  }
+  function open() {
+    return openVer().then(function (db) {
+      /* القاعدة ممكن تكون نسخة 2 وبريضة من stores — نمسحها ونعيد إنشاها (مفيش حسابات هتضيع لأن مفيش store) */
+      if (db.objectStoreNames.contains(STORE)) return db;
+      try { db.close(); } catch (e) {}
+      return dropDb().then(openVer);
+    });
+  }
+  function arErr(e) {
+    var m = String((e && (e.name || e.message)) || '');
+    if (/blocked|version|quota|invalidstate/i.test(m)) return 'المتصفح مش قادر يفتح مخزن الحسابات — اقفل أي تابات تانية للتطبيق وجرّب تاني.';
+    return 'حصلت مشكلة في تخزين الحساب على الجهاز — جرّب تحديث الصفحة أو متصفح تاني.';
+  }
+  window.__qAuthErr = arErr;
   function get(email) {
     return open().then(function (db) {
       return new Promise(function (res, rej) {
@@ -130,7 +158,7 @@
           busy(btn, false);
           showApp({ name: u.name, email: u.email, role: 'manager', kind: 'user' });
         });
-      }).catch(function (ex) { err.textContent = ex.message; busy(btn, false); });
+      }).catch(function (ex) { err.textContent = (window.__qAuthErr ? window.__qAuthErr(ex) : ex.message); busy(btn, false); });
     };
 
     $('formSignup').onsubmit = function (e) {
@@ -157,7 +185,7 @@
           pane('pane-code');
           busy(btn, false);
         });
-      }).catch(function (ex) { err.textContent = ex.message; busy(btn, false); });
+      }).catch(function (ex) { err.textContent = (window.__qAuthErr ? window.__qAuthErr(ex) : ex.message); busy(btn, false); });
     };
 
     $('formReset').onsubmit = function (e) {
@@ -176,7 +204,7 @@
             return put({ email: u.email, name: u.name, salt: salt, hash: h, iter: ITER, rec: rh, created: u.created, resetAt: new Date().toISOString() });
           }).then(function () { err.style.color = '#48D597'; err.textContent = 'اتغيرت. تقدر تدخل بكلمة السر الجديدة.'; setTimeout(function () { err.textContent = ''; err.style.color = ''; pane('pane-login'); $('liEmail').value = email; }, 1200); });
         });
-      }).catch(function (ex) { err.textContent = ex.message; }).then(function () { busy(btn, false); });
+      }).catch(function (ex) { err.textContent = (window.__qAuthErr ? window.__qAuthErr(ex) : ex.message); }).then(function () { busy(btn, false); });
     };
   }
 
