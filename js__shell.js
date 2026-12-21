@@ -1762,7 +1762,7 @@
           stats: function () {
             return [
               [R(), i.cashKnown ? "صافي الحركة" : "الخزنة مش مسجلة"],
-              [d(i.margin), "هامش"],
+              [msk(d(i.margin)), "هامش"],
             ];
           },
           foot: function () {
@@ -1826,7 +1826,7 @@
           stats: function () {
             return [
               [s(t.orders.length), "حركة مسجلة"],
-              [d(i.margin), "هامش إجمالي"],
+              [msk(d(i.margin)), "هامش إجمالي"],
             ];
           },
           foot: function () {
