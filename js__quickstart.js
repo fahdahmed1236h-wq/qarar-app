@@ -40,15 +40,27 @@
   }
   function defByName(n) { var D = defs(); return D.filter(function (x) { return x && x.name === n; })[0] || null; }
 
-  function askActivity() {
-    if (activity() || st().asked) return false;
+  function hasData() {
+    try {
+      var d = window.QD.load() || {};
+      var n = (d.items || []).length + (d.orders || []).length + (d.customers || []).length + invoices().length;
+      return n > 0;
+    } catch (e) { return false; }
+  }
+
+  function askActivity(force) {
+    if (!force) {
+      if (activity() || st().asked) return false;
+      /* حساب قديم عنده بيانات: مش بنسأله تاني — النشاط بيظهر من بياناته */
+      if (hasData()) { save({ asked: 1 }); return false; }
+    }
     if (!window.QUI || !window.QUI.modal) return false;
     var chips = popular().map(function (n) {
       return '<button class="btn" type="button" data-qsact="' + esc(n) + '" style="margin:0 0 8px 8px">' + esc(n) + '</button>';
     }).join('');
-    save({ asked: 1 });
+    if (!force) save({ asked: 1 });
     var m = window.QUI.modal({
-      title: 'إيه نوع نشاطك؟',
+      title: force ? 'غيّر نوع نشاطك' : 'إيه نوع نشاطك؟',
       sub: 'اختار مرة واحدة وهنبدأ على طول — تقدر تغيّره بعدين من إعدادات المحل',
       body: '<div style="font-size:13.5px;line-height:1.9;margin-bottom:12px">ده اللي بيحدّد أسماء الحاجات في التطبيق (أصناف، فئات، كاشير).</div>' +
         '<div style="display:flex;flex-wrap:wrap">' + chips + '</div>' +
@@ -287,11 +299,28 @@
       if (key === last) return;
       last = key;
       setTimeout(function () {
-        var isHub = document.getElementById('qsCard') || /نظرة عامة/.test((document.getElementById('crumb') || {}).textContent || '');
-        if (isHub) render();
-      }, 120);
+        var crumb = (document.getElementById('crumb') || {}).textContent || '';
+        if (/نظرة عامة/.test(crumb) || document.getElementById('qsCard')) render();
+        if (/الإعدادات/.test(crumb)) settingsPanel();
+      }, 160);
     });
     obs.observe(view, { childList: true });
+  }
+
+  /* إضافة (مش تعديل): لوحة «نوع النشاط» جوه شاشة الإعدادات عشان المستخدم يقدر يغيّره في أي وقت */
+  function settingsPanel() {
+    if (document.getElementById('qsActPanel')) return;
+    var host = document.getElementById('view');
+    if (!host) return;
+    var cur = activity() || 'لسه مش متحدد';
+    host.insertAdjacentHTML('beforeend',
+      '<div class="panel" id="qsActPanel" style="margin-top:14px"><div class="panel-head"><h2>نوع النشاط</h2>' +
+      '<div class="spacer"></div><span class="chip">' + esc(cur) + '</span></div>' +
+      '<div style="padding:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<div style="flex:1;min-width:160px;font-size:12.5px;color:var(--text-2);line-height:1.9">النشاط بيحدّد أسماء الحاجات وشاشات المحل. تغييره مابيمسحش بياناتك.</div>' +
+      '<button class="btn" type="button" id="qsChangeAct">غيّر نوع النشاط</button></div></div>');
+    var b2 = document.getElementById('qsChangeAct');
+    if (b2) b2.onclick = function () { askActivity(true); };
   }
 
   function boot() {
