@@ -2993,7 +2993,7 @@
           L(
             "الطلبات",
             "كل أمر بيع مسجل بالتاريخ والعميل والصنف والحالة",
-            '<button class="btn" onclick="window.QIO&&window.QIO.exportAll()">تصدير اكسل</button><button class="btn" onclick="window.QIO&&window.QIO.print()">اطبع / PDF</button><button class="btn primary">طلب جديد</button>',
+            '<button class="btn" onclick="window.QIO&&window.QIO.exportAll()">تصدير اكسل</button><button class="btn" onclick="window.QIO&&window.QIO.print()">اطبع / PDF</button><button class="btn primary" onclick="window.__qarar2.go(&quot;cashier&quot;)">طلب جديد</button>',
           ) +
           '<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
           A("طلبات معروضة", s(i.length), "آخر 120 حركة") +
@@ -3911,7 +3911,7 @@
           L(
             "الفريق",
             "أعضاء وأدوار ومهام — والأدوار بتنظّم الشاشات على نفس الجهاز، مش حماية",
-            '<button class="btn primary">دعوة عضو</button>',
+            '<button class="btn primary" onclick="window.QIDs&&window.QIDs.invite()">دعوة عضو</button>',
           ) +
           '<div class="panel"><div class="panel-head"><h2>الأعضاء</h2><div class="spacer"></div><span class="chip">' +
           s(t.team.length) +

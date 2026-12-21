@@ -1,4 +1,4 @@
-/* QARAR 2 — نظام Company ID محلي: ID شركة + IDs مؤقتة بأدوار وصلاحية، مهام وشات مربوطين بالـ ID */
+/* QARAR 2 — نظام Company ID محلي: ID شركة + IDs مؤقتة بأدوار وصلاحية، مهام وشات مربوطين برقم الشغل */
 (function () {
   var KEY = 'qarar2.ids.v1', SKEY = 'qarar2.idsession';
   var $ = function (id) { return document.getElementById(id); };
@@ -62,13 +62,13 @@
     var id = String(raw || '').trim().toUpperCase();
     var d = load();
     if (!d.company) return { ok: false, error: 'مفيش ID شركة متعمل لسه. صاحب الشغل يعمله من الإعدادات.' };
-    if (!id) return { ok: false, error: 'اكتب الـ ID.' };
+    if (!id) return { ok: false, error: 'اكتب رقم الشغل.' };
     var m = d.members.filter(function (x) { return x.id === id; })[0];
     if (!m) return { ok: false, error: 'الـ ID ده مش موجود. اتأكد من الحروف والأرقام.' };
     var st = memberStatus(m);
     if (st.key !== 'live') return { ok: false, error: 'الـ ID ده خلص، اطلب واحد جديد من صاحب الشغل.' };
     m.usedAt = now(); m.lastLogin = now();
-    logIt(d, m.id, m.name, 'دخل بالـ ID الساعة ' + new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }));
+    logIt(d, m.id, m.name, 'دخل برقم الشغل الساعة ' + new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }));
     if (m.oneTime) m.revoked = false;
     save(d);
     setSession(m);
@@ -200,7 +200,7 @@
     var tc = taskChats(d);
 
     if (!mine.length) {
-      return '<div class="page-head"><div><h1>المهام والشات</h1><div class="desc">كل مهمة ليها شاتها لوحدها، مربوط بالـ ID.</div></div></div>' +
+      return '<div class="page-head"><div><h1>المهام والشات</h1><div class="desc">كل مهمة ليها شاتها لوحدها، مربوط برقم الشغل.</div></div></div>' +
         '<div class="panel"><div style="padding:26px;text-align:center;color:var(--muted)">مفيش مهام لسه.<div style="margin-top:12px"><button class="btn primary sm" data-go="teamtasks">اعمل مهمة</button></div>' +
         (isOwner ? ' اعمل مهمة من الإعدادات.' : '') + '</div></div>';
     }
@@ -229,7 +229,7 @@
     }).join('') : '<div style="color:var(--muted);font-size:12.5px">مفيش رسائل على المهمة دي لسه.</div>';
 
     return '<div class="page-head"><div><h1>المهام والشات</h1><div class="desc">' +
-        (isOwner ? 'كل مهمة ليها شاتها لوحدها — الرسايل مربوطة بالمهمة والـ ID.' : 'مهمتك انت وشاتها — مربوطين بالـ ID: ' + esc(sess.id)) +
+        (isOwner ? 'كل مهمة ليها شاتها لوحدها — الرسايل مربوطة بالمهمة والـ ID.' : 'مهمتك انت وشاتها — مربوطين برقم الشغل: ' + esc(sess.id)) +
         '</div></div></div>' +
       '<div class="panel"><div class="panel-head"><h2>المهام</h2><div class="spacer"></div><span class="chip">' + fmt(mine.length) + ' مهمة</span></div>' +
       '<div class="tbl-wrap" style="max-height:none"><table><thead><tr><th>المهمة</th><th>الـ ID</th><th>الحالة</th><th>التسليم</th><th>رسايل</th></tr></thead><tbody>' +
@@ -278,7 +278,19 @@
     };
   }
 
+  /* دعوة عضو من شاشة الفريق: نفس لوحة الـIDs (كود الشركة + IDs مؤقتة للأشخاص) في نافذة */
+  function invite() {
+    try {
+      if (!window.QUI || !window.QUI.modal) { alert('الشاشة دي محتاجة المتصفح يفتح نافذة'); return; }
+      window.QUI.modal({
+        title: 'دعوة عضو', sub: 'كود الشركة و IDs مؤقتة للأشخاص', okText: 'تمام',
+        body: ownerPanel(),
+        onMount: function () { try { bindOwner(); } catch (e) {} }
+      });
+    } catch (e) {}
+  }
   window.QIDs = {
+    invite: invite,
     session: session, clear: clearSession, tryLogin: tryLogin, roles: ROLES,
     ownerPanel: ownerPanel, bindOwner: bindOwner, loginPane: loginPane, bindLogin: bindLogin,
     tasksView: tasksView, bindTasks: bindTasks, load: load, save: save, memberStatus: memberStatus

@@ -158,6 +158,11 @@
       var det = detect(text);
       var scored = matchItems(text, names);
       var top = scored[0], second = scored[1];
+      if (!top) {
+        out.innerHTML = '<div class="panel" style="padding:16px"><b>مفيش صنف مطابق</b>' +
+          '<div style="font-size:12.5px;color:var(--text-2);margin-top:6px;line-height:1.9">مفيش صنف في المخزن اسمه قريب من «' + esc(text) + '». ضيف الأصناف الأول من شاشة المخزون، أو اكتب اسم أقرب لاسم الصنف اللي عندك.</div></div>';
+        return;
+      }
       var conf = Math.round(top.score * 100);
       var accepted = top.score >= 0.7;
       var intent = det.intents[0];
