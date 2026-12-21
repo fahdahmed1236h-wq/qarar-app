@@ -652,7 +652,7 @@
     "owner-dash": "sensitive",
     analytics: "sensitive", decide: "sensitive",
     tax: "sensitive", "tax-pro": "sensitive", recurring: "sensitive",
-    expenses: "money", money: "money", invoices: "money",
+    expenses: "sensitive", pricing: "sensitive", money: "money", invoices: "money",
     payroll: "payroll", "payroll-pro": "payroll",
     cashier: "cashbox", dayclose: "cashbox", cashbox: "cashbox",
     purchasing: "purchase", purchasepro: "purchase",
