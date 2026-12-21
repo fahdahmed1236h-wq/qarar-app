@@ -259,6 +259,21 @@
       '</div>';
   }
 
+  /* معاينة الشكل: نفس مكوّنات شاشة الترقية، مطفية ومعلّمة إنها معاينة — مفيش دفع ومفيش أرقام مخترعة */
+  function previewHtml() {
+    var t = TIERS[TIERS.length - 1];
+    return '<div class="qp-prev">' +
+      '<div class="qp-prev-head"><span class="qp-prev-tag">معاينة الشكل</span>' +
+      '<span class="qp-prev-note">كده هتبان شاشة الترقية لما الدفع يتوصل — كل حاجة هنا مطفية ومش بتعمل حاجة</span></div>' +
+      '<div class="qp-prev-body">' +
+      '<div class="qp-prev-row"><span>الباقة</span><b>' + t.name + ' — ' + fx(t.price) + ' ج / شهر</b></div>' +
+      '<div class="qp-prev-row"><span>طريقة الدفع</span><b>فودافون كاش · إنستاباي · بطاقة</b></div>' +
+      '<div class="qp-prev-row"><span>بعد الدفع</span><b>مفتاح تفعيل بيتحفظ على الجهاز + وصل</b></div>' +
+      '<div class="qp-prev-actions"><button class="btn primary" type="button" disabled aria-disabled="true">ادفع وفعّل — قريب</button>' +
+      '<span class="qp-prev-hint">الزرار مقفول لحد ما الدفع يشتغل</span></div>' +
+      '</div></div>';
+  }
+
   function upgradeHtml(st) {
     var fam = !!(st && (st.family || st.plan === 'family'));
     return '<div class="panel">' +
@@ -271,6 +286,7 @@
       '<button class="btn primary" type="button" data-plans-act="up">ترقية الباقة — قريب</button>' +
       '<button class="btn" type="button" data-plans-act="sub">شاشة الاشتراك</button>' +
       '</div>' +
+      previewHtml() +
       '<div class="qp-tiers">' + TIERS.map(function (t) { return tierCard(t, st); }).join('') + '</div>' +
       '<div class="qp-foot">الحدود دي بتاعة كل باقة. لو عندك مفتاح تفعيل، بيفعّل من شاشة الاشتراك على طول، وبياناتك بتفضل زي ما هي.</div>' +
       '</div>';

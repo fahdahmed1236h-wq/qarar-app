@@ -570,8 +570,8 @@
     return '<div class="panel rc-panel"><div class="rc-bar">' +
       '<div class="rc-chips">' + chips + '</div>' +
       '<div class="rc-dates">' +
-        '<label><div class="fl">من تاريخ</div><input class="input" id="rcFrom" value="' + esc(arDate(R.from)) + '" placeholder="مثال: 1 ديسمبر 2026" autocomplete="off"></label>' +
-        '<label><div class="fl">إلى تاريخ</div><input class="input" id="rcTo" value="' + esc(arDate(R.to)) + '" placeholder="مثال: 31 ديسمبر 2026" autocomplete="off"></label>' +
+        '<label><div class="fl">من تاريخ</div>' + window.QUI.dateField('rcFrom', { value: esc(arDate(R.from)), hint: 'تاريخ بداية المدى' }) + '</label>' +
+        '<label><div class="fl">إلى تاريخ</div>' + window.QUI.dateField('rcTo', { value: esc(arDate(R.to)), hint: 'تاريخ نهاية المدى' }) + '</label>' +
         '<button class="btn" data-rc="apply" type="button">طبّق المدى</button>' +
       '</div></div>' +
       '<div class="rc-sum"><span>المدى: من <b>' + esc(arDate(R.from)) + '</b> إلى <b>' + esc(arDate(R.to)) + '</b> · ' + fmt(daysIn(R.from, R.to)) + ' يوم · ' + esc(R.label) + '</span>' + lockedChip + '</div>' +
@@ -764,6 +764,7 @@
     try { if (window.__qarar2 && window.__qarar2.go) { window.__qarar2.go(ROUTE); return; } } catch (e) {}
     var v = document.getElementById('view');
     if (v) v.innerHTML = view();
+    try { window.QUI.bindDate('rcFrom'); window.QUI.bindDate('rcTo'); } catch (e) {}
   }
   function applyRange() {
     var f = document.getElementById('rcFrom'), t = document.getElementById('rcTo');
@@ -811,7 +812,7 @@
       label: 'مركز التقارير',
       group: 'القرار',
       icon: 'analytics',
-      render: view
+      render: function () { var h = view(); setTimeout(function () { try { window.QUI.bindDate('rcFrom'); window.QUI.bindDate('rcTo'); } catch (e) {} }, 0); return h; }
     });
     return true;
   }
