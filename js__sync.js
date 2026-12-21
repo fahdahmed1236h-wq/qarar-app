@@ -7,7 +7,8 @@
 
   var NS = 'qarar2.';
   var API = 'https://qarar-sync.fahdahmed1236h.workers.dev';
-  var EDITION = (typeof window !== 'undefined' && window.QEDITION === 'family') ? 'family' : 'public';
+  /* النسخة بتتقرا وقت الطلب مش وقت التحميل: ملف النسخة ممكن يتحمّل بعد السكربت ده */
+  function editionNow() { try { return (window.QEDITION === 'family') ? 'family' : 'public'; } catch (e) { return 'public'; } }
   var KCFG = 'qarar2.sync.cfg';
   var KMETA = 'qarar2.sync.meta';
   var KOUT = 'qarar2.sync.out';
@@ -272,7 +273,7 @@
     if (syncing) { again = true; if (cb) cb('busy'); return; }
     syncing = true;
     var batch = out.slice(0, 200);
-    api('/api/sync', { since: meta.rev || 0, ops: batch, dev: devId(), edition: EDITION }, function (err, r) {
+    api('/api/sync', { since: meta.rev || 0, ops: batch, dev: devId(), edition: editionNow() }, function (err, r) {
       syncing = false;
       if (err || !r || !r.ok) {
         lastErr = (r && r.message) || (err && err.message) || 'مفيش نت';
@@ -485,7 +486,7 @@
   function createShop(name, pin, cb) {
     pin = String(pin || '');
     if (pin.length < 4) { if (cb) cb('كلمة السر ٤ أرقام على الأقل'); return; }
-    api('/api/shop', { name: name, pin: pin, edition: EDITION }, function (err, r) {
+    api('/api/shop', { name: name, pin: pin, edition: editionNow() }, function (err, r) {
       if (err || !r || !r.ok) { if (cb) cb((r && r.message) || 'مش قادر أوصل للسيرفر'); return; }
       cfg = { code: r.shop.code, shop: r.shop.name || name, shopId: r.shop.id, token: r.token };
       saveCfg();
