@@ -325,3 +325,10 @@ div[style*="display:flex"]:has(> .kpi)> .kpi{flex:1 1 160px!important;min-width:
 #bootSplash .bs-name{font-size:20px;font-weight:800;letter-spacing:0}
 #bootSplash .bs-note{font-size:12.5px;color:#93A2C8}
 #bootSplash.off{opacity:0;pointer-events:none;transition:opacity .18s ease}
+
+/* ===== شيب الفرع في الشريط العلوي: ما يتكبسش ولا يلف على سطرين ===== */
+#branchHost{flex:0 0 auto!important;min-width:0;align-items:center}
+#branchHost>select,#branchHost>.chip{flex:0 0 auto!important}
+#branchHost .chip{white-space:nowrap!important;max-width:200px;overflow:hidden;text-overflow:ellipsis;line-height:1.7;display:inline-flex;align-items:center}
+@media (min-width:1000px){#branchHost>select{min-width:150px!important;max-width:230px}}
+@media (max-width:760px){#branchHost .chip{max-width:120px}}

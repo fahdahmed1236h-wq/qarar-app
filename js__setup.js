@@ -155,16 +155,18 @@
       host.id = 'setupHost';
       document.body.appendChild(host);
     }
-    host.style.cssText = 'position:fixed;inset:0;z-index:120;background:#070B11;overflow:auto;padding:26px 22px';
+    host.style.cssText = 'position:fixed;inset:0;z-index:120;background:#070B11;overflow:hidden;padding:18px 16px 0;display:flex;flex-direction:column';
     var last = w.step === STEPS.length - 1;
-    host.innerHTML = '<div style="max-width:980px;margin:0 auto">' +
-      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
+    host.innerHTML = '<div style="max-width:980px;margin:0 auto;width:100%;display:flex;flex-direction:column;flex:1 1 auto;min-height:0">' +
+      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex:0 0 auto">' +
       '<div style="width:34px;height:34px;border-radius:9px;background:linear-gradient(180deg,#D8B778,#9A7B36);display:grid;place-items:center;color:#0B0F14;font-weight:700">ق</div>' +
       '<div><div style="font-weight:700">إعداد المحل</div><div style="font-size:11.5px;color:var(--dim)">خطوة واحدة كل مرة — وتقدر تتخطى أي حاجة</div></div>' +
-      '<div style="margin-right:auto;display:flex;gap:8px;flex-wrap:wrap"><span class="chip">حفظ محلي</span><span class="chip gold">بدون سيرفر</span></div></div>' +
-      progress() +
-      '<div class="panel"><div style="padding:18px">' + stepBody() + '</div></div>' +
-      '<div style="display:flex;gap:8px;align-items:center;margin:16px 0 40px">' +
+      '<div style="margin-right:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="chip">حفظ محلي</span><span class="chip gold">بدون سيرفر</span>' +
+      '<button class="btn" id="sClose" title="اقفل الإعداد وافتح الداشبورد" aria-label="اقفل الإعداد" style="height:30px;width:32px;padding:0;font-size:16px;line-height:1">✕</button></div></div>' +
+      '<div style="flex:0 0 auto">' + progress() + '</div>' +
+      '<div class="setup-scroll" style="flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding-bottom:8px">' +
+      '<div class="panel"><div style="padding:18px">' + stepBody() + '</div></div></div>' +
+      '<div class="setup-actions" style="display:flex;gap:8px;align-items:center;flex:0 0 auto;padding:12px 0 14px;border-top:1px solid rgba(255,255,255,.08);background:#070B11">' +
       '<button class="btn" id="sBack"' + (w.step === 0 ? ' disabled' : '') + '>رجوع</button>' +
       (last ? '<button class="btn primary" id="sDone">افتح الداشبورد</button>' : '<button class="btn" id="sSkip">تخطي</button><button class="btn primary" id="sNext">التالي</button>') +
       '<span style="margin-right:auto;font-size:11.5px;color:var(--dim)">' + esc(STEPS[w.step].d) + '</span>' +
@@ -207,6 +209,8 @@
         saveDraft();
       });
     }
+    var closeBtn = $('sClose');
+    if (closeBtn) closeBtn.onclick = function () { try { collect(); } catch (e) {} finish(); };
     var next = $('sNext'), back = $('sBack'), skip = $('sSkip'), done = $('sDone');
     if (next) next.onclick = function () { collect(); w.step = Math.min(STEPS.length - 1, w.step + 1); saveDraft(); render(); };
     if (skip) skip.onclick = function () { collect(); w.step = Math.min(STEPS.length - 1, w.step + 1); saveDraft(); render(); };

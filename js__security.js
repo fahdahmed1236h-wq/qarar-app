@@ -282,17 +282,17 @@
   function anyPin() { var s = load(); return !!(s.pins && Object.keys(s.pins).length); }
   function weakPin(pin) {
     var p = String(pin || '');
-    if (!/^\d{4,8}$/.test(p)) return 'الـ PIN أرقام بس، من 4 لـ 8';
-    if (/^(\d)\1+$/.test(p)) return 'الـ PIN كله رقم واحد مكرر — ضعيف';
-    if (['1234','12345','123456','1234567','12345678','4321','9876','98765','654321','0000','1111','2222','3333','4444','5555','6666','7777','8888','9999'].indexOf(p) >= 0) return 'الـ PIN ده من أشهر الأرقام — ضعيف';
+    if (!/^\d{4,8}$/.test(p)) return 'الرمز السري أرقام بس، من 4 لـ 8';
+    if (/^(\d)\1+$/.test(p)) return 'الرمز السري كله رقم واحد مكرر — ضعيف';
+    if (['1234','12345','123456','1234567','12345678','4321','9876','98765','654321','0000','1111','2222','3333','4444','5555','6666','7777','8888','9999'].indexOf(p) >= 0) return 'الرمز السري ده من أشهر الأرقام — ضعيف';
     var asc = true, desc = true;
     for (var i = 1; i < p.length; i++) {
       if (+p[i] !== +p[i - 1] + 1) asc = false;
       if (+p[i] !== +p[i - 1] - 1) desc = false;
     }
-    if (asc || desc) return 'الـ PIN متسلسل (زي 3456) — ضعيف';
-    if (/^(19|20)\d\d$/.test(p)) return 'الـ PIN شبه سنة — ضعيف';
-    if (['11082008','1182008','2008','0811','1108'].indexOf(p) >= 0) return 'الـ PIN ده تاريخ ميلاد — ضعيف';
+    if (asc || desc) return 'الرمز السري متسلسل (زي 3456) — ضعيف';
+    if (/^(19|20)\d\d$/.test(p)) return 'الرمز السري شبه سنة — ضعيف';
+    if (['11082008','1182008','2008','0811','1108'].indexOf(p) >= 0) return 'الرمز السري ده تاريخ ميلاد — ضعيف';
     return '';
   }
   function setPin(pin) {
@@ -316,7 +316,7 @@
   }
   function clearPin(pin) {
     return verifyPin(pin).then(function (ok) {
-      if (!ok) { noteFail('محاولة إلغاء PIN'); return { ok: false, msg: 'الـ PIN غلط' }; }
+      if (!ok) { noteFail('محاولة إلغاء PIN'); return { ok: false, msg: 'الرمز السري غلط' }; }
       var s = load(); delete s.pins[me().key]; save(s);
       audit('شال PIN الشاشة', { module: 'security' });
       return { ok: true };
@@ -365,7 +365,7 @@
     lockHost = document.createElement('div');
     lockHost.className = 'q-lock';
     lockHost.innerHTML = '<div class="q-lock-card"><div class="q-lock-mark">ق</div><h2>الشاشة مقفولة</h2>' +
-      '<p>اكتب الـ PIN بتاعك عشان تكمّل.</p>' +
+      '<p>اكتب الرمز السري بتاعك عشان تكمّل.</p>' +
       '<input class="input q-lock-in" id="qLockPin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••">' +
       '<div class="q-lock-msg" id="qLockMsg"></div>' +
       '<button class="btn primary wide" id="qLockGo">افتح</button></div>';
@@ -378,12 +378,12 @@
       verifyPin(inp.value).then(function (ok) {
         if (!ok) {
           var f = noteFail('فتح الشاشة');
-          document.getElementById('qLockMsg').textContent = f.until > now() ? 'محاولات كتير — مقفول ' + Math.round((f.until - now()) / 60000) + ' دقيقة' : 'الـ PIN غلط (' + f.n + ' من 5)';
+          document.getElementById('qLockMsg').textContent = f.until > now() ? 'محاولات كتير — مقفول ' + Math.round((f.until - now()) / 60000) + ' دقيقة' : 'الرمز السري غلط (' + f.n + ' من 5)';
           inp.value = ''; inp.focus(); return;
         }
         clearFails(); sessionStorage.setItem(ACT, String(now()));
         lockHost.remove(); lockHost = null;
-        audit('فتح الشاشة بالـ PIN', { module: 'security' });
+        audit('فتح الشاشة بالرمز السري', { module: 'security' });
       });
     }
     document.getElementById('qLockGo').onclick = go;
@@ -402,7 +402,7 @@
     if (left) return Promise.resolve(false);
     return new Promise(function (resolve) {
       var m = window.QUI.modal({
-        title: needOwner ? 'موافقة المالك بالـ PIN' : 'تأكيد بالـ PIN',
+        title: needOwner ? 'موافقة المالك بالرمز السري' : 'تأكيد بالرمز السري',
         sub: esc(reason || 'العملية دي محتاجة تأكيد') + (needOwner ? ' — دورك مش مسموح له بالحركة دي، فمحتاج PIN صاحب الصلاحية.' : ''),
         okText: 'تأكيد',
         body: '<input class="input" id="qAskPin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••" style="height:46px;font-size:20px;text-align:center;letter-spacing:8px">' +
@@ -413,11 +413,11 @@
           verifyPin(v, needOwner ? (Object.keys(load().pins || {})[0]) : null).then(function (ok) {
             if (!ok) {
               var f = noteFail('تأكيد: ' + (reason || ''));
-              api.msg(f.until > now() ? 'محاولات كتير — مقفول ' + Math.round((f.until - now()) / 60000) + ' دقيقة' : 'الـ PIN غلط (' + f.n + ' من 5)', true);
+              api.msg(f.until > now() ? 'محاولات كتير — مقفول ' + Math.round((f.until - now()) / 60000) + ' دقيقة' : 'الرمز السري غلط (' + f.n + ' من 5)', true);
               return;
             }
             clearFails(); sessionStorage.setItem(ACT, String(now()));
-            if (needOwner) audit('اعتماد المالك بالـ PIN: ' + (reason || ''), { module: 'security', after: 'تم' });
+            if (needOwner) audit('اعتماد المالك بالرمز السري: ' + (reason || ''), { module: 'security', after: 'تم' });
             resolve(true); api.close();
           });
           return false;
@@ -505,8 +505,8 @@
 
   function view() {
     var s = load(), r = roleOf(), pinOn = hasPin();
-    var tabs = [['pin', 'القفل والـ PIN'], ['perms', 'الصلاحيات'], ['audit', 'سجل التعديلات']];
-    var head = '<div class="page-head"><div><h1>الأمان والصلاحيات</h1><div class="desc">قفل بالـ PIN، صلاحيات لكل دور، وسجل لكل تعديل اتعمل على البيانات.</div></div>' +
+    var tabs = [['pin', 'القفل والرمز السري'], ['perms', 'الصلاحيات'], ['audit', 'سجل التعديلات']];
+    var head = '<div class="page-head"><div><h1>الأمان والصلاحيات</h1><div class="desc">قفل بالرمز السري، صلاحيات لكل دور، وسجل لكل تعديل اتعمل على البيانات.</div></div>' +
       '<div style="display:flex;gap:8px;align-items:center"><span class="chip">دورك: ' + esc((ROLES.filter(function (x) { return x.k === r; })[0] || {}).t || '') + '</span>' +
       '<button class="btn" id="secLock">اقفل الشاشة</button></div></div>';
     var tabsHtml = '<div class="qtabs">' + tabs.map(function (t) {
@@ -522,22 +522,22 @@
         kpi('محاولات غلط', fmt(fails().n || 0), (lockLeft() ? 'مقفول ' + lockLeft() + ' ثانية' : 'قبل القفل المؤقت'), (fails().n ? 'red' : 'blue')) +
         kpi('حركات في السجل', fmt(auditList().length), 'آخر 800 حركة محفوظة', 'blue') + '</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px;align-items:start">' +
-        '<div class="panel"><div class="panel-head"><h2>' + (pinOn ? 'غيّر الـ PIN' : 'حدّد PIN') + '</h2><div class="spacer"></div><span class="chip">4 أرقام أو أكتر</span></div>' +
+        '<div class="panel"><div class="panel-head"><h2>' + (pinOn ? 'غيّر الرمز السري' : 'حدّد PIN') + '</h2><div class="spacer"></div><span class="chip">4 أرقام أو أكتر</span></div>' +
         '<div style="padding:14px;display:grid;gap:10px">' +
-        '<label><div class="fl">الـ PIN الجديد</div><input class="input" id="pinNew" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••" style="letter-spacing:8px;text-align:center"></label>' +
+        '<label><div class="fl">الرمز السري الجديد</div><input class="input" id="pinNew" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••" style="letter-spacing:8px;text-align:center"></label>' +
         '<label><div class="fl">أكّده تاني</div><input class="input" id="pinNew2" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••" style="letter-spacing:8px;text-align:center"></label>' +
-        (pinOn ? '<label><div class="fl">الـ PIN الحالي (مطلوب عشان تشيله)</div><input class="input" id="pinOld" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••" style="letter-spacing:8px;text-align:center"></label>' : '') +
-        '<div style="display:flex;gap:8px"><button class="btn primary" id="pinSave">' + (pinOn ? 'غيّر الـ PIN' : 'احفظ الـ PIN') + '</button>' +
-        (pinOn ? '<button class="btn ghost" id="pinClear">شيل الـ PIN</button>' : '') +
+        (pinOn ? '<label><div class="fl">الرمز السري الحالي (مطلوب عشان تشيله)</div><input class="input" id="pinOld" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••" style="letter-spacing:8px;text-align:center"></label>' : '') +
+        '<div style="display:flex;gap:8px"><button class="btn primary" id="pinSave">' + (pinOn ? 'غيّر الرمز السري' : 'احفظ الرمز السري') + '</button>' +
+        (pinOn ? '<button class="btn ghost" id="pinClear">شيل الرمز السري</button>' : '') +
         (pinOn ? '<button class="btn ghost" id="pinRecover">استرداد بكود</button>' : '') + '</div>' +
         '<div id="pinMsg" class="qdate-hint"></div>' +
-        '<div class="qm-note">الـ PIN مش بيتحفظ زي ما هو — بيتحول لشكل مشفّر ومحدش يقدر يقراه من التخزين.</div></div></div>' +
+        '<div class="qm-note">الرمز السري مش بيتحفظ زي ما هو — بيتحول لشكل مشفّر ومحدش يقدر يقراه من التخزين.</div></div></div>' +
         '<div class="panel"><div class="panel-head"><h2>القفل التلقائي</h2></div><div style="padding:14px;display:grid;gap:10px">' +
         '<label><div class="fl">يقفل بعد كام دقيقة سكون</div><select class="input" id="autoLock">' +
         [0, 5, 10, 15, 30, 60].map(function (n) { return '<option value="' + n + '"' + (Number(s.autolock) === n ? ' selected' : '') + '>' + (n ? fmt(n) + ' دقيقة' : 'مقفول (مفيش قفل تلقائي)') + '</option>'; }).join('') +
         '</select></label>' +
         '<div class="qm-note">القفل التلقائي بيشتغل لما مفيش لمس للشاشة للمدة دي.</div>' +
-        '<div class="qm-note">PIN بيتطلب في: إلغاء مستند، اعتماد فاتورة مورد، تقفيل وردية، تغيير الـ PIN. والصلاحيات بتتحكم في: الخزنة، فواتير الموردين، المرتبات، الإعدادات، والفروع.</div></div></div></div>';
+        '<div class="qm-note">الرمز السري بيتطلب في: إلغاء مستند، اعتماد فاتورة مورد، تقفيل وردية، تغيير الرمز السري. والصلاحيات بتتحكم في: الخزنة، فواتير الموردين، المرتبات، الإعدادات، والفروع.</div></div></div></div>';
     } else if (tab === 'perms') {
       var rows = ROLES.map(function (rl) {
         var cells = PERMS.map(function (pm) {
@@ -628,6 +628,28 @@
       '«التكلفة» مش بتتفتح غير لما «السعر» يكون مفتوح، و«يشوف» لو اتقفل بيقفل اللي فوقه. المالك دايمًا كل حاجة.</div></div>';
   }
 
+  /* تفويض على مستوى الصفحة: زرار «اقفل الشاشة» بيشتغل حتى لو bind اتنادى قبل ما الشاشة تترسم */
+  document.addEventListener('click', function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target.closest('#secLock') : null;
+    if (!t) return;
+    var r;
+    try { r = lock(); } catch (e) { return; }
+    if (r && r.ok) return;
+    var msg = (r && r.msg) || 'مش قادر يقفل الشاشة';
+    var host = t.closest('.panel') || document.getElementById('view');
+    var old = document.getElementById('pinMsgLive');
+    if (old) { try { old.remove(); } catch (e) {} }
+    if (host) {
+      var d = document.createElement('div');
+      d.id = 'pinMsgLive'; d.className = 'qdate-hint bad'; d.style.marginTop = '8px'; d.style.fontWeight = '700';
+      d.textContent = msg;
+      host.appendChild(d);
+      setTimeout(function () { try { d.remove(); } catch (e) {} }, 6000);
+    } else {
+      try { window.QUI && window.QUI.toast ? window.QUI.toast(msg) : alert(msg); } catch (e) {}
+    }
+  }, true);
+
   function bind() {
     document.querySelectorAll('[data-sectab]').forEach(function (b) {
       b.onclick = function () { tab = this.getAttribute('data-sectab'); window.__qarar2.go('security'); };
@@ -635,7 +657,21 @@
     var lk = $('secLock');
     if (lk) lk.onclick = function () {
       var r = lock();
-      if (!r.ok) { var m = $('pinMsg'); if (m) { m.textContent = r.msg; m.className = 'qdate-hint bad'; } }
+      if (!r.ok) {
+        var m = $('pinMsg');
+        if (m) { m.textContent = r.msg; m.className = 'qdate-hint bad'; }
+        else {
+          try { window.QUI && window.QUI.toast ? window.QUI.toast(r.msg) : alert(r.msg); } catch (e) {}
+          var host = document.getElementById('secLock') ? document.getElementById('secLock').closest('.panel') : null;
+          if (host && !document.getElementById('pinMsgLive')) {
+            var d = document.createElement('div');
+            d.id = 'pinMsgLive'; d.className = 'qdate-hint bad'; d.style.marginTop = '8px';
+            d.textContent = r.msg;
+            host.appendChild(d);
+            setTimeout(function () { try { d.remove(); } catch (e) {} }, 6000);
+          }
+        }
+      }
     };
     var sv = $('pinSave');
     if (sv) sv.onclick = function () {
@@ -646,10 +682,10 @@
         sessionStorage.setItem(ACT, String(now()));
         window.QUI.modal({
           title: 'كود الاسترداد — اكتبه في مكان أمين',
-          sub: 'لو نسيت الـ PIN، الكود ده هو الطريق الوحيد لاسترجاعه. مش هيتعرض تاني.',
+          sub: 'لو نسيت الرمز السري، الكود ده هو الطريق الوحيد لاسترجاعه. مش هيتعرض تاني.',
           okText: 'حفظته',
           body: '<div style="font-family:ui-monospace,monospace;font-size:24px;letter-spacing:6px;text-align:center;padding:16px;background:var(--surface-2);border:1px solid var(--border-strong);border-radius:12px;direction:ltr">' + esc(r.recovery) + '</div>' +
-            '<div class="qm-note" style="margin-top:10px">الكود مش مخزّن زي ما هو، وبيتحول لنفس تشفير الـ PIN.</div>',
+            '<div class="qm-note" style="margin-top:10px">الكود مش مخزّن زي ما هو، وبيتحول لنفس تشفير الرمز السري.</div>',
           onOk: function () { window.__qarar2.go('security'); }
         });
       });
@@ -665,11 +701,11 @@
     var rc = $('pinRecover');
     if (rc) rc.onclick = function () {
       window.QUI.modal({
-        title: 'استرداد الـ PIN بكود الاسترداد',
-        sub: 'الكود اللي اتكتب مرة واحدة وقت ما حدّدت الـ PIN.',
-        okText: 'غيّر الـ PIN',
+        title: 'استرداد الرمز السري بكود الاسترداد',
+        sub: 'الكود اللي اتكتب مرة واحدة وقت ما حدّدت الرمز السري.',
+        okText: 'غيّر الرمز السري',
         body: '<label><div class="fl">كود الاسترداد</div><input class="input" id="rcCode" placeholder="XXXXXXXXXX" style="letter-spacing:3px;direction:ltr;text-align:center"></label>' +
-          '<label style="display:block;margin-top:10px"><div class="fl">الـ PIN الجديد</div><input class="input" id="rcPin" inputmode="numeric" maxlength="8" style="letter-spacing:8px;text-align:center"></label>',
+          '<label style="display:block;margin-top:10px"><div class="fl">الرمز السري الجديد</div><input class="input" id="rcPin" inputmode="numeric" maxlength="8" style="letter-spacing:8px;text-align:center"></label>',
         onOk: function (h, api) {
           resetWithRecovery(h.querySelector('#rcCode').value.trim().toUpperCase(), h.querySelector('#rcPin').value).then(function (r) {
             if (!r.ok) { api.msg(r.msg, true); return; }
