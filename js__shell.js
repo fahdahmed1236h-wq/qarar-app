@@ -2674,7 +2674,7 @@
           '</b></div><div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div><div class="row"><span>مكان التخزين</span><b>على الجهاز ده بس</b></div><div class="row"><span>مزامنة بين موبايلات</span><b style="color:var(--orange)">قريب — محتاج سيرفر</b></div><div class="row"><span>مزامنة حية مع جوجل شيت / السحابة</span><b style="color:var(--orange)">قريب — محتاج سيرفر</b></div><div class="row"><span>تطبيق أندرويد</span><b style="color:var(--muted)">بيتثبت من المتصفح</b></div><div class="row"><span>فهم الكلام</span><b style="color:var(--muted)">بالاحصاء من بيانات محلك — مش موديل متدرب</b></div><div class="row"><span>المحل</span><b>' +
           o((t.profile && t.profile.shop) || "مش متسجل") +
           '</b></div><div class="row"><span>النشاط</span><b>' +
-          o((t.profile && t.profile.activity) || "—") +
+          o((t.profile && t.profile.activity) || ((window.QD && window.QD.load && (window.QD.load() || {}).profile) || {}).activity || "—") +
           '</b></div><div class="row"><span>نسخة الكود</span><b class="mono" style="letter-spacing:0">' +
           o(J()) +
           '</b></div><div class="row"><span>المدينة</span><b>' +

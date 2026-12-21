@@ -40,6 +40,16 @@
   }
   function defByName(n) { var D = defs(); return D.filter(function (x) { return x && x.name === n; })[0] || null; }
 
+  /* حساب لسه فاضي ١٠٠٪: مفيش أصناف ولا فواتير ولا عملاء ولا أوردرات ولا بيانات تجريبية */
+  function fullyEmpty() {
+    if (demoTouched()) return false;
+    try {
+      var d = window.QD.load() || {};
+      var n = (d.items || []).length + (d.orders || []).length + (d.customers || []).length + invoices().length;
+      return n === 0;
+    } catch (e) { return false; }
+  }
+
   function hasData() {
     try {
       var d = window.QD.load() || {};
@@ -120,6 +130,7 @@
 
   function cardHtml() {
     var s = stepsState();
+    var empty = fullyEmpty();
     var doneCount = (s.s1 ? 1 : 0) + (s.s2 ? 1 : 0) + (s.s3 ? 1 : 0);
     var rows = [
       { n: 1, t: 'ضيف أول صنف', d: s.s1 ? 'تم — عندك ' + s.items + ' صنف' : 'اسم وسعر وكمية، وخلاص', ok: s.s1, btn: 'ضيف صنف', act: 'item' },
@@ -128,10 +139,16 @@
     ];
     var next = 0;
     for (var i = 0; i < rows.length; i++) { if (!rows[i].ok) { next = i; break; } }
+    var lead = empty
+      ? '<div id="qsLead" style="padding:12px 14px 0;font-size:12.5px;line-height:1.95;color:var(--text-2)">' +
+        'لسه مفيش أي بيانات على المحل، عشان كده كل الأرقام في الشاشة أصفار. ابدأ بأول صنف وهتلاقي كل حاجة بتتحرك لوحدها.' +
+        '<div style="margin-top:8px"><span class="tag">أول خطوة: ضيف صنف</span></div></div>'
+      : '';
     return '<div class="panel qs-card" id="qsCard" style="margin-bottom:14px">' +
-      '<div class="panel-head"><h2>ابدأ في ٣ خطوات</h2><div class="spacer"></div>' +
+      '<div class="panel-head"><h2>' + (empty ? 'ابدأ بإيه؟' : 'ابدأ في ٣ خطوات') + '</h2><div class="spacer"></div>' +
       '<span class="chip gold">' + (doneCount + 1 > 3 ? 3 : doneCount + 1) + ' من ٣</span>' +
       '<button class="btn sm ghost" type="button" id="qsHide" style="margin-inline-start:8px">إخفاء</button></div>' +
+      lead +
       '<div style="padding:12px 14px 14px;display:grid;gap:10px">' +
       rows.map(function (r, i) {
         var active = i === next;
@@ -250,6 +267,21 @@
   }
   function shouldShow() { return stepsNeeded() || demoTouched(); }
 
+  /* الكارت بيتحط تحت عنوان الشاشة، مش فوقه */
+  function place(html) {
+    var host = document.getElementById('view');
+    if (!host) return;
+    var hdr = null, kids = host.children || [];
+    for (var i = 0; i < kids.length; i++) {
+      var el = kids[i];
+      if (!el || !el.tagName) continue;
+      var cn = String(el.className || '');
+      if (el.tagName === 'H1' || /page-head|pg-head|head/.test(cn) || (el.querySelector && el.querySelector('h1'))) { hdr = el; break; }
+    }
+    if (hdr && hdr.insertAdjacentHTML) hdr.insertAdjacentHTML('afterend', html);
+    else host.insertAdjacentHTML('afterbegin', html);
+  }
+
   function render() {
     var host = document.getElementById('view');
     if (!host) return;
@@ -257,10 +289,10 @@
     var existing = document.getElementById('qsCard');
     if (existing) existing.remove();
     if (stepsNeeded()) {
-      host.insertAdjacentHTML('afterbegin', cardHtml());
+      place(cardHtml());
     } else {
       /* الخطوات خلصت بس فيه بيانات تجريبية — لازم يفضل زرار المسح ظاهر */
-      host.insertAdjacentHTML('afterbegin',
+      place(
         '<div class="panel" id="qsCard" style="margin-bottom:14px"><div class="panel-head"><h2>بيانات تجريبية</h2>' +
         '<div class="spacer"></div><span class="chip gold">مش بياناتك الحقيقية</span></div>' +
         '<div style="padding:12px 14px 14px">' + demoBar() + '</div></div>');
