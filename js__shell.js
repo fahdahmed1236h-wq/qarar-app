@@ -650,7 +650,8 @@
     /* لوحة المالك والضريبة والتقارير المالية والفواتير المتكررة بتكشف أرباح وتكاليف،
        فمحتاجة صلاحية «الحساس» مش مجرد «الفلوس» اللي الكاشير معاه عشان يحصّل. */
     "owner-dash": "sensitive",
-    analytics: "sensitive", decide: "sensitive",
+    analytics: "sensitive", decide: "sensitive", growth: "sensitive",
+    branches: "sensitive", "branches-pro": "sensitive",
     tax: "sensitive", "tax-pro": "sensitive", recurring: "sensitive",
     expenses: "sensitive", pricing: "sensitive", money: "money", invoices: "money",
     payroll: "payroll", "payroll-pro": "payroll",
