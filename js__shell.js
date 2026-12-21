@@ -656,6 +656,7 @@
     expenses: "sensitive", pricing: "sensitive", money: "money", invoices: "money",
     payroll: "payroll", "payroll-pro": "payroll",
     cashier: "cashbox", dayclose: "cashbox", cashbox: "cashbox",
+    "stock-pro": "stock", "items-pro": "stock", stock: "stock", shortages: "stock",
     purchasing: "purchase", purchasepro: "purchase",
     "reports-center": "export", backup: "export", mydata: "export",
     settings: "settings", security: "settings"

@@ -7,10 +7,10 @@
 
   var ROLES = {
     manager: { label: 'مدير', desc: 'يشوف كل حاجة', nav: null },
-    stock: { label: 'مخزون', desc: 'مخزون وأصناف ومهام — من غير فلوس ولا هوامش', nav: ['hub', 'stock', 'items-pro', 'stock-pro', 'tasks', 'notify-pro', 'search-pro', 'settings'] },
-    sales: { label: 'مبيعات', desc: 'مهام وطلبات بس', nav: ['hub', 'orders', 'customers', 'tasks', 'settings'] },
+    stock: { label: 'مخزون', desc: 'مخزون ومهام بس — من غير فلوس', nav: ['hub', 'stock', 'items-pro', 'stock-pro', 'tasks', 'notify-pro', 'search-pro', 'settings'] },
+    sales: { label: 'مبيعات', desc: 'مهام وطلبات بس', nav: ['hub', 'orders', 'invoices', 'customers', 'tasks', 'notify-pro', 'search-pro', 'settings'] },
     technician: { label: 'فني', desc: 'شغلاته المسندة — مراحل وإثبات واختبارات، من غير أسعار', nav: ['hub', 'tasks', 'notify-pro', 'settings'] },
-    cashier: { label: 'كاشير', desc: 'بيع وتحصيل من الكاشير السريع والفواتير — من غير تكلفة ولا هامش ولا مصاريف ولا مرتبات', nav: ['hub', 'cashier', 'invoices', 'orders', 'customers', 'tasks', 'notify-pro', 'search-pro', 'settings'] },
+    cashier: { label: 'كاشير', desc: 'تحصيل وإيصال للمستحق في فرعه، من غير مراحل ولا أسعار تعديل', nav: ['hub', 'cashier', 'invoices', 'orders', 'customers', 'tasks', 'notify-pro', 'search-pro', 'settings'] },
     customer: { label: 'عميل', desc: 'مهمته هو والشات بتاعه بس', nav: ['tasks'] }
   };
 
