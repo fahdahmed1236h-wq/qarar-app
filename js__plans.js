@@ -148,6 +148,7 @@
       '.qp-tier-h{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}' +
       '.qp-tier-h b{font-size:14.5px}' +
       '.qp-tier-p{font-size:20px;font-weight:800;margin-top:8px;font-variant-numeric:tabular-nums}' +
+      '.qp-tier-cta{margin-top:12px}.qp-tier-cta .btn{width:100%}' +
       '.qp-tier-p small{font-size:11.5px;font-weight:600;color:var(--text-2);margin-right:4px}' +
       '.qp-tline{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--text-2);margin-top:7px}' +
       '.qp-tline b{color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}' +
@@ -256,6 +257,10 @@
       '<div class="qp-tline"><span>الأصناف</span><b>' + (t.items ? fx(t.items) : 'بلا حد') + '</b></div>' +
       '<div class="qp-tline"><span>الموظفين</span><b>' + (t.employees ? fx(t.employees) : 'بلا حد') + '</b></div>' +
       '<div class="qp-tline"><span>الفروع</span><b>' + (t.branches ? fx(t.branches) : 'بلا حد') + '</b></div>' +
+      '<div class="qp-tier-cta">' + (on
+        ? '<button class="btn" type="button" disabled aria-disabled="true">باقتك الحالية</button>'
+        : '<button class="btn primary" type="button" data-plans-act="pick" data-plan="' + esc(t.key) + '">اشترك في الباقة دي</button>') +
+      '</div>' +
       '</div>';
   }
 
@@ -336,6 +341,15 @@
       var act = b.getAttribute('data-plans-act');
       if (act === 'up') { soon(); return; }
       if (act === 'sub') { try { window.QShell.go('subscription'); } catch (e) {} }
+      if (act === 'pick') {
+        var key = b.getAttribute('data-plan');
+        var t = TIERS.filter(function (x) { return x.key === key; })[0];
+        if (t) {
+          window.QPlanPick = { key: t.key, name: t.name, price: t.price };
+          toast('هتشترك في باقة ' + t.name + ' — ' + fx(t.price) + ' ج / شهر');
+        }
+        try { window.QShell.go('subscription'); } catch (e) {}
+      }
     }, true);
   }
 
