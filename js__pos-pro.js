@@ -1,4 +1,4 @@
-/* QARAR 2 — «كاشير سريع» نسخة برو: شبكة أصناف، سلة على الجنب، باركود بالكاميرا أو قارئ USB،
+/* QARAR 2 — «كاشير سريع» نسخة برو: شبكة أصناف، سلة على الجنب، باركود بالكاميرا أو قارئ باركود،
    اختصارات كيبورد، ومنع البيع بأكثر من المخزون.
    ملف واحد بيركب على مسار «كاشير سريع» الموجود في القائمة، من غير لمس أي ملف تاني في الريبو.
 
@@ -331,7 +331,15 @@
     if (!list.length) {
       var empty = catalog().length
         ? '<div class="qpos-empty"><b>مفيش صنف بالوصف ده</b>جرّب كلمة تانية أو امسح البحث</div>'
-        : '<div class="qpos-empty"><b>مفيش أصناف لسه</b>ضيف أصنافك من شاشة المخزون وارجع هنا<br><button class="btn sm" data-go="stock" style="margin-top:10px">افتح المخزون</button></div>';
+        : '<div class="qpos-empty"><b>مفيش أصناف لسه</b>' +
+          (function () {
+            var canStock = true;
+            try { canStock = !window.QSec || !window.QSec.can || window.QSec.can('stock'); } catch (e) { canStock = true; }
+            return canStock
+              ? 'ضيف أصنافك من شاشة المخزون وارجع هنا<br><button class="btn sm" data-go="stock" style="margin-top:10px">افتح المخزون</button>'
+              : 'مفيش أصناف متسجلة لحد دلوقتي — كلّم مالك المحل يضيف الأصناف من شاشة المخزون، وبعدها هتلاقيها هنا.';
+          })() +
+          '</div>';
       return empty;
     }
     var tiles = shown.map(function (it) {
@@ -359,7 +367,7 @@
   /* ============================ 9) واجهة السلة ============================ */
   function linesHTML() {
     if (!cart.length) {
-      return '<div class="qpos-empty"><b>السلة فاضية</b>دوس على صنف أو امسح باركود<br>Enter بيحصّل · Esc بيفرّغ</div>' +
+      return '<div class="qpos-empty"><b>السلة فاضية</b>دوس على صنف أو امسح باركود<br>مفتاح الإدخال بيحصّل · مفتاح الخروج بيفرّغ</div>' +
         (state.undo ? '<div style="padding:0 12px 12px"><button class="btn sm ghost wide" data-undo="1">رجّع السلة السابقة</button></div>' : '');
     }
     var rows = cart.map(function (l, i) {
@@ -444,7 +452,7 @@
     state.open = false;
     var list = catalog();
     var html = '<div class="page-head qpos-head"><div><h1>كاشير سريع</h1>' +
-      '<div class="desc">بيع في لمستين: صنف ← دفع · باركود كاميرا أو قارئ USB · F2 بحث · Enter تحصيل · Esc تفريغ.</div></div>' +
+      '<div class="desc">بيع في لمستين: صنف ← دفع · باركود كاميرا أو قارئ باركود · F2 للبحث · مفتاح الإدخال للتحصيل · مفتاح الخروج للتفريغ.</div></div>' +
       '<div class="actions"><button class="btn sm" id="posScanTop" type="button">مسح بالكاميرا</button>' +
       '<button class="btn sm ghost" type="button" data-go="stock">المخزون</button></div></div>' +
       '<div class="qpos" id="posWrap">' +
@@ -946,7 +954,7 @@
   function startCam() {
     var v = $id('posVid');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      camMsg('المتصفح ده مش بيدعم الكاميرا — استخدم قارئ USB أو اكتب الباركود في البحث', true);
+      camMsg('المتصفح ده مش بيدعم الكاميرا — استخدم قارئ باركود أو اكتب الباركود في البحث', true);
       return;
     }
     if (!window.isSecureContext) {
@@ -980,7 +988,7 @@
       if (n === 'NotAllowedError' || n === 'SecurityError') camMsg('المتصفح رفض فتح الكاميرا — اسمح بالكاميرا من إعدادات الموقع', true);
       else if (n === 'NotFoundError' || n === 'OverconstrainedError') camMsg('مفيش كاميرا على الجهاز ده', true);
       else if (n === 'NotReadableError') camMsg('الكاميرا مشغولة بتطبيق تاني — اقفله وجرّب تاني', true);
-      else camMsg('الكاميرا مش متاحة دلوقتي — استخدم قارئ USB أو اكتب الباركود', true);
+      else camMsg('الكاميرا مش متاحة دلوقتي — استخدم قارئ باركود أو اكتب الباركود', true);
     });
   }
   function openScan() {
@@ -992,7 +1000,7 @@
       cancelText: 'إلغاء',
       body: '<div class="qpos-camwrap"><video id="posVid" playsinline muted autoplay></video><div class="qpos-camln"></div></div>' +
         '<div class="qpos-cammsg" id="posCamMsg">بنفتح الكاميرا…</div>' +
-        '<div class="qpos-camhint">لو الكاميرا مش متاحة، اكتب الباركود في خانة البحث أو استخدم قارئ USB — نفس النتيجة.</div>',
+        '<div class="qpos-camhint">لو الكاميرا مش متاحة، اكتب الباركود في خانة البحث أو استخدم قارئ باركود — نفس النتيجة.</div>',
       onMount: function (h) {
         var c = h.querySelector('#qmCancel');
         if (c) c.style.display = 'none';
@@ -1004,7 +1012,7 @@
     }, 400);
   }
 
-  /* ============================ 16) الاختصارات وقارئ USB ============================ */
+  /* ============================ 16) الاختصارات وقارئ باركود ============================ */
   function installKeys() {
     if (window.__qposKeys) return;
     window.__qposKeys = 1;

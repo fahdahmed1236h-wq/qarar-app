@@ -1900,6 +1900,7 @@
           },
         },
       ]
+        .filter(function (t) { return permOK(t.id); })
         .map(function (t) {
           var i = t.stats();
           return (
