@@ -43,6 +43,21 @@
   }
 
   function status() {
+    /* حكم السيرفر أولًا: لو الجهاز مربوط بمتجر على السحابة، الاشتراك بيتحدد من السيرفر
+       (بنسخة محفوظة آخر ٧ أيام عشان يشتغل أوفلاين). المفتاح المحلي لوحده مش كفاية. */
+    var srv = null;
+    try { srv = window.QStore && window.QStore.kv ? window.QStore.kv('sub.server') : null; } catch (e) {}
+    if (srv && srv.at && (Date.now() - srv.at) < 7 * DAY && srv.expiresAt) {
+      var e2 = Number(srv.expiresAt), p2 = PLANS[srv.plan] || PLANS.trial;
+      return {
+        plan: p2.id, name: p2.name, price: p2.price,
+        start: new Date(srv.at).toISOString(), expires: new Date(e2).toISOString(),
+        daysLeft: Math.max(0, Math.ceil((e2 - Date.now()) / DAY)),
+        expired: !srv.active || e2 <= Date.now(),
+        canWrite: !!srv.active && e2 > Date.now(),
+        trial: p2.id === 'trial', server: true
+      };
+    }
     if (family()) {
       return { plan: 'family', name: 'نسخة العائلة', price: 0, start: null, expires: null,
         daysLeft: 0, expired: false, canWrite: true, trial: false, family: true };

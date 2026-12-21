@@ -7,6 +7,7 @@
 
   var NS = 'qarar2.';
   var API = 'https://qarar-sync.fahdahmed1236h.workers.dev';
+  var EDITION = (typeof window !== 'undefined' && window.QEDITION === 'family') ? 'family' : 'public';
   var KCFG = 'qarar2.sync.cfg';
   var KMETA = 'qarar2.sync.meta';
   var KOUT = 'qarar2.sync.out';
@@ -246,22 +247,45 @@
     return changed;
   }
 
+  /* ---------- الاشتراك: حكم السيرفر بيتحفظ هنا ---------- */
+  function saveEnt(ent) {
+    try {
+      if (!ent) return;
+      lsSet('qarar2.kv.sub.server', JSON.stringify({
+        plan: ent.plan || 'trial', active: !!ent.active, expiresAt: Number(ent.expiresAt) || 0,
+        edition: ent.edition || 'public', at: now()
+      }));
+    } catch (e) {}
+  }
+  function activateKey(key, cb) {
+    api('/api/sub/activate', { key: key }, function (err, r) {
+      if (err || !r || !r.ok) { if (cb) cb((r && r.message) || 'المفتاح مش مقبول'); return; }
+      saveEnt(r.ent);
+      paint();
+      if (cb) cb(null, r.ent);
+    });
+  }
+
   /* ---------- المزامنة ---------- */
   function syncNow(cb) {
     if (!cfg || !cfg.token) { if (cb) cb('nosetup'); return; }
     if (syncing) { again = true; if (cb) cb('busy'); return; }
     syncing = true;
     var batch = out.slice(0, 200);
-    api('/api/sync', { since: meta.rev || 0, ops: batch, dev: devId() }, function (err, r) {
+    api('/api/sync', { since: meta.rev || 0, ops: batch, dev: devId(), edition: EDITION }, function (err, r) {
       syncing = false;
       if (err || !r || !r.ok) {
         lastErr = (r && r.message) || (err && err.message) || 'مفيش نت';
         if (r && r.error === 'auth') { cfg.token = ''; saveCfg(); }
+        if (r && r.error === 'edition_mismatch') { lastErr = 'المتجر ده على النسخة التانية'; }
+        if (r && r.ent) saveEnt(r.ent);
         paint();
         if (cb) cb(lastErr);
         return;
       }
       lastErr = '';
+      if (r.ent) saveEnt(r.ent);
+      if (r.blocked === 'expired') lastErr = 'الاشتراك منتهي — المزامنة موقوفة';
       if (batch.length) { out = out.slice(batch.length); saveOut(); }
       var changed = 0;
       var rows = r.rows || [];
@@ -461,7 +485,7 @@
   function createShop(name, pin, cb) {
     pin = String(pin || '');
     if (pin.length < 4) { if (cb) cb('كلمة السر ٤ أرقام على الأقل'); return; }
-    api('/api/shop', { name: name, pin: pin }, function (err, r) {
+    api('/api/shop', { name: name, pin: pin, edition: EDITION }, function (err, r) {
       if (err || !r || !r.ok) { if (cb) cb((r && r.message) || 'مش قادر أوصل للسيرفر'); return; }
       cfg = { code: r.shop.code, shop: r.shop.name || name, shopId: r.shop.id, token: r.token };
       saveCfg();
@@ -677,6 +701,8 @@
     state: state,
     sync: syncNow,
     createShop: createShop,
+    activateKey: activateKey,
+    ent: function () { try { return jp(lsGet('qarar2.kv.sub.server')); } catch (e) { return null; } },
     joinShop: joinShop,
     create: UI.uiCreate,
     join: UI.uiJoin,
