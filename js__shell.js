@@ -647,9 +647,12 @@
   /* خريطة الشاشة → الصلاحية المطلوبة. الشاشات اللي مش في الخريطة مفتوحة لأي دور،
      والمالك دايمًا بيعدّي. الغرض: الموظف مايشوفش فلوس ولا مرتبات ولا تقارير ولا لوحة المالك. */
   var ROUTE_PERM = {
-    "owner-dash": "money",
-    expenses: "money", money: "money", analytics: "money", decide: "money",
-    tax: "money", "tax-pro": "money", recurring: "money", invoices: "money",
+    /* لوحة المالك والضريبة والتقارير المالية والفواتير المتكررة بتكشف أرباح وتكاليف،
+       فمحتاجة صلاحية «الحساس» مش مجرد «الفلوس» اللي الكاشير معاه عشان يحصّل. */
+    "owner-dash": "sensitive",
+    analytics: "sensitive", decide: "sensitive",
+    tax: "sensitive", "tax-pro": "sensitive", recurring: "sensitive",
+    expenses: "money", money: "money", invoices: "money",
     payroll: "payroll", "payroll-pro": "payroll",
     cashier: "cashbox", dayclose: "cashbox", cashbox: "cashbox",
     purchasing: "purchase", purchasepro: "purchase",
