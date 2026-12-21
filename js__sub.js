@@ -2,8 +2,6 @@
    كل الحساب محلي على الجهاز — مفيش سيرفر ولا بوابة دفع، وده مكتوب في الشاشة نفسها. */
 (function () {
   var KV = 'sub.v1';
-  var OWNER_KV = 'sub.owner';
-  var DEF_OWNER = '01020821779';
   var WALLET = '01020821779';
   var SECRET = 'QARAR-2-CAIRO';
   var DAY = 86400000;
@@ -43,6 +41,21 @@
   }
 
   function status() {
+    /* حكم السيرفر أولًا: لو الجهاز مربوط بمتجر على السحابة، الاشتراك بيتحدد من السيرفر
+       (بنسخة محفوظة آخر ٧ أيام عشان يشتغل أوفلاين). المفتاح المحلي لوحده مش كفاية. */
+    var srv = null;
+    try { srv = window.QStore && window.QStore.kv ? window.QStore.kv('sub.server') : null; } catch (e) {}
+    if (srv && srv.at && (Date.now() - srv.at) < 7 * DAY && srv.expiresAt) {
+      var e2 = Number(srv.expiresAt), p2 = PLANS[srv.plan] || PLANS.trial;
+      return {
+        plan: p2.id, name: p2.name, price: p2.price,
+        start: new Date(srv.at).toISOString(), expires: new Date(e2).toISOString(),
+        daysLeft: Math.max(0, Math.ceil((e2 - Date.now()) / DAY)),
+        expired: !srv.active || e2 <= Date.now(),
+        canWrite: !!srv.active && e2 > Date.now(),
+        trial: p2.id === 'trial', server: true
+      };
+    }
     if (family()) {
       return { plan: 'family', name: 'نسخة العائلة', price: 0, start: null, expires: null,
         daysLeft: 0, expired: false, canWrite: true, trial: false, family: true };
@@ -67,12 +80,6 @@
     for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) % 9999;
     return ('000' + h).slice(-4);
   }
-  function makeKey(planId, months) {
-    var p = (PLANS[planId] || PLANS.basic).code;
-    var m = ('0' + Math.max(1, Math.min(24, months))).slice(-2);
-    var body = 'QRR-' + p + m;
-    return body + '-' + checksum(body + SECRET);
-  }
   function parseKey(k) {
     var t = String(k || '').toUpperCase().replace(/[\s\u200e\u200f]/g, '');
     var m = t.match(/^QRR-([TBPR])(\d{2})-(\d{4})$/);
@@ -86,17 +93,18 @@
   }
 
   function activate(key) {
-    var r = parseKey(key);
-    if (r.err) return r;
-    var s = ensure();
-    var base = Math.max(Date.now(), new Date(s.expires).getTime());
-    var days = r.months * 30;
-    s.plan = r.plan;
-    s.start = new Date().toISOString();
-    s.expires = new Date(base + days * DAY).toISOString();
-    s.history.push({ at: new Date().toISOString(), plan: r.plan, months: r.months, days: days, key: String(key).trim() });
-    write(s);
-    return { ok: true, plan: r.plan, planName: PLANS[r.plan].name, days: days, expires: s.expires };
+    var k = String(key || '').trim();
+    if (!k) return { err: 'اكتب المفتاح' };
+    if (!window.QSync || !window.QSync.state().on) {
+      return { err: 'المفتاح بيتفعّل من السيرفر — اربط المتجر بالسحابة الأول (شاشة «المزامنة»)' };
+    }
+    window.QSync.activateKey(k, function (e, ent) {
+      var m = document.getElementById('subActMsg');
+      if (e) { if (m) { m.textContent = e; m.style.color = 'var(--red)'; } return; }
+      if (m) { m.textContent = 'اتفعّل — ' + ((ent && ent.daysLeft) || 0) + ' يوم باقي'; m.style.color = 'var(--green)'; }
+      setTimeout(function () { try { window.QShell.go('subscription'); } catch (err) {} }, 900);
+    });
+    return { pending: true };
   }
 
   /* ===== بوابـة الإدخال: لما ينتهي الاشتراك، القراءة والتصدير شغالين، الإدخال الجديد مقفول ===== */
@@ -209,25 +217,10 @@
       '<button class="btn primary" id="subAct">فعّل</button>' +
       '<span id="subActMsg" style="font-size:12px;color:var(--text-2)"></span>' +
       '</div>' +
-      '<div style="font-size:11.5px;color:var(--text-2);margin-top:10px">المفتاح بيتحقق على الجهاز. لو غلط مش هيتفعّل حاجة.</div>' +
+      '<div style="font-size:11.5px;color:var(--text-2);margin-top:10px">المفتاح بيتحقق على السيرفر وبيتستخدم مرة واحدة.</div>' +
       '</div>';
 
-    var owner = '<div class="panel" style="padding:18px">' +
-      '<div style="font-size:13px;font-weight:700;margin-bottom:6px">لوحة التفعيل (للمالك)</div>' +
-      '<div style="font-size:12px;color:var(--text-2);margin-bottom:10px">تولّد مفتاح لعميل بعد ما يبعت الإيصال. محتاج كود المالك.</div>' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
-      '<input id="subOwnerCode" class="input" type="password" placeholder="كود المالك" style="width:170px" />' +
-      '<select id="subOwnerPlan" class="input" style="width:150px">' +
-      '<option value="basic">أساسية — 399</option><option value="pro">احترافية — 699</option><option value="branch">متقدمة — 599</option>' +
-      '</select>' +
-      '<input id="subOwnerMonths" class="input" type="number" min="1" max="24" value="1" style="width:80px" />' +
-      '<button class="btn" id="subGen">ولّد مفتاح</button>' +
-      '<span id="subGenMsg" style="font-size:12px;color:var(--text-2)"></span>' +
-      '</div>' +
-      '<div id="subGenOut" style="margin-top:10px"></div>' +
-      '</div>';
-
-    return head + nowCard + plans + pay + act + owner;
+    return head + nowCard + plans + pay + act;
   }
 
   function bind() {
@@ -240,19 +233,8 @@
     var wa = $('subWa');
     if (wa) wa.onclick = function () {
       var st = status();
-      var pick = window.QPlanPick || null;
-      var pName = (pick && pick.name) ? pick.name : st.name;
-      var pPrice = (pick && pick.price != null) ? pick.price : (st.price || 0);
-      var txt = 'إيصال تحويل — اشتراك قرار\nالخطة: ' + pName + '\nالمبلغ: ' + money0(pPrice) + ' ج\nالمحل: ' +
-        (function () {
-          try {
-            var d = window.QD.load() || {};
-            var shop = (d.profile || {}).shop || d.shop || '';
-            if (shop) return shop;
-            var ses = (window.QAuth && window.QAuth.session) ? window.QAuth.session() : null;
-            return (ses && (ses.name || ses.shop)) || '';
-          } catch (e) { return ''; }
-        })();
+      var txt = 'إيصال تحويل — اشتراك قرار\nالخطة: ' + st.name + '\nالمبلغ: ' + money0(st.price || 0) + ' ج\nالمحل: ' +
+        (function () { try { return (window.QD.load().profile || {}).shop || ''; } catch (e) { return ''; } })();
       try { navigator.clipboard.writeText(txt); } catch (e) {}
       var m = $('subMsg'); if (m) m.textContent = 'الرسالة اتنسخت — الصقها في واتساب مع صورة الإيصال';
       window.open('https://wa.me/201020821779', '_blank');
@@ -263,33 +245,11 @@
       var r = activate(v);
       var m = $('subActMsg');
       if (r.err) { if (m) { m.textContent = r.err; m.style.color = 'var(--red)'; } return; }
+      if (r.pending) { if (m) { m.textContent = 'بنتحقق من السيرفر…'; m.style.color = 'var(--text-2)'; } return; }
       if (m) { m.textContent = 'اتفعّل: ' + r.planName + ' — ' + r.days + ' يوم لحد ' + d(r.expires); m.style.color = 'var(--green)'; }
       setTimeout(function () { try { window.QShell.go('subscription'); } catch (e) {} }, 900);
     };
-    var gb = $('subGen');
-    if (gb) gb.onclick = function () {
-      var code = (($('subOwnerCode') || {}).value || '').trim();
-      var own = ownerCode();
-      var m = $('subGenMsg');
-      if (code !== own) { if (m) { m.textContent = 'كود المالك غلط'; m.style.color = 'var(--red)'; } return; }
-      var plan = ($('subOwnerPlan') || {}).value || 'basic';
-      var months = parseInt(($('subOwnerMonths') || {}).value, 10) || 1;
-      var k = makeKey(plan, months);
-      if (m) { m.textContent = ''; }
-      var out = $('subGenOut');
-      if (out) out.innerHTML = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
-        '<code class="num" style="font-size:18px;font-weight:800;letter-spacing:1px;direction:ltr">' + k + '</code>' +
-        '<button class="btn sm" id="subGenCopy">انسخ المفتاح</button>' +
-        '<span style="font-size:12px;color:var(--text-2)">' + PLANS[plan].name + ' — ' + (months * 30) + ' يوم</span></div>';
-      var c2 = $('subGenCopy');
-      if (c2) c2.onclick = function () { try { navigator.clipboard.writeText(k); } catch (e) {} c2.textContent = 'اتنسخ'; };
-    };
   }
-
-  function ownerCode() {
-    try { return window.QStore.kv(OWNER_KV) || DEF_OWNER; } catch (e) { return DEF_OWNER; }
-  }
-  function setOwnerCode(c) { try { window.QStore.setKv(OWNER_KV, String(c || '').trim()); } catch (e) {} }
 
   /* شارة الهيدر: حالة الاشتراك بالأيام — بتتحدّث مع كل شاشة */
   function chip() {
@@ -306,9 +266,8 @@
 
   window.QSub = {
     PLANS: PLANS, FEATURES: FEATURES, WALLET: WALLET,
-    status: status, ensure: ensure, activate: activate, makeKey: makeKey, parseKey: parseKey,
+    status: status, ensure: ensure, activate: activate, parseKey: parseKey,
     allowWrite: allowWrite, blocked: blocked, render: render, bind: bind, chip: chip,
-    ownerCode: ownerCode, setOwnerCode: setOwnerCode,
     /* هل الخطة الحالية فيها الميزة دي؟ */
     has: function (feat) {
       var st = status();
