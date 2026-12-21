@@ -268,6 +268,26 @@
   }
 
   /* ---------- المزامنة ---------- */
+  /* أي مفتاح ناقص في مستند البيانات بيتكمّل بمصفوفة فاضية — عشان جهاز جديد
+     ينزّل بيانات متجر فيه صنف واحد ما يقعش في الشاشات (metrics بتقرأ customers/orders/items) */
+  var DOC_KEY = 'qarar2.data.v1';
+  var DOC_ARRAYS = ['items', 'orders', 'suppliers', 'customers', 'expenses', 'projects', 'team', 'branches'];
+  function normalizeDoc() {
+    try {
+      var raw = lsGet(DOC_KEY);
+      if (!raw) return false;
+      var d = (typeof raw === 'string') ? JSON.parse(raw) : raw;
+      if (!d || typeof d !== 'object') return false;
+      var changed = false, i;
+      for (i = 0; i < DOC_ARRAYS.length; i++) {
+        if (!Array.isArray(d[DOC_ARRAYS[i]])) { d[DOC_ARRAYS[i]] = []; changed = true; }
+      }
+      if (!d.profile || typeof d.profile !== 'object') { d.profile = {}; changed = true; }
+      if (changed) lsSet(DOC_KEY, JSON.stringify(d));
+      return changed;
+    } catch (e) { return false; }
+  }
+
   function syncNow(cb) {
     if (!cfg || !cfg.token) { if (cb) cb('nosetup'); return; }
     if (syncing) { again = true; if (cb) cb('busy'); return; }
@@ -295,6 +315,7 @@
       meta.last = now();
       meta.conflicts = r.conflicts || 0;
       saveMeta();
+      normalizeDoc();
       if (changed) notify(changed);
       paint();
       if (out.length || r.more) { setTimeout(function () { syncNow(); }, 250); if (cb) cb(null); return; }
@@ -549,6 +570,7 @@
             if (e2) { applying = false; if (cb) cb('التنزيل وقف: ' + e2); return; }
             if (res && res.more) { setTimeout(pull, 120); return; }
             applying = false;
+            normalizeDoc();
             if (cb) cb(null, { code: cfg.code, shop: cfg.shop, rev: meta.rev, downloaded: true });
           });
         })();
@@ -716,6 +738,7 @@
     uiCopy: UI.uiCopy,
     uiInfo: UI.uiInfo,
     uiOff: UI.uiOff,
+    normalizeDoc: normalizeDoc,
     _dbg: function () { return { cfg: cfg, meta: meta, out: out.length, keys: syncedKeys(), shadowKeys: Object.keys(shadow) }; }
   };
 })();
