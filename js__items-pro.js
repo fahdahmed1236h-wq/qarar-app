@@ -44,6 +44,9 @@
   function me() { try { return (window.QSec && window.QSec.me) ? (window.QSec.me().name || '') : ''; } catch (e) { return ''; } }
   function canEdit() { try { return !window.QSec || !window.QSec.can || window.QSec.can('stock'); } catch (e) { return true; } }
   function canExport() { try { return !window.QSec || !window.QSec.can || window.QSec.can('export'); } catch (e) { return true; } }
+  /* التكلفة والجملة والهامش أسرار المحل — بتظهر بس للي معاه صلاحية «الحساس» */
+  function canSee() { try { return !window.QSec || !window.QSec.can || window.QSec.can('sensitive'); } catch (e) { return true; } }
+  function hid(v) { return canSee() ? v : '•••'; }
   function deny(msg) { toast(msg || 'محتاج صلاحية «المخزون» — كلّم المالك', true); }
   function adate(iso) { try { return window.QAr ? window.QAr.date(iso) : String(iso || '—'); } catch (e) { return String(iso || '—'); } }
   function today() { try { return window.QDay.iso(); } catch (e) { return new Date().toISOString().slice(0, 10); } }
@@ -245,7 +248,7 @@
       kpi('أصناف', fx(s.count, 0), 'في الكتالوج') +
       kpi('بصورة', fx(s.withImg, 0), 'من ' + fx(s.count, 0) + ' · ' + fx(s.multiSup, 0) + ' بموردين') +
       kpi('وحدات بتحويل', fx(s.conv, 0), 'بيع بالصغيرة') +
-      kpi('متوسط الهامش', pct(s.avgMargin), s.low ? fx(s.low, 0) + ' صنف تحت ١٠٪' : 'كله فوق ١٠٪') +
+      kpi('متوسط الهامش', hid(pct(s.avgMargin)), canSee() ? (s.low ? fx(s.low, 0) + ' صنف تحت ١٠٪' : 'كله فوق ١٠٪') : 'محتاج صلاحية «حساس»') +
       '</div>';
   }
   var TABS = [
@@ -300,9 +303,9 @@
       '<td data-l="الصنف"><div class="ip-cell">' + thumb(it, true) + '<div class="t"><b>' + esc(it.name) + '</b><span>' + esc(it.barcode || it.sku || it.id) + ' · ' + esc(unitText(it)) + '</span></div></div></td>' +
       '<td data-l="القسم">' + esc(catPath(itemCatId(it)) || it.cat || '—') + '</td>' +
       '<td class="num" data-l="تجزئة">' + price(p.retail) + '</td>' +
-      '<td class="num" data-l="جملة">' + price(p.wholesale) + '</td>' +
+      '<td class="num" data-l="جملة">' + hid(p.wholesale ? price(p.wholesale) : '<span style="color:var(--dim)">—</span>') + '</td>' +
       '<td class="num" data-l="أقل سعر">' + (p.min > 0 ? price(p.min) : '<span style="color:var(--dim)">—</span>') + '</td>' +
-      '<td data-l="الهامش">' + marginTag(it) + '</td>' +
+      '<td data-l="الهامش">' + hid(marginTag(it)) + '</td>' +
       '<td class="num" data-l="المخزون">' + fx(it.stock, 0) + ' <span style="font-size:10px;color:var(--dim)">' + esc(u.small) + '</span></td>' +
       '<td data-l="الموردين">' + esc(sups.length ? sups.map(function (s) { return s.name; }).join(' · ') : '—') + '</td>' +
       '<td data-l=""><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-ip="card" data-id="' + esc(it.id) + '">الكارت</button>' +
@@ -623,12 +626,12 @@
 
       '<div class="ip-3" style="margin-top:14px">' +
       '<div class="ip-sec"><h4>سعر التجزئة</h4><div style="font-size:17px;font-weight:800">' + price(p.retail) + '</div></div>' +
-      '<div class="ip-sec"><h4>سعر الجملة</h4><div style="font-size:17px;font-weight:800">' + price(p.wholesale) + '</div></div>' +
+      '<div class="ip-sec"><h4>سعر الجملة</h4><div style="font-size:17px;font-weight:800">' + hid(price(p.wholesale)) + '</div></div>' +
       '<div class="ip-sec"><h4>أقل سعر مسموح</h4><div style="font-size:17px;font-weight:800">' + (p.min > 0 ? price(p.min) : '—') + '</div></div>' +
       '</div>' +
       '<div class="ip-3" style="margin-top:10px">' +
-      '<div class="ip-sec"><h4>التكلفة للصغيرة</h4><div style="font-size:17px;font-weight:800">' + price(c) + '</div>' + (num(it.buyCost) ? '<div style="font-size:10.5px;color:var(--text-2);margin-top:3px">شراء ' + esc(u.big) + ': ' + price(it.buyCost) + '</div>' : '') + '</div>' +
-      '<div class="ip-sec"><h4>الهامش</h4><div style="font-size:17px;font-weight:800">' + pct(m) + '</div><div style="font-size:10.5px;color:var(--text-2);margin-top:3px">' + price(p.retail - c) + ' للوحدة</div></div>' +
+      '<div class="ip-sec"><h4>التكلفة للصغيرة</h4><div style="font-size:17px;font-weight:800">' + hid(price(c)) + '</div>' + (num(it.buyCost) ? '<div style="font-size:10.5px;color:var(--text-2);margin-top:3px">شراء ' + esc(u.big) + ': ' + price(it.buyCost) + '</div>' : '') + '</div>' +
+      '<div class="ip-sec"><h4>الهامش</h4><div style="font-size:17px;font-weight:800">' + hid(pct(m)) + '</div><div style="font-size:10.5px;color:var(--text-2);margin-top:3px">' + price(p.retail - c) + ' للوحدة</div></div>' +
       '<div class="ip-sec"><h4>حركة ٣٠ يوم</h4><div style="font-size:17px;font-weight:800">' + fx(mv.qty30, 0) + ' ' + esc(u.small) + '</div><div style="font-size:10.5px;color:var(--text-2);margin-top:3px">مبيعات ' + money(mv.rev30) + ' · ربح ' + money(mv.profit30) + '</div></div>' +
       '</div>' +
 

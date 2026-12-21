@@ -218,8 +218,17 @@
   function w(t) {
     return window.QSec && !window.QSec.can("sensitive") ? "•••" : t;
   }
+  /* نسخة مستقلة الاسم عشان مفيش متغير محلي اسمه w أو h يغطي عليها جوه أي دالة */
+  function msk(t) {
+    try {
+      return window.QSec && window.QSec.can && !window.QSec.can("sensitive") ? "•••" : t;
+    } catch (e) { return t; }
+  }
   function h(t) {
     return w(r(t));
+  }
+  function sumOf(list) {
+    return (list || []).reduce(function (a, b) { return a + (Number(b && b.total) || 0); }, 0);
   }
   var m = {
     assistant: "المساعد الذكي",
@@ -635,10 +644,53 @@
       return null;
     }
   }
+  /* خريطة الشاشة → الصلاحية المطلوبة. الشاشات اللي مش في الخريطة مفتوحة لأي دور،
+     والمالك دايمًا بيعدّي. الغرض: الموظف مايشوفش فلوس ولا مرتبات ولا تقارير ولا لوحة المالك. */
+  var ROUTE_PERM = {
+    "owner-dash": "money",
+    expenses: "money", money: "money", analytics: "money", decide: "money",
+    tax: "money", "tax-pro": "money", recurring: "money", invoices: "money",
+    payroll: "payroll", "payroll-pro": "payroll",
+    cashier: "cashbox", dayclose: "cashbox", cashbox: "cashbox",
+    purchasing: "purchase", purchasepro: "purchase",
+    "reports-center": "export", backup: "export", mydata: "export",
+    settings: "settings", security: "settings"
+  };
+  function permOK(t) {
+    var perm = ROUTE_PERM[t];
+    if (!perm) return !0;
+    try {
+      if (!window.QSec || !window.QSec.can) return !0;
+      return !!window.QSec.can(perm);
+    } catch (e) { return !0; }
+  }
+  var PERM_LABELS = {
+    "owner-dash": "لوحة المالك", expenses: "المصاريف", money: "الفلوس",
+    analytics: "التحليلات", decide: "قرارات", tax: "تقرير الضريبة",
+    "tax-pro": "الضرائب المتقدمة", recurring: "الفواتير المتكررة",
+    invoices: "الفواتير", payroll: "المرتبات", "payroll-pro": "مسير الرواتب",
+    cashier: "كاشير سريع", dayclose: "قفل اليوم", cashbox: "الخزنة",
+    purchasing: "المشتريات", purchasepro: "المشتريات المتقدمة",
+    "reports-center": "مركز التقارير", backup: "النسخ الاحتياطي",
+    mydata: "بياناتي", settings: "الإعدادات", security: "الأمان والصلاحيات"
+  };
+  function noPermPanel(t) {
+    var label = PERM_LABELS[t] || (m && m[t]) || t;
+    return '<div class="page-head"><div><h1>' + label + '</h1>' +
+      '<div class="desc">الشاشة دي محتاجة صلاحية من مالك المحل.</div></div></div>' +
+      '<div class="panel" style="padding:18px;font-size:13px;line-height:1.95;color:var(--text-2)">' +
+      'دورك الحالي مش مسموح له يفتح «' + label + '». بياناتك محدش لمسها — كلّم المالك لو محتاج الصلاحية، وهو يفتحها لك من شاشة الأمان والصلاحيات.' +
+      '</div>';
+  }
   function C(t) {
-    if (typeof EXTRA !== "undefined" && EXTRA && EXTRA[t]) return !0;
+    if (typeof EXTRA !== "undefined" && EXTRA && EXTRA[t]) {
+      var ex = EXTRA[t];
+      try { if (ex.when && !ex.when()) return !1; } catch (e) { return !1; }
+      return permOK(t);
+    }
     var i = n && n.role;
-    if (!i || "owner" === i || "manager" === i) return !0;
+    if (!i || "owner" === i || "manager" === i) return permOK(t);
+    if (!permOK(t)) return !1;
     var e = window.QIDs && window.QIDs.roles[i];
     return !e || (e.nav || []).indexOf(t) > -1;
   }
@@ -1656,7 +1708,7 @@
             ];
           },
           foot: function () {
-            return "قيمة المخزون " + r(i.stockValue);
+            return "قيمة المخزون " + msk(r(i.stockValue));
           },
         },
         {
@@ -1786,7 +1838,7 @@
           stats: function () {
             return [
               [s(i.lowCount), "صنف محتاج طلب"],
-              [r(i.stockValue), "رأس مال مخزون"],
+              [msk(r(i.stockValue)), "رأس مال مخزون"],
             ];
           },
           foot: function () {
@@ -1902,14 +1954,20 @@
       (w = (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).filter(function (t) {
         return t.date >= u && t.date < p;
       })),
-      (m = (h = function (t) {
+      (m = (function (t) {
         return t.reduce(function (t, i) {
           return t + i.total;
         }, 0);
       })(v)),
-      (f = h(w)),
+      (f = (function (t) {
+        return t.reduce(function (t, i) {
+          return t + i.total;
+        }, 0);
+      })(w)),
       (g = (b = function (t) {
-        var i = h(t),
+        var i = (t || []).reduce(function (a, x2) {
+            return a + (Number(x2 && x2.total) || 0);
+          }, 0),
           n = t.reduce(function (t, i) {
             return t + (i.cost || 0);
           }, 0),
@@ -1953,7 +2011,7 @@
         ) +
         A(
           "هامش إجمالي",
-          null === g ? "—" : d(g),
+          null === g ? "—" : msk(d(g)),
           S,
           k,
           null !== g && null !== x ? (g >= x ? "up" : "down") : "flat",
@@ -1962,7 +2020,7 @@
         ) +
         A(
           "مستحق على العملاء",
-          r(window.QD.metrics(t).receivables),
+          msk(r(window.QD.metrics(t).receivables)),
           s(
             (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).filter(function (r) {
               return r.due > 0;
@@ -1975,7 +2033,7 @@
         ) +
         A(
           "مستحق للموردين",
-          r(i.payables),
+          msk(r(i.payables)),
           s(i.suppliers) + " مورد",
           "",
           "",
@@ -3107,7 +3165,7 @@
           ) +
           '<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
           A("أصناف", s(w.length), "في الكتالوج") +
-          A("قيمة المخزون", r(i.stockValue), "بسعر التكلفة") +
+          A("قيمة المخزون", msk(r(i.stockValue)), "بسعر التكلفة") +
           A("تحت 7 أيام", s(i.lowCount), "محتاجة طلب") +
           (function () {
             /* المتوسط على الأصناف اللي ليها مبيعات فعلية بس — الصنف اللي مبيعاته صفر
@@ -4591,6 +4649,17 @@
       0 === r.indexOf("expenses:") &&
         ((window.__expType = r.slice(9)), (r = "expenses")),
       tt[r] || EXTRA[r] || "settings" === r || (r = "hub"));
+    if (!permOK(r)) {
+      try { window.QUI && window.QUI.closeAll && window.QUI.closeAll(); } catch (t) {}
+      e.route = "denied";
+      _();
+      z();
+      var dv = a("view");
+      if (dv) dv.innerHTML = noPermPanel(r);
+      var cr = a("crumb");
+      if (cr) cr.innerHTML = '<span>قرار</span> / <b>مش مسموح</b>';
+      return;
+    }
     try {
       window.QUI && window.QUI.closeAll && window.QUI.closeAll();
     } catch (t) {}
