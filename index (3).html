@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قرار — منصة تشغيل وقرار</title>
+<link rel="manifest" href="manifest.json?v=df8adcf9">
+<link rel="icon" href="icon-192.png?v=49ea7e44">
+<meta name="theme-color" content="#EA580C">
+<link rel="apple-touch-icon" href="icon-180.png?v=4ba6c72c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="قرار">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="description" content="قرار: بيع ومخزون ومصروفات وقرارات الشهر — كل البيانات محفوظة على جهازك.">
+<!-- منع كاش قديم للصفحة: الصفحة بتتجاب من الشبكة كل مرة، وكل الأصول عليها ?v=<hash> -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<script src="js__version.js?v=c7d4f2b8"></script>
+<script src="js__sync.js?v=64add2d5"></script>
+<link rel="stylesheet" href="css__fonts.css?v=f93297e3">
+  <link rel="stylesheet" href="css__app.css?v=4598dcb6">
+  <link rel="stylesheet" href="css__themes.css?v=898ef8ff">
+  <link rel="stylesheet" href="css__b.css?v=f555072f">
+<link rel="stylesheet" href="css__tokens.css?v=37ff52de">
+<link rel="stylesheet" href="css__mobile.css?v=d06c6f05">
+<link rel="stylesheet" href="css__design.css?v=720bec47">
+</head>
+<body>
+
+<!-- شاشة تحميل قصيرة: بتفضل لحد ما الجلسة تتحقق، عشان شاشة الدخول ما تلمحش مع كل تحديث -->
+<div id="bootSplash" role="status" aria-live="polite">
+  <div class="bs-mark">ق</div>
+  <div class="bs-name">قرار</div>
+  <div class="bs-note">بنجهّز التطبيق…</div>
+</div>
+
+<!-- ============ AUTH ============ -->
+<div id="authScreen" class="auth">
+  <div class="auth-brand">
+    <div class="wordmark"><div class="mark">ق</div><b>قرار</b></div>
+    <h1>قرارات التشغيل<br><span>بتتحسب</span>، مش بتتخمّن.</h1>
+    <p class="lead">منصة تشغيل واحدة: طلبات، مخزون، فلوس، مشاريع، فريق — وطبقة قرار بتقولك تعمل إيه الشهر ده بالأرقام والسبب.</p>
+    <div class="telemetry">
+      <div class="row"><span>الإصدار</span><b>2.0</b></div>
+      <div class="row"><span>التخزين</span><b>على جهازك بس</b></div>
+      <div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div>
+      <div class="row"><span>حالة السيرفر</span><b style="color:#D8B778">مش متصل — نسخة محلية</b></div>
+    </div>
+    <div class="auth-foot"><span>© 2026 قرار</span><span>نسخة محلية · بدون سيرفر</span></div>
+  </div>
+
+  <div class="auth-form-wrap">
+    <div class="auth-card">
+      <!-- login -->
+      <div id="pane-login">
+        <h2>تسجيل الدخول</h2>
+        <p class="sub">ادخل بحسابك على الجهاز ده.</p>
+        <form id="formLogin" autocomplete="on">
+          <div class="field"><label for="liEmail">البريد الإلكتروني</label><input class="input" id="liEmail" type="email" placeholder="اكتب بريدك" autocomplete="username" required></div>
+          <div class="field"><label for="liPass">كلمة السر</label><input class="input" id="liPass" type="password" placeholder="••••••••" autocomplete="current-password" required></div>
+          <div class="err" id="liErr"></div>
+          <button class="btn primary wide" type="submit" id="liBtn">دخول</button>
+        </form>
+        <div class="auth-alt">
+          <a id="goSignup">إنشاء حساب جديد</a>
+          <a id="goReset">نسيت كلمة السر؟</a>
+        </div>
+        <div class="note"><span>ⓘ</span><div>الحساب محلي على الجهاز ده وكلمة السر متشفرة — مفيش سيرفر ولا مزامنة بين الأجهزة لحد ما يتبني السيرفر. لو مسحت بيانات المتصفح، الحساب بيتمسح معاها.</div></div>
+      </div>
+
+      <!-- signup -->
+      <div id="pane-signup" class="hidden">
+        <h2>إنشاء حساب</h2>
+        <p class="sub">حساب واحد لكل مستخدم على الجهاز ده.</p>
+        <form id="formSignup">
+          <div class="field"><label for="suName">الاسم</label><input class="input" id="suName" type="text" placeholder="فهد أحمد" autocomplete="name" required></div>
+          <div class="field">
+            <label>نوع النشاط <span style="color:var(--red)">*</span></label>
+            <button type="button" class="input" id="suActBtn" style="text-align:right;cursor:pointer">اختار نشاطك… (بقالة، صيدلية، مطعم، كافيه، ملابس…)</button>
+            <div id="suActHint" style="font-size:11.5px;color:var(--dim);margin-top:5px">التطبيق كله بيتبني على النشاط: الشاشات، الأصناف، الوحدات، والأسعار.</div>
+            <div id="suActHost" class="hidden" style="margin-top:8px"></div>
+          </div>
+          <div class="field"><label for="suEmail">البريد الإلكتروني</label><input class="input" id="suEmail" type="email" placeholder="اكتب بريدك" autocomplete="email" required></div>
+          <div class="field"><label for="suPass">كلمة السر (8 حروف على الأقل)</label><input class="input" id="suPass" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
+          <div class="field"><label for="suPass2">تأكيد كلمة السر</label><input class="input" id="suPass2" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
+          <div class="err" id="suErr"></div>
+          <button class="btn primary wide" type="submit" id="suBtn">إنشاء الحساب</button>
+        </form>
+        <div class="auth-alt"><a id="goLogin">رجوع لتسجيل الدخول</a><span></span></div>
+      </div>
+
+      <!-- recovery code shown once -->
+      <div id="pane-code" class="hidden">
+        <h2>حسابك جاهز</h2>
+        <p class="sub">ده كود الاسترجاع — بيتعرض مرة واحدة بس. احفظه في مكان آمن، بيه بتغيّر كلمة السر لو نسيتها.</p>
+        <div class="recovery" id="codeBox">—</div>
+        <button class="btn primary wide" id="codeDone">حفظته — يلا ندخل</button>
+        <div class="note"><span>ⓘ</span><div>مفيش إيميل استرجاع في النسخة المحلية. الكود ده هو الطريقة الوحيدة لاسترجاع الحساب على الجهاز ده.</div></div>
+      </div>
+
+      <!-- reset -->
+      <div id="pane-reset" class="hidden">
+        <h2>استرجاع الحساب</h2>
+        <p class="sub">اكتب كود الاسترجاع اللي أخدته وقت إنشاء الحساب وكلمة سر جديدة.</p>
+        <form id="formReset">
+          <div class="field"><label for="reEmail">البريد الإلكتروني</label><input class="input" id="reEmail" type="email" placeholder="اكتب بريدك" required></div>
+          <div class="field"><label for="reCode">كود الاسترجاع</label><input class="input" id="reCode" type="text" placeholder="XXXX-XXXX" style="font-family:var(--mono);letter-spacing:.14em" required></div>
+          <div class="field"><label for="rePass">كلمة السر الجديدة</label><input class="input" id="rePass" type="password" placeholder="••••••••" required></div>
+          <div class="err" id="reErr"></div>
+          <button class="btn primary wide" type="submit" id="reBtn">تغيير كلمة السر</button>
+        </form>
+        <div class="auth-alt"><a id="goLogin2">رجوع لتسجيل الدخول</a><span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="app hidden">
+  <aside class="sidebar" id="sidebar">
+    <div class="side-head">
+      <div class="mark">ق</div><b>قرار</b><span class="ver">2.0</span>
+      <button class="icon-btn side-close" id="sideClose" title="اقفل القائمة" aria-label="اقفل القائمة">✕</button>
+    </div>
+    <div class="side-scroll">
+      <div class="side-search">
+        <svg class="sic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="navSearch" type="search" placeholder="دوّر على أي شاشة…" aria-label="ابحث في الشاشات" autocomplete="off">
+        <button type="button" class="sclr" id="navSearchClear" aria-label="امسح البحث">✕</button>
+      </div>
+      <div id="navList"></div>
+    </div>
+    <div class="side-foot">
+      <div class="avatar" id="avatar">ف</div>
+      <div class="who"><b id="whoName">—</b><span id="whoMail">—</span></div>
+      <button class="icon-btn" id="btnOut" title="خروج" aria-label="خروج"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg></button>
+    </div>
+  </aside>
+  <div class="side-backdrop" id="sideBackdrop"></div>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="btnMenu" style="display:none" title="القائمة">☰</button>
+      <div class="crumb" id="crumb"><span>قرار</span> / <b>نظرة عامة</b></div>
+      <div class="spacer"></div>
+      <div id="branchHost" style="display:flex;align-items:center;gap:6px"></div>
+      <div class="cmdbox"><input id="q" placeholder="اكتب أمر… أو دوّر على صنف أو عميل"><button class="mic" id="cmdMic" title="ميكروفون">🎙</button></div>
+      <button class="btn" id="btnBrief" style="height:30px;font-size:12px;padding:0 10px">الموجز الصباحي</button>
+      <div class="theme-switch" id="themeSwitch"></div>
+      <span class="chip" id="demoChip" style="display:none;background:#CA8A04;color:#1a1200;font-weight:700;cursor:pointer" title="التطبيق فيه بيانات تجريبية — امسحها من الإعدادات">بيانات تجريبية</span>
+      <span class="chip gold" id="trialChip">نسخة تجريبية</span>
+      <span class="chip" id="saveChip" style="display:none;background:#B91C1C;color:#fff;font-weight:700;cursor:pointer" title="آخر محاولة حفظ فشلت — دوس تفتح النسخة الاحتياطية">الحفظ فاشل</span>
+      <span class="chip" id="spaceChip" style="display:none;background:#B45309;color:#fff;font-weight:700;cursor:pointer" title="مساحة الجهاز — دوس تفتح النسخة الاحتياطية">المساحة</span>
+      <span class="chip" id="pwaChip" style="display:none;background:#0284C7;color:#fff;font-weight:700" title="تثبيت التطبيق على الجهاز">تثبيت التطبيق</span>
+      <span class="chip" id="offChip" style="display:none;background:#334155;color:#fff;font-weight:700" title="مفيش نت — التطبيق شغال من الملفات المحفوظة على جهازك">أوفلاين — شغال من الكاش</span>
+      <span class="chip teal" id="syncChip">محلي · على جهازك</span>
+    </header>
+    <div id="cmdOut"></div>
+    <main class="content" id="view"></main>
+  </div>
+</div>
+
+<script src="js__theme.js?v=20b18297"></script>
+<script src="js__edition.js?v=caf3cd57"></script>
+<script src="js__ns.js?v=b6831129"></script>
+<script src="js__store.js?v=9f92a45b"></script>
+<script src="js__write.js?v=0e80b996"></script>
+<script src="js__migrate.js?v=a3968c89"></script>
+<script src="js__migrate1.js?v=509deb3f"></script>
+<script src="js__registry.js?v=ed8f3f69"></script>
+<script src="js__rental.js?v=4a37620d"></script>
+<script src="js__stock.js?v=5c2d1835"></script>
+<script src="js__retail.js?v=c32beec9"></script>
+<script src="js__reports.js?v=70869770"></script>
+<script src="js__food.js?v=e963f10e"></script>
+<script src="js__engine.js?v=fdce162a"></script>
+<script src="js__media.js?v=b0294054"></script>
+<script src="js__types.js?v=e5163407"></script>
+<script src="js__gtype.js?v=c651edf2"></script>
+<script src="js__data.js?v=0098d848"></script>
+<script src="js__auth.js?v=4b35e787"></script>
+<script src="js__vendor__xlsx.full.min.js?v=56e27b47"></script>
+<script src="js__coach.js?v=22f9a528"></script>
+<script src="js__plan.js?v=eda7d5fe"></script>
+<script src="js__nlu.js?v=d2588415"></script>
+<script src="js__ids.js?v=31d5f9e0"></script>
+<script src="js__brief.js?v=d625f9e3"></script>
+<script src="js__setup.js?v=06402ad6"></script>
+<script src="js__data-io.js?v=243a6769"></script>
+<script src="js__verticals.js?v=cff426a4"></script>
+<script src="js__methods.js?v=95c4f5e3"></script>
+<script src="js__moneyguard.js?v=62955357"></script>
+<script src="js__cashbox.js?v=18b52048"></script>
+<script src="js__ui.js?v=e1040ab1"></script>
+<script src="js__crm.js?v=d84d4f61"></script>
+<script src="js__security.js?v=4e0ba5b6"></script>
+<script src="js__backup.js?v=e536a305"></script>
+<script src="js__backup-pro.js?v=4714521b"></script>
+<script src="js__period.js?v=07e4b802"></script>
+<script src="js__mydata.js?v=b6606176"></script>
+<script src="js__hadada.js?v=692b37ce"></script>
+<script src="js__mokawalat.js?v=1878a861"></script>
+<script src="js__sebaka.js?v=b9809091"></script>
+<script src="js__electric.js?v=0b301e67"></script>
+<script src="js__purchasing.js?v=a6bc8fc9"></script>
+<script src="js__drugs.js?v=953a92db"></script>
+<script src="js__ops.js?v=6d76103a"></script>
+<script src="js__docs.js?v=60ddd540"></script>
+<script src="js__panels.js?v=5e42bdf0"></script>
+<script src="js__onboard.js?v=91862d3b"></script>
+<script src="js__license.js?v=6e793c8f"></script>
+<script src="js__school.js?v=9ddd73d2"></script>
+<script src="js__quick.js?v=d56ec613"></script>
+<script src="js__pos-pro.js?v=6639f876"></script>
+<script src="js__org.js?v=c4fb43d6"></script>
+<script src="js__command.js?v=283a0446"></script>
+<script src="js__brain.js?v=bdc6ee3c"></script>
+<script src="js__brainmath.js?v=33591ca3"></script>
+<script src="js__payroll.js?v=cd339313"></script>
+<script src="js__branches.js?v=3726b161"></script>
+<script src="js__clinic.js?v=9cc319a8"></script>
+<script src="js__clinic-ui.js?v=43ef345d"></script>
+<script src="js__testdata.js?v=24d009f2"></script>
+<script src="js__expenses.js?v=370f9945"></script>
+<script src="js__invoices.js?v=eebdc9f7"></script>
+<script src="js__growth.js?v=8160fddd"></script>
+<script src="js__services.js?v=2475d47b"></script>
+<script src="js__pharmacy.js?v=cb8cfc55"></script>
+<script src="js__restaurant.js?v=2348a9e6"></script>
+<script src="js__wear.js?v=b48541c9"></script>
+<script src="js__workshop.js?v=84621cf3"></script>
+<script src="js__mobile.js?v=0754a618"></script>
+<script src="js__ui2.js?v=63a9c31d"></script>
+  <script src="js__devices.js?v=4fab5ebc"></script>
+  <script src="js__carpentry.js?v=225169a3"></script>
+<script src="js__sub.js?v=c99a6c97"></script>
+<script src="js__guard.js?v=978340ab"></script>
+<script src="js__extras.js?v=e5a88c9d"></script>
+<script src="js__tax.js?v=c05a4363"></script>
+<script src="js__fixdigits.js?v=0b371216"></script>
+<script src="js__suggest.js?v=743286b1"></script>
+<script src="js__catalog-index.js?v=da0da6c6"></script>
+<script src="js__catalog.js?v=9a622c6e"></script>
+<script src="js__team.js?v=2256cfa3"></script>
+<script src="js__acts.js?v=882e6e87"></script>
+<script src="js__kb.js?v=3c2a32f0"></script>
+<script src="js__echo.js?v=40b1faaa"></script>
+<script src="js__advisor.js?v=942f7793"></script>
+<script src="js__assistant.js?v=9452d10f"></script>
+<script src="js__shell.js?v=f614c291"></script>
+<script src="js__pricing.js?v=4db3286c"></script>
+<script src="js__purchase-pro.js?v=8abb4252"></script>
+<script src="js__payments-pro.js?v=5bef803a"></script>
+<script src="js__items-pro.js?v=90f8631e"></script>
+<script src="js__payroll-pro.js?v=1b66f41f"></script>
+<script src="js__recurring.js?v=aefb031b"></script>
+<script src="js__plans.js?v=f68c966a"></script>
+<script src="js__search-pro.js?v=77307717"></script>
+<script src="js__tax-pro.js?v=391c670c"></script>
+<script src="js__branches-pro.js?v=d5de048f"></script>
+<script src="js__loyalty.js?v=d09e2d66"></script>
+<script src="js__reports-center.js?v=b26e0263"></script>
+<script src="js__stock-pro.js?v=c90fa470"></script>
+<script src="js__notify-pro.js?v=da223c2b"></script>
+<script src="js__nav-tidy.js?v=b8936835"></script>
+<script src="js__render-guard.js?v=73378bbf"></script>
+<script src="js__pwa.js?v=280cb6fd"></script>
+<script src="js__owner-dash.js?v=0f998ead"></script>
+</body>
+</html>
