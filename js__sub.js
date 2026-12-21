@@ -6,6 +6,7 @@
   var SECRET = 'QARAR-2-CAIRO';
   var DAY = 86400000;
 
+  var PICK_KV = 'sub.pick';
   var PLANS = {
     trial: { id: 'trial', name: 'تجربة', price: 0, days: 14, code: 'T', short: 'كل حاجة مفتوحة 14 يوم' },
     basic: { id: 'basic', name: 'أساسية', price: 399, days: 30, code: 'B', short: 'البيع والمخزون والفلوس' },
@@ -138,18 +139,52 @@
   function money0(n) { return Number(n || 0).toLocaleString('en-US'); }
   function d(iso) { return window.QAr ? window.QAr.date(iso) : String(iso).slice(0, 10); }
 
-  function planCard(p, cur) {
+  /* الباقة المختارة (اللي العميل داس عليها) — بتتحفظ على الجهاز */
+  function pickId() {
+    try { return String(window.QStore.kv(PICK_KV) || '').replace(/"/g, ''); } catch (e) { return ''; }
+  }
+  function setPick(id) {
+    try { window.QStore.setKv(PICK_KV, String(id || '')); } catch (e) {}
+  }
+  function pickedPlan(st) {
+    var id = pickId();
+    if (id && PLANS[id] && id !== 'trial') return PLANS[id];
+    if (st && st.plan && PLANS[st.plan]) return PLANS[st.plan];
+    return PLANS.trial;
+  }
+  /* اسم المحل — ولو مش مسجّل بنستخدم اسم الحساب بدل خانة فاضية */
+  function shopName() {
+    var n = '';
+    try { var pr = (window.QD.load().profile || {}); n = String(pr.shop || pr.name || '').trim(); } catch (e) {}
+    if (!n) {
+      try {
+        var raw = window.localStorage.getItem('qarar2.session');
+        var se = raw ? JSON.parse(raw) : {};
+        n = String(se.name || se.email || '').trim();
+      } catch (e) {}
+    }
+    if (!n) { try { var kv = JSON.parse(window.localStorage.getItem('qarar2.kv.profile') || '{}'); n = String(kv.shop || kv.name || '').trim(); } catch (e) {} }
+    return n || 'حسابي';
+  }
+
+  function planCard(p, cur, noBtn) {
     var on = cur.plan === p.id;
+    var picked = pickId() === p.id && !on;
     return '<div class="panel" style="padding:16px' + (on ? ';border-color:var(--sec,#EA580C)' : '') + '">' +
       '<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:6px">' +
       '<b style="font-size:15px">' + p.name + '</b>' +
-      (on ? '<span class="tag ok">خطتك الحالية</span>' : '') +
+      (on ? '<span class="tag ok">خطتك الحالية</span>' : (picked ? '<span class="tag">مختارة</span>' : '')) +
       '</div>' +
       '<div class="num" style="font-size:26px;font-weight:800;letter-spacing:-.5px">' + money0(p.price) + ' <span style="font-size:13px;font-weight:600;color:var(--text-2)">ج / شهر</span></div>' +
       '<div style="font-size:12px;color:var(--text-2);margin:6px 0 10px">' + p.short + '</div>' +
       '<ul style="margin:0;padding-inline-start:16px;font-size:12.5px;line-height:1.9;color:var(--text)">' +
       FEATURES.filter(function (f) { return f[p.id]; }).map(function (f) { return '<li>' + f.k + '</li>'; }).join('') +
-      '</ul></div>';
+      '</ul>' +
+      (noBtn || p.id === 'trial' ? '' :
+        '<button class="btn' + (picked ? ' primary' : '') + '" data-sub-plan="' + p.id + '" ' +
+        'style="display:block;width:100%;box-sizing:border-box;margin-top:12px;padding:10px 8px;white-space:normal;line-height:1.4">' +
+        'اشترك في الباقة دي</button>') +
+      '</div>';
   }
 
   function render() {
@@ -166,7 +201,7 @@
         '</div>' +
         '<div class="panel" style="padding:18px;margin-top:14px"><div style="font-size:13px;font-weight:700;margin-bottom:8px">الخطط (للمرجع)</div>' +
         '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">' +
-        planCard(PLANS.basic, {plan: ''}) + planCard(PLANS.pro, {plan: ''}) + planCard(PLANS.branch, {plan: ''}) + '</div>' +
+        planCard(PLANS.basic, {plan: ''}, 1) + planCard(PLANS.pro, {plan: ''}, 1) + planCard(PLANS.branch, {plan: ''}, 1) + '</div>' +
         '<div style="font-size:11.5px;color:var(--text-2);margin-top:10px">الأسعار دي بتاعة النسخة العادية اللي بتتوزّع للناس — مش بتنطبق على النسخة دي.</div></div>';
     }
     var pct = Math.max(0, Math.min(100, Math.round((st.daysLeft / (st.trial ? PLANS.trial.days : 30)) * 100)));
@@ -191,11 +226,14 @@
 
     var plans = '<div class="page-head" style="margin-top:6px"><div><h2 style="font-size:15px;margin:0">الخطط</h2>' +
       '<div class="desc">السعر شهري، وبيتحسب 30 يوم لكل شهر.</div></div></div>' +
-      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px">' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px">' +
       planCard(PLANS.basic, st) + planCard(PLANS.pro, st) + planCard(PLANS.branch, st) + '</div>';
 
-    var pay = '<div class="panel" style="padding:18px;margin-bottom:14px">' +
+    var sel = pickedPlan(st);
+    var pay = '<div class="panel" id="subPay" style="padding:18px;margin-bottom:14px">' +
       '<div style="font-size:13px;font-weight:700;margin-bottom:10px">طريقة الدفع</div>' +
+      '<div style="font-size:12.5px;color:var(--text-2);margin-bottom:10px">الباقة المختارة: ' +
+      '<b style="color:var(--text)">' + sel.name + ' — ' + money0(sel.price) + ' ج</b></div>' +
       '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
       '<div class="num" style="font-size:24px;font-weight:800;letter-spacing:1px;direction:ltr">' + WALLET + '</div>' +
       '<button class="btn" id="subCopy">انسخ الرقم</button>' +
@@ -233,12 +271,23 @@
     var wa = $('subWa');
     if (wa) wa.onclick = function () {
       var st = status();
-      var txt = 'إيصال تحويل — اشتراك قرار\nالخطة: ' + st.name + '\nالمبلغ: ' + money0(st.price || 0) + ' ج\nالمحل: ' +
-        (function () { try { return (window.QD.load().profile || {}).shop || ''; } catch (e) { return ''; } })();
+      var sel = pickedPlan(st);
+      var txt = 'إيصال تحويل — اشتراك قرار\nالخطة: ' + sel.name + '\nالمبلغ: ' + money0(sel.price || 0) + ' ج\nالمحل: ' + shopName();
       try { navigator.clipboard.writeText(txt); } catch (e) {}
       var m = $('subMsg'); if (m) m.textContent = 'الرسالة اتنسخت — الصقها في واتساب مع صورة الإيصال';
       window.open('https://wa.me/201020821779', '_blank');
     };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sub-plan]'), function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-sub-plan');
+        setPick(id);
+        try { window.QShell.go('subscription'); } catch (e) {}
+        setTimeout(function () {
+          var el = document.getElementById('subPay');
+          if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }, 120);
+      };
+    });
     var ab = $('subAct');
     if (ab) ab.onclick = function () {
       var v = ($('subKey') || {}).value || '';
