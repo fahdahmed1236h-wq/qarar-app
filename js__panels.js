@@ -312,7 +312,6 @@
     var invs = (window.QRetail && window.QRetail.invoices) ? window.QRetail.invoices() : [];
     var last = invs.slice(-1)[0];
     var dc = S.dayClose();
-    var lic = (window.QLic && window.QLic.state) ? window.QLic.state() : { plan: '—', daysLeft: 0, activated: false, device: '' };
     var byM = Object.keys(dc.byMethod).map(function (k) { return esc(k) + ' ' + money(dc.byMethod[k]); }).join(' · ') || '—';
     var body = '<div class="qm-note"><b>أول ساعة: الإعدادات والاستيراد والأرصدة الافتتاحية</b></div>' +
       '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;align-items:end;margin-top:6px">' +
@@ -343,12 +342,7 @@
       '<button class="btn sm ghost" id="oWa">نص واتساب لآخر إيصال</button></div>' +
       '<div class="qm-note" style="margin-top:6px">الإيصال بعرض 80مم — لو مقاس الورق في المتصفح مش 80مم الطباعة ممكن تطلع مقصوصة، اضبط المقاس من نافذة الطباعة.</div>' +
       '<pre id="oWaOut" class="qm-note" style="white-space:pre-wrap;margin-top:6px;display:none"></pre>' +
-      '<div class="qm-note" style="margin-top:10px"><b>الترخيص: ' + esc(lic.plan) + (lic.activated ? ' (مفعّل)' : ' (تجربة)') +
-      ' · باقي ' + fmt(lic.daysLeft) + ' يوم · بصمة الجهاز ' + esc(lic.device) + '</b></div>' +
-      '<div style="display:grid;grid-template-columns:1.6fr 1fr;gap:6px;align-items:end">' +
-      '<label><div class="fl">مفتاح التنشيط</div><input class="input" id="oLicKey" placeholder="QR2-XXXXXXXX-00"></label>' +
-      '<button class="btn sm primary" id="oLicGo">فعّل الترخيص</button></div>' +
-      '<div id="oLicMsg" class="qdate-hint"></div>';
+      '';
     window.QUI.modal({
       title: 'إعدادات المحل والاستيراد', sub: 'أول ساعة: بيانات المحل · استيراد · أرصدة · إيصال · قفل اليوم', okText: 'تمام', body: body,
       onMount: function (h) {
@@ -375,12 +369,7 @@
           q('#oImpMsg').textContent = 'اتحفظت الأرصدة الافتتاحية'; q('#oImpMsg').className = 'qdate-hint ok';
         };
         q('#oPrint').onclick = function () { var r = S.print(last); if (!r.ok) alert(r.msg); };
-        q('#oLicGo').onclick = function () {
-          var r = window.QLic.activate(q('#oLicKey').value);
-          if (!r.ok) { q('#oLicMsg').textContent = r.msg; q('#oLicMsg').className = 'qdate-hint bad'; return; }
-          q('#oLicMsg').textContent = 'اتفعّل — باقي ' + fmt(r.state.daysLeft) + ' يوم';
-          q('#oLicMsg').className = 'qdate-hint ok';
-        };
+
         q('#oWa').onclick = function () {
           var out = q('#oWaOut'); out.style.display = 'block';
           out.textContent = S.waText(last) || 'مفيش فاتورة بعد';
