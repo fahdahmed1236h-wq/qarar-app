@@ -636,17 +636,18 @@
     try { r = lock(); } catch (e) { return; }
     if (r && r.ok) return;
     var msg = (r && r.msg) || 'مش قادر يقفل الشاشة';
-    var host = t.closest('.panel') || document.getElementById('view');
-    var old = document.getElementById('pinMsgLive');
-    if (old) { try { old.remove(); } catch (e) {} }
-    if (host) {
+    var oldEl = document.getElementById('pinMsgLive');
+    if (oldEl) { try { oldEl.remove(); } catch (e) {} }
+    {
       var d = document.createElement('div');
-      d.id = 'pinMsgLive'; d.className = 'qdate-hint bad'; d.style.marginTop = '8px'; d.style.fontWeight = '700';
+      d.id = 'pinMsgLive';
+      d.setAttribute('role', 'alert');
+      d.style.cssText = 'position:fixed;top:10px;left:8px;right:8px;z-index:9999;background:#b3261e;color:#fff;' +
+        'padding:12px 16px;border-radius:12px;text-align:center;font-weight:700;font-size:14px;line-height:1.6;' +
+        'box-shadow:0 8px 24px rgba(0,0,0,.28);font-family:inherit;direction:rtl';
       d.textContent = msg;
-      host.appendChild(d);
+      document.body.appendChild(d);
       setTimeout(function () { try { d.remove(); } catch (e) {} }, 6000);
-    } else {
-      try { window.QUI && window.QUI.toast ? window.QUI.toast(msg) : alert(msg); } catch (e) {}
     }
   }, true);
 
