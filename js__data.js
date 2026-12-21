@@ -197,6 +197,10 @@
   }
 
   function metrics(D) {
+    /* حماية: أي جهاز جاي من مزامنة قديمة ممكن يكون ناقصه مصفوفات */
+    D = D || {};
+    D.customers = D.customers || []; D.orders = D.orders || []; D.items = D.items || [];
+    D.suppliers = D.suppliers || []; D.expenses = D.expenses || []; D.projects = D.projects || [];
     var today = todayISO(0), month = today.slice(0, 7);
     var rows = salesRows(D);
     var mOrders = rows.filter(function (o) { return String(o.date || '').slice(0, 7) === month; });
