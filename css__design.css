@@ -318,3 +318,10 @@ div[style*="display:flex"]:has(> .kpi)> .kpi{flex:1 1 160px!important;min-width:
   .kpis:has(> .kpi) .kpi{padding:11px!important}
   .kpis:has(> .kpi) .kpi .v{font-size:18px!important}
 }
+
+/* ===== شاشة تحميل قصيرة قبل ما الجلسة تتحقق ===== */
+#bootSplash{position:fixed;inset:0;z-index:9998;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:linear-gradient(180deg,#0C1424,#101A2E);color:#fff}
+#bootSplash .bs-mark{width:56px;height:56px;border-radius:16px;background:var(--dq-brand);display:grid;place-items:center;font-size:26px;font-weight:800}
+#bootSplash .bs-name{font-size:20px;font-weight:800;letter-spacing:0}
+#bootSplash .bs-note{font-size:12.5px;color:#93A2C8}
+#bootSplash.off{opacity:0;pointer-events:none;transition:opacity .18s ease}

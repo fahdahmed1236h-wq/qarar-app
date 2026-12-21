@@ -180,12 +180,23 @@
     };
   }
 
-  window.QAuth = { session: session, clear: clearSession, showAuth: showAuth, showApp: showApp };
+  /* شاشة التحميل: بتتشال أول ما نعرف ندخل التطبيق ولا شاشة الدخول — ومعاها أمان لو حصل خطأ */
+  function bootDone() {
+    try {
+      var el = document.getElementById('bootSplash');
+      if (!el) return;
+      el.classList.add('off');
+      setTimeout(function () { try { el.remove(); } catch (e) {} }, 220);
+    } catch (e) {}
+  }
+  setTimeout(bootDone, 4000);
+  window.QAuth = { session: session, clear: clearSession, showAuth: showAuth, showApp: showApp, bootDone: bootDone };
   document.addEventListener('DOMContentLoaded', function () {
     boot();
     var ids = window.QIDs && window.QIDs.session();
     if (ids) { showApp(ids); return; }
     var s = session();
     if (s) showApp({ name: s.name, email: s.email, role: 'manager', kind: 'user' }); else showAuth();
+    bootDone();
   });
 })();
