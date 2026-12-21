@@ -168,7 +168,22 @@
       var fr = new FileReader();
       fr.onload = function (ev) {
         try {
-          var wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          var wb = null;
+          var isCsv = /\.csv$/i.test(f.name || '');
+          if (isCsv) {
+            /* CSV العربي من إكسل بييجي UTF-8 من غير BOM — لازم يتقرا كنص UTF-8
+               عشان مايتفسّرش على إنه cp1252 وتطلع الهيدرز رموز غريبة */
+            var txt = '';
+            try { txt = new TextDecoder('utf-8').decode(new Uint8Array(ev.target.result)); } catch (e2) { txt = ''; }
+            if (txt && txt.indexOf('\uFFFD') === -1) {
+              wb = XLSX.read(txt, { type: 'string', codepage: 65001, raw: false });
+            } else {
+              /* ملف محفوظ بترميز ويندوز العربي */
+              wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', codepage: 1256, raw: false });
+            }
+          } else {
+            wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', codepage: 65001 });
+          }
           var ws = wb.Sheets[wb.SheetNames[0]];
           var aoa = XLSX.utils.sheet_to_json(ws, { header: 1, blankrows: false, defval: '' });
           state.head = (aoa[0] || []).map(function (h) { return String(h || '').trim(); });

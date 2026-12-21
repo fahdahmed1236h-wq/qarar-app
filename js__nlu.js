@@ -167,7 +167,7 @@
       var accepted = top.score >= 0.7;
       var intent = det.intents[0];
       var fallback = !accepted;
-      var alt = fallback ? [scored[0], scored[1]] : [second];
+      var alt = (fallback ? [scored[0], scored[1]] : [second]).filter(Boolean);
 
       var intentHtml = intent
         ? '<span class="tag ok" style="font-size:12px;height:24px">' + esc(intent.label) + '</span>' + intent.hits.map(function (h) { return '<span class="tag">«' + esc(h) + '»</span>'; }).join(' ')

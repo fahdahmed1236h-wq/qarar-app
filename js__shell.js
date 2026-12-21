@@ -3109,17 +3109,25 @@
           A("أصناف", s(w.length), "في الكتالوج") +
           A("قيمة المخزون", r(i.stockValue), "بسعر التكلفة") +
           A("تحت 7 أيام", s(i.lowCount), "محتاجة طلب") +
-          A(
-            "متوسط التغطية",
-            (w.length
-              ? Math.round(
-                  w.reduce(function (t, i) {
-                    return t + Math.min(i.days, 200);
-                  }, 0) / w.length,
-                )
-              : 0) + " يوم",
-            "على كل الأصناف",
-          ) +
+          (function () {
+            /* المتوسط على الأصناف اللي ليها مبيعات فعلية بس — الصنف اللي مبيعاته صفر
+               مفيش ليه تغطية أصلًا، ولو دخل المتوسط بيرفع رقم مش حقيقي */
+            var cov = w
+              .filter(function (x) {
+                var d = x.daily;
+                return typeof d === "number" && isFinite(d) && d > 0;
+              })
+              .map(function (x) { return x.days; })
+              .filter(function (d) { return typeof d === "number" && isFinite(d) && d > 0; });
+            var avg = cov.length
+              ? Math.round(cov.reduce(function (t, d) { return t + d; }, 0) / cov.length)
+              : null;
+            return A(
+              "متوسط التغطية",
+              avg === null ? "—" : avg + " يوم",
+              cov.length ? "على " + cov.length + " صنف ليه مبيعات" : "مفيش مبيعات متسجلة لسه",
+            );
+          })() +
           '</div><div class="panel"><div class="panel-head"><h2>أصناف مرتبة بالتغطية</h2><div class="spacer"></div><span class="chip">أقل تغطية الأول</span></div><div class="tbl-wrap"><table><thead><tr><th>الكود</th><th>الصنف</th><th>الفئة</th><th>المخزون</th><th>بيع/يوم</th><th>تغطية</th><th></th><th>تكلفة</th><th>سعر</th><th>مورد</th></tr></thead><tbody>' +
           w
             .map(function (t) {
