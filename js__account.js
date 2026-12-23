@@ -28,9 +28,48 @@
     keys().forEach(function (k) { try { o[k] = localStorage.getItem(k); } catch (e) {} });
     return o;
   }
+  /* اللقطة بتتقلّل قبل الحفظ: السجلات والنسخ الاحتياطية القديمة هي اللي بتاكل المساحة
+     وتخلّي الكتابة تفشل في نص الطريق (وده اللي كان بيضيّع أصناف وموردين) */
+  function trimSnap(o) {
+    Object.keys(o || {}).forEach(function (k) {
+      try {
+        if (/audit$/.test(k)) {
+          var a = JSON.parse(o[k]);
+          if (Array.isArray(a) && a.length > 200) o[k] = JSON.stringify(a.slice(0, 200));
+        } else if (/backups$/.test(k)) {
+          var b = JSON.parse(o[k]);
+          if (Array.isArray(b) && b.length > 2) o[k] = JSON.stringify(b.slice(0, 2));
+        } else if (/snapshot\./.test(k) && String(o[k] || '').length > 40000) {
+          delete o[k];
+        }
+      } catch (e) {}
+    });
+    return o;
+  }
+  function saveArchive(k, o) {
+    var json = JSON.stringify(o);
+    if (set(k, json)) return true;
+    /* المساحة ضاقت: نشيل السجلات والنسخ ونحاول تاني */
+    var slim = trimSnap(JSON.parse(json));
+    Object.keys(slim).forEach(function (x) { if (/audit$|backups$|snapshot\./.test(x)) delete slim[x]; });
+    return set(k, JSON.stringify(slim));
+  }
   function swap(to) {
     keys().forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
-    Object.keys(to || {}).forEach(function (k) { try { localStorage.setItem(k, to[k]); } catch (e) {} });
+    var fails = [];
+    Object.keys(to || {}).forEach(function (k) {
+      if (!set(k, to[k])) fails.push(k);
+    });
+    if (fails.length) {
+      /* الكتابة فشلت في نص الطريق: نفضّي الحاجات اللي مش أساسية ونكتب تاني */
+      Object.keys(to || {}).forEach(function (k) { if (/audit$|backups$|snapshot\./.test(k)) { try { localStorage.removeItem(k); } catch (e) {} } });
+      fails = [];
+      Object.keys(to || {}).forEach(function (k) {
+        if (/audit$|backups$|snapshot\./.test(k)) return;
+        if (!set(k, to[k])) fails.push(k);
+      });
+    }
+    return fails;
   }
   function stKey(e) { return P + (e || 'guest') + '.state'; }
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -48,7 +87,7 @@
     if (cur === e) { del(FRESH); return false; }
     var fresh = String(get(FRESH) || '').toLowerCase() === e;
     /* نأرشف حالة اللي على الجهاز قبل أي مسح. مفيش مالك معروف = «guest» (هجرة نسخة قديمة) */
-    set(stKey(cur || 'guest'), JSON.stringify(snap()));
+    saveArchive(stKey(cur || 'guest'), trimSnap(snap()));
     /* نسخة الحساب اللي داخل: نسخته، أو نسخة الهجرة لو هو أول حساب يدخل، أو فاضي */
     var to = fresh ? null : archiveOf(e);
     if (!to && !fresh) {
