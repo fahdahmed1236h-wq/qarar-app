@@ -253,9 +253,9 @@
     var trs = sorted.map(function (x) {
       var paidTxt = x.paid ? ('<div style="display:flex;flex-direction:column;gap:2px;align-items:flex-start">' +
         '<span class="tag ok">' + esc(x.method || 'اتدفع') + '</span>' +
-        '<span style="font-size:11.5px;color:var(--text-2)">' + esc(window.QAr ? window.QAr.date(new Date(x.paidAt + 'T12:00:00')) : x.paidAt) + '</span></div>') : '—';
+        '<span style="font-size:0.71875rem;color:var(--text-2)">' + esc(window.QAr ? window.QAr.date(new Date(x.paidAt + 'T12:00:00')) : x.paidAt) + '</span></div>') : '—';
       return '<tr>' +
-        '<td>' + esc(x.label) + (x.note ? '<div style="font-size:11px;color:var(--text-2)">' + esc(x.note) + '</div>' : '') + '</td>' +
+        '<td>' + esc(x.label) + (x.note ? '<div style="font-size:0.6875rem;color:var(--text-2)">' + esc(x.note) + '</div>' : '') + '</td>' +
         '<td class="num">' + (num(x.amount) > 0 ? money(x.amount) : '<span style="color:var(--warn)">حدّد المبلغ</span>') + '</td>' +
         '<td>' + esc(window.QAr ? window.QAr.date(new Date(x.due + 'T12:00:00')) : x.due) + '</td>' +
         '<td>' + (x.recurring === 'month' ? 'كل شهر' : (x.recurring === 'year' ? 'كل سنة' : 'مرة واحدة')) + '</td>' +
@@ -271,8 +271,8 @@
 
     var empty = !s.rows.length;
     var emptyBlock = empty ? ('<div class="panel" style="margin-bottom:12px"><div style="padding:18px 16px;text-align:center;line-height:2">' +
-      '<div style="font-size:15px;font-weight:700;color:var(--dq-ink,#1C1917)">مفيش بنود مصاريف لسه</div>' +
-      '<div style="font-size:12.5px;color:var(--text-2)">تقدر تضيف بنودك واحدة واحدة من الفورم تحت، أو تبدأ ببنود شائعة لمحلك وتحدّد مبالغها.</div>' +
+      '<div style="font-size:0.9375rem;font-weight:700;color:var(--dq-ink,#1C1917)">مفيش بنود مصاريف لسه</div>' +
+      '<div style="font-size:0.78125rem;color:var(--text-2)">تقدر تضيف بنودك واحدة واحدة من الفورم تحت، أو تبدأ ببنود شائعة لمحلك وتحدّد مبالغها.</div>' +
       (cat.length ? '<button class="btn primary" id="expDefaults" style="margin-top:10px">ضيف البنود الشائعة (' + fmt(cat.length) + ')</button>' : '') +
       '</div></div>') : '';
 
@@ -301,7 +301,7 @@
       '<label><div class="fl">البند</div><select class="input" id="expPick">' + catOpts + '<option value="__new">بند جديد…</option></select></label>' +
       '<label><div class="fl">اسم البند (لو جديد)</div><input class="input" id="expName" placeholder="مثال: صيانة تكييف"></label>' +
       '<label><div class="fl">المبلغ (ج)</div><input class="input num" id="expAmount" inputmode="decimal" placeholder="0"></label>' +
-      '<label><div class="fl">تاريخ الاستحقاق</div><input class="input" id="expDue" placeholder="مثال: 17 ديسمبر 2026"></label>' +
+      '<label><div class="fl">تاريخ الاستحقاق</div>' + (window.QUI && window.QUI.dateField ? window.QUI.dateField('expDue', { hint: 'دوس على التقويم أو اكتب التاريخ — مثال: 17 ديسمبر 2026' }) : '<input class="input" id="expDue" placeholder="مثال: 17 ديسمبر 2026">') + '</label>' +
       '<label><div class="fl">التكرار</div><select class="input" id="expRec">' + RECUR.map(function (r) { return '<option value="' + r[0] + '">' + r[1] + '</option>'; }).join('') + '</select></label>' +
       '<label><div class="fl">ملاحظة</div><input class="input" id="expNote" placeholder="اختياري"></label>' +
       '<div><button class="btn primary" id="expAdd">ضيف المصروف</button><div id="expMsg" class="qdate-hint"></div></div>' +
@@ -352,6 +352,7 @@
         due.value = window.QAr ? window.QAr.date(new Date(t.slice(0, 4) + '-' + t.slice(5, 7) + '-' + pad(Math.min(day, last)) + 'T12:00:00')) : '';
       }
     };
+    try { if (window.QUI && window.QUI.bindDate) window.QUI.bindDate('expDue'); } catch (eD) {}
     var addBtn = document.getElementById('expAdd');
     if (addBtn) addBtn.onclick = function () {
       var label = (document.getElementById('expName') || {}).value || (document.getElementById('expPick') || {}).value || '';
@@ -359,7 +360,7 @@
       var due = parseDate((document.getElementById('expDue') || {}).value);
       var r = add(typeId, { label: label, amount: (document.getElementById('expAmount') || {}).value,
         due: due, recurring: (document.getElementById('expRec') || {}).value, note: (document.getElementById('expNote') || {}).value });
-      if (!r.ok) { var msg = document.getElementById('expMsg'); if (msg) msg.textContent = r.msg; return; }
+      if (!r.ok) { var msg = document.getElementById('expMsg'); if (msg) { msg.textContent = r.msg; msg.className = 'qdate-hint bad'; } return; }
       window.__qarar2.go('expenses:' + typeId);
     };
     [].forEach.call(document.querySelectorAll('[data-exp-pay]'), function (b) {
