@@ -173,6 +173,9 @@
     var D = null;
     try { D = window.QD.load() || {}; } catch (e) { D = {}; }
     var items = D.items || [], orders = D.orders || [], customers = D.customers || [];
+    /* نفس مصدر شاشات المخزون والعملاء — مش نسخة قديمة في المستند */
+    try { if (window.QItems && QItems.list) { var li = QItems.list() || []; if (li.length) items = li; } } catch (e) {}
+    try { if (window.QCRM && QCRM.customers) { var lc = QCRM.customers() || []; if (lc.length) customers = lc; } } catch (e) {}
     var src = salesSource(orders);
     var t = today(), y = isoAdd(t, -1), lm = sameDayLastMonth(t), mk = t.slice(0, 7);
 
