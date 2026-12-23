@@ -490,7 +490,9 @@
       try { old = window.QStore.kv(k); } catch (e) {}
       var r = orig.apply(window.QStore, arguments);
       try {
-        if (k !== AUD && k !== KEY) audit('حفظ ' + label(k), { module: k, detail: summarize(k, v, old), before: old ? 'قبل' : 'جديد', after: 'بعد' });
+        /* ممنوع نسجّل الكتابة على السجلات نفسها: كان بيولّد لوب بيكتب مئات السطور في الدقيقة */
+        var isLog = String(k).indexOf('audit') > -1 || String(k).indexOf('extras.') === 0;
+        if (k !== AUD && k !== KEY && !isLog) audit('حفظ ' + label(k), { module: k, detail: summarize(k, v, old), before: old ? 'قبل' : 'جديد', after: 'بعد' });
       } catch (e) {}
       return r;
     };
