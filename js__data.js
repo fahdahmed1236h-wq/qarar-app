@@ -132,6 +132,39 @@
   /* بنأرشف أي مستند قبل ما نكتب فوقه، عشان حساب تاني ما يخسرش بياناته */
   function park(D) { if (hasRows(D)) writeAcct(ownerOf(D) || 'guest', D); }
 
+  /* ===== حالة الحساب كاملة =====
+     مش المستند بس: الفواتير والكاشير والخزنة والرواتب... كلها مفاتيح في نفس المتصفح.
+     عشان كده عند تبديل الحساب بناخد نسخة من كل مفاتيح التطبيق بتاعة الحساب الحالي،
+     ونمسحها، ونرجّع نسخة الحساب الجديد (أو نبدأ فاضي). مفيش قراءة تقدر تشوف حساب تاني. */
+  var DEVICE_KEYS = ['qarar2.session', 'qarar2.idsession', 'qarar2.theme', 'qarar2.theme2', 'qarar2.nav.closed'];
+  function isDeviceKey(k) {
+    if (k.indexOf('qarar2.acct.') === 0) return true;      /* أرشيفات الحسابات نفسها */
+    for (var i = 0; i < DEVICE_KEYS.length; i++) if (k === DEVICE_KEYS[i]) return true;
+    return false;
+  }
+  function stateKeys() {
+    var out = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf('qarar2.') !== 0) continue;
+        if (isDeviceKey(k)) continue;
+        out.push(k);
+      }
+    } catch (e) {}
+    return out;
+  }
+  function snapshotState() {
+    var o = {};
+    stateKeys().forEach(function (k) { try { o[k] = localStorage.getItem(k); } catch (e) {} });
+    return o;
+  }
+  function restoreState(o) {
+    stateKeys().forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+    Object.keys(o || {}).forEach(function (k) { try { localStorage.setItem(k, o[k]); } catch (e) {} });
+  }
+  function acctStateKey(e) { return 'qarar2.acct.' + (e || 'guest') + '.state'; }
+
   /* دخول أو حساب جديد: نأرشف اللي على الجهاز، وبعدين نجيب بيانات الحساب ده أو نبدأ فاضي.
      fresh = حساب جديد اتعمل دلوقتي: يفتح فاضي دايمًا. */
   function beginAccount(email, fresh) {
@@ -139,15 +172,29 @@
     var cur = null;
     try { cur = store() ? store().read() : null; } catch (x) {}
     var o = ownerOf(cur);
-    if (cur && (fresh || (o && o !== e))) park(cur);
-    /* المستند اللي على الجهاز لو هو بتاع الحساب ده، هو بياناته — ما نضيّعوش */
-    if (!fresh && cur && (!o || o === e) && hasRows(cur)) {
+    var switching = !!fresh || (o && o !== e);
+
+    if (switching) {
+      /* نأرشف حالة الحساب اللي على الجهاز (كل مفاتيح التطبيق) قبل أي مسح */
+      try { localStorage.setItem(acctStateKey(o || 'guest'), JSON.stringify(snapshotState())); } catch (x) {}
+      /* نفصل المزامنة من الذاكرة فورًا: مفيش سحب بيانات حساب تاني في الجلسة دي */
+      try { if (window.QSync && window.QSync.detach) window.QSync.detach(); } catch (x) {}
+      var mineState = null;
+      try { mineState = e ? JSON.parse(localStorage.getItem(acctStateKey(e)) || 'null') : null; } catch (x) {}
+      restoreState(mineState || {});
+      cur = null;
+      try { cur = store() ? store().read() : null; } catch (x) {}
+      o = ownerOf(cur);
+    }
+
+    /* مستند الحساب لو موجود على الجهاز دلوقتي، هو بياناته — ما نضيّعوش */
+    if (cur && (!o || o === e) && hasRows(cur)) {
       cur.owner = e;
       writeAcct(e, cur);
       try { if (store()) store().write(cur); } catch (x) {}
       return cur;
     }
-    var mine = fresh ? null : (e ? readAcct(e) : null);
+    var mine = e ? readAcct(e) : null;
     var d = (mine && validDoc(mine) && hasRows(mine)) ? mine : blankDoc();
     d.owner = e;
     try { if (store()) store().write(d); else localStorage.setItem('qarar2.' + KEY, JSON.stringify(d)); } catch (x) {}
