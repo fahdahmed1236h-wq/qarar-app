@@ -73,7 +73,8 @@
       priceRetail: num(o.priceRetail != null ? o.priceRetail : o.price),
       priceWholesale: num(o.priceWholesale != null ? o.priceWholesale : (o.priceRetail != null ? o.priceRetail : o.price)),
       cat: String(o.cat || 'من الكاشير'), price: num(o.priceRetail != null ? o.priceRetail : o.price), daily: 0, days: 999, supplier: String(o.supplier || ''),
-      created: nowIso() };
+      created: nowIso(),
+      branchId: (window.QScope ? (window.QScope.match(o.branchId) || window.QScope.current()) : String(o.branchId || '')) };
     if (d.items.some(function (x) { return x.sku === it.sku; })) it.sku = it.sku + '-' + String(d.items.length + 1);
     d.items.push(it); saveItems(d);
     audit('صنف جديد: ' + itemLabel(it) + ' (' + it.sku + ')', { module: 'retail' });
@@ -102,6 +103,8 @@
   }
   function listItems(q) {
     var d = itemsDb().items;
+    /* عزل الفروع: أصناف فرعك بس */
+    if (window.QScope) { try { d = window.QScope.filter(d); } catch (e) {} }
     if (q) { var f = String(q).toLowerCase(); d = d.filter(function (x) { return (itemLabel(x) + ' ' + x.sku + ' ' + x.barcode).toLowerCase().indexOf(f) > -1; }); }
     return d.map(function (x) { return { id: x.id, sku: x.sku, label: itemLabel(x), barcode: x.barcode, stock: num(x.stock),
       cost: num(x.cost), retail: num(x.priceRetail), wholesale: num(x.priceWholesale), unit: x.unit }; });
