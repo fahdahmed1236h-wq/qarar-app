@@ -47,7 +47,7 @@
       <div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div>
       <div class="row"><span>حالة السيرفر</span><b style="color:#D8B778">مش متصل — نسخة محلية</b></div>
     </div>
-    <div class="auth-foot"><span>© 2026 قرار</span><span>نسخة محلية · بدون سيرفر</span></div>
+    <div class="auth-foot"><span>© 2026 قرار</span><span id="authMode">نسخة محلية · بدون سيرفر</span></div>
   </div>
 
   <div class="auth-form-wrap">
@@ -93,10 +93,11 @@
       <!-- recovery code shown once -->
       <div id="pane-code" class="hidden">
         <h2>حسابك جاهز</h2>
-        <p class="sub">ده كود الاسترجاع — بيتعرض مرة واحدة بس. احفظه في مكان آمن، بيه بتغيّر كلمة السر لو نسيتها.</p>
+        <p class="sub">ده كود الاسترجاع — بيتعرض مرة واحدة بس. انسخه واحفظه قبل ما تدخل.</p>
         <div class="recovery" id="codeBox">—</div>
+        <button class="btn wide" type="button" id="codeCopy" style="margin-bottom:8px">انسخ الكود</button>
         <button class="btn primary wide" id="codeDone">حفظته — يلا ندخل</button>
-        <div class="note"><span>ⓘ</span><div>مفيش إيميل استرجاع في النسخة المحلية. الكود ده هو الطريقة الوحيدة لاسترجاع الحساب على الجهاز ده.</div></div>
+        <div class="note qm-note bad" style="margin-top:14px"><span>⚠</span><div><b>الكود ده هو الطريقة الوحيدة لاسترجاع الحساب.</b> مفيش استرجاع بالإيميل ومفيش استرجاع من السيرفر — لو الكود ضاع ونسيت كلمة السر، الحساب مش هيتفتح تاني.</div></div>
       </div>
 
       <!-- reset -->
@@ -178,8 +179,8 @@
 <script src="js__media.js?v=b0294054"></script>
 <script src="js__types.js?v=e5163407"></script>
 <script src="js__gtype.js?v=c651edf2"></script>
-<script src="js__data.js?v=f0c8c090"></script>
-<script src="js__auth.js?v=4b35e787"></script>
+<script src="js__data.js?v=31522d02"></script>
+<script src="js__auth.js?v=c9dba8d4"></script>
 <script src="js__vendor__xlsx.full.min.js?v=56e27b47"></script>
 <script src="js__coach.js?v=22f9a528"></script>
 <script src="js__plan.js?v=eda7d5fe"></script>
@@ -267,5 +268,34 @@
 <script src="js__render-guard.js?v=73378bbf"></script>
 <script src="js__pwa.js?v=280cb6fd"></script>
 <script src="js__owner-dash.js?v=0f998ead"></script>
+<script>
+/* كلام واحد لحالة السيرفر: سطر «حالة السيرفر» وسطر الفوتر ما يتناقضوش أبدًا */
+(function () {
+  function sync() {
+    try {
+      var out = document.getElementById('authMode');
+      if (!out) return;
+      var rows = document.querySelectorAll('.telemetry .row'), txt = '';
+      for (var i = 0; i < rows.length; i++) {
+        var lab = rows[i].querySelector('span');
+        if (lab && /حالة السيرفر/.test(lab.textContent)) {
+          var b = rows[i].querySelector('b');
+          if (b && b.textContent.trim()) txt = b.textContent.trim();
+        }
+      }
+      if (txt && out.textContent.trim() !== txt) out.textContent = txt;
+    } catch (e) {}
+  }
+  function hook() {
+    sync();
+    try {
+      var tel = document.querySelector('.telemetry');
+      if (tel && window.MutationObserver) new MutationObserver(sync).observe(tel, { childList: true, subtree: true, characterData: true });
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hook); else hook();
+  setTimeout(sync, 900); setTimeout(sync, 2600); setTimeout(sync, 6000);
+})();
+</script>
 </body>
 </html>
