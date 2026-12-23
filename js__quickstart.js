@@ -58,9 +58,15 @@
     } catch (e) { return false; }
   }
 
+  function loggedIn() { try { return !!(window.QAuth && window.QAuth.session && window.QAuth.session()); } catch (e) { return false; } }
+  function pendingActivity() {
+    try { var p = JSON.parse(localStorage.getItem('qarar2.acct.pending') || 'null'); return p && p.activity ? String(p.activity) : ''; } catch (e) { return ''; }
+  }
   function askActivity(force) {
+    /* قبل الدخول مفيش سؤال نشاط: شاشة الدخول وبس */
+    if (!loggedIn()) return false;
     if (!force) {
-      if (activity() || st().asked) return false;
+      if (activity() || pendingActivity() || st().asked) return false;
       /* حساب قديم عنده بيانات: مش بنسأله تاني — النشاط بيظهر من بياناته */
       if (hasData()) { save({ asked: 1 }); return false; }
     }
@@ -72,7 +78,7 @@
     var m = window.QUI.modal({
       title: force ? 'غيّر نوع نشاطك' : 'إيه نوع نشاطك؟',
       sub: 'اختار مرة واحدة وهنبدأ على طول — تقدر تغيّره بعدين من إعدادات المحل',
-      body: '<div style="font-size:13.5px;line-height:1.9;margin-bottom:12px">ده اللي بيحدّد أسماء الحاجات في التطبيق (أصناف، فئات، كاشير).</div>' +
+      body: '<div style="font-size:0.84375rem;line-height:1.9;margin-bottom:12px">ده اللي بيحدّد أسماء الحاجات في التطبيق (أصناف، فئات، كاشير).</div>' +
         '<div style="display:flex;flex-wrap:wrap">' + chips + '</div>' +
         '<button class="btn ghost" type="button" id="qsActOther" style="margin-top:6px">نشاط تاني…</button>',
       okText: 'بعدين', cancelText: 'اختار من الشاشة',
@@ -140,7 +146,7 @@
     var next = 0;
     for (var i = 0; i < rows.length; i++) { if (!rows[i].ok) { next = i; break; } }
     var lead = empty
-      ? '<div id="qsLead" style="padding:12px 14px 0;font-size:12.5px;line-height:1.95;color:var(--text-2)">' +
+      ? '<div id="qsLead" style="padding:12px 14px 0;font-size:0.78125rem;line-height:1.95;color:var(--text-2)">' +
         'لسه مفيش أي بيانات على المحل، عشان كده كل الأرقام في الشاشة أصفار. ابدأ بأول صنف وهتلاقي كل حاجة بتتحرك لوحدها.' +
         '<div style="margin-top:8px"><span class="tag">أول خطوة: ضيف صنف</span></div></div>'
       : '';
@@ -153,10 +159,10 @@
       rows.map(function (r, i) {
         var active = i === next;
         return '<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid ' + (active ? 'var(--gold)' : 'var(--line)') + ';border-radius:12px;' + (r.ok ? 'opacity:.65' : '') + '">' +
-          '<span style="width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;' +
+          '<span style="width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:0.8125rem;' +
           (r.ok ? 'background:var(--green);color:#fff' : 'background:var(--surface-2);color:var(--text)') + '">' + (r.ok ? '✓' : r.n) + '</span>' +
-          '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13.5px">' + r.t + '</div>' +
-          '<div style="font-size:11.5px;color:var(--text-2);margin-top:2px">' + esc(r.d) + '</div></div>' +
+          '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:0.84375rem">' + r.t + '</div>' +
+          '<div style="font-size:0.71875rem;color:var(--text-2);margin-top:2px">' + esc(r.d) + '</div></div>' +
           (r.ok ? '' : '<button class="btn ' + (active ? 'primary' : '') + ' sm" type="button" data-qsstep="' + r.act + '">' + r.btn + '</button>') +
           '</div>';
       }).join('') +
@@ -168,7 +174,7 @@
     var has = demoTouched();
     return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
       '<span class="tag warn">بيانات تجريبية</span>' +
-      '<span style="font-size:11.5px;color:var(--text-2);flex:1;min-width:140px">عايز تشوف التطبيق شغال قبل ما تدخّل بياناتك؟ املأه بأصناف وفواتير تجريبية — وتقدر تمسحها في أي وقت.</span>' +
+      '<span style="font-size:0.71875rem;color:var(--text-2);flex:1;min-width:140px">عايز تشوف التطبيق شغال قبل ما تدخّل بياناتك؟ املأه بأصناف وفواتير تجريبية — وتقدر تمسحها في أي وقت.</span>' +
       (has
         ? '<button class="btn sm" type="button" data-qsdemo="clear">امسح البيانات التجريبية</button>'
         : '<button class="btn sm primary" type="button" data-qsdemo="seed">جرّب بيانات جاهزة</button>') +
@@ -349,7 +355,7 @@
       '<div class="panel" id="qsActPanel" style="margin-top:14px"><div class="panel-head"><h2>نوع النشاط</h2>' +
       '<div class="spacer"></div><span class="chip">' + esc(cur) + '</span></div>' +
       '<div style="padding:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
-      '<div style="flex:1;min-width:160px;font-size:12.5px;color:var(--text-2);line-height:1.9">النشاط بيحدّد أسماء الحاجات وشاشات المحل. تغييره مابيمسحش بياناتك.</div>' +
+      '<div style="flex:1;min-width:160px;font-size:0.78125rem;color:var(--text-2);line-height:1.9">النشاط بيحدّد أسماء الحاجات وشاشات المحل. تغييره مابيمسحش بياناتك.</div>' +
       '<button class="btn" type="button" id="qsChangeAct">غيّر نوع النشاط</button></div></div>');
     var b2 = document.getElementById('qsChangeAct');
     if (b2) b2.onclick = function () { askActivity(true); };
