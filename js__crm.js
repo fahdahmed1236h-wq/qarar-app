@@ -182,6 +182,7 @@
     var opening = rec ? num(rec.opening) : 0;
     return {
       party: 'customer', id: id, name: name,
+      branchId: (rec && rec.branchId) || (docC && docC.branchId) || '',
       phone: rec ? String(rec.phone || '') : '',
       address: rec ? String(rec.address || '') : '',
       notes: rec ? String(rec.notes || '') : '',
@@ -239,6 +240,10 @@
       if (seen[id]) return;
       out.push(buildCustomer(d, D, null, d.customers[id]));
     });
+    /* عزل الفروع: الفرع النشط بيشوف عملاءه بس (opts.allBranches للتقارير المجمّعة) */
+    if (!opts.allBranches && window.QScope) {
+      try { out = window.QScope.filter(out); } catch (e) {}
+    }
     return applyFilters(out, opts, 'customer');
   }
   function allSuppliers(opts) {
@@ -384,13 +389,16 @@
       id: id, name: name, phone: phone,
       address: String(o.address || '').trim(), notes: String(o.notes || '').trim(),
       tag: tag, since: since, opening: num(o.opening), prices: cleanPrices(o.prices),
-      at: nowIso(), by: me().name
+      at: nowIso(), by: me().name,
+      branchId: (rec && rec.branchId) || (docC && docC.branchId) ||
+        (window.QScope ? (window.QScope.match(o.branchId) || window.QScope.current()) : String(o.branchId || ''))
     };
     d.customers[id] = rec;
     /* المستند الأساسي: العميل الجديد يتضاف، وتغيير الاسم بيمشي مع الطلبات عشان السجل مايتقطعش */
     var D2 = doc(), list = docList(D2, 'customers'), found = false;
     list.forEach(function (c) { if (same(c.id, id)) { c.name = name; found = true; } });
-    if (!found) list.push({ id: id, name: name, orders: 0, revenue: 0, due: 0 });
+    if (!found) list.push({ id: id, name: name, orders: 0, revenue: 0, due: 0, branchId: rec.branchId });
+    else list.forEach(function (c) { if (same(c.id, id) && !c.branchId) c.branchId = rec.branchId; });
     if (oldName && oldName !== name) {
       docList(D2, 'orders').forEach(function (ord) { if (same(ord.customer, oldName)) ord.customer = name; });
     }
