@@ -332,7 +332,9 @@
     var minCost = items.length ? Math.min.apply(null, items.map(function (i) { return i.cost; })) : 0;
     var minFullCost = items.length ? Math.min.apply(null, items.map(function (i) { return i.buyCost; })) : 0;
     var noReason = plan.filter(function (p) { return !p.reason; }).length;
-    return { items: items.length, expiring: skipped.filter(function (i) { return i.status === 'expiring'; }).length,
+    var counts = {};
+    plan.forEach(function (p) { counts[p.status] = (counts[p.status] || 0) + 1; });
+    return { rows: rows.length, counts: counts, items: items.length, expiring: skipped.filter(function (i) { return i.status === 'expiring'; }).length,
       minCost: minCost, minFullCost: minFullCost, noReason: noReason,
       capacity: capacity, capacityHit: capHit, needUnits: needUnits,
       planUnits: plan.reduce(function (a, p) { return a + p.qty; }, 0),
@@ -382,13 +384,33 @@
   function renderResult(res, budget) {
     var spaceTxt = res.spaceLog > 6 ? '<span dir="ltr">10^' + Math.round(res.spaceLog) + '</span>' : fmt(Math.pow(10, res.spaceLog));
     if (!res.plan || !res.plan.filter(function (p) { return p.qty > 0; }).length) {
-      var why;
-      if (!res.items) why = 'مفيش صنف واحد جاهز للشراء في الملف (تكلفة أو هامش أو احتياج ناقص).' + (res.expiring ? ' في ' + fmt(res.expiring) + ' صنف قرب ينتهي — ابيعهم الأول.' : '');
-      else if (budget <= 0) why = 'الميزانية صفر — اكتب المبلغ اللي مخصصه للشراء.';
-      else if (budget < (res.minCost || 0)) why = 'الميزانية ' + money(budget) + ' أقل من تكلفة أرخص وحدة في الملف (' + money(res.minCost) + ') — مش ممكن تشتري ولا وحدة بيها. محتاج ' + money(res.minCost) + ' على الأقل لوحدة واحدة.';
-      else why = 'الميزانية ' + money(budget) + ' أقل من تكلفة تغطية احتياج أرخص صنف (' + money(res.minFullCost || 0) + '). زوّد الميزانية شوية أو قلّل أيام الفترة.';
-      return '<div class="panel" style="margin-top:16px;border-color:rgba(244,113,127,.35)"><div class="panel-head"><h2>2) نتيجة الحساب</h2><div class="spacer"></div><span class="tag bad">مفيش خطة جائزة</span></div>' +
-        '<div style="padding:18px;font-size:13.5px;line-height:1.8">مفيش خطة جائزة بالميزانية دي (' + money(budget) + ').<br>' + why + '</div></div>';
+      var why, title = 'مفيش خطة جائزة', budgetLine = '';
+      if (!res.rows) {
+        /* 1) المتجر فاضي — مفيش كلام عن الميزانية */
+        title = 'مفيش أصناف';
+        why = 'مفيش أصناف في المتجر — ضيف أصناف الأول. من غير أصناف مفيش خطة شراء تتحسب.';
+      } else if (!res.items) {
+        /* 2) فيه أصناف بس مفيش حاجة محتاجة شراء */
+        title = 'كل الأصناف مغطّاة';
+        var cc = res.counts || {}, bits = [];
+        if (cc.enough) bits.push(fmt(cc.enough) + ' مخزونهم كافي');
+        if (cc.expiring) bits.push(fmt(cc.expiring) + ' قرب ينتهي — ابيعهم الأول');
+        if (cc.outofstock) bits.push(fmt(cc.outofstock) + ' خلص من المخزون ومفيش مبيعات مسجلة');
+        if (cc.nocost) bits.push(fmt(cc.nocost) + ' ناقص تكلفة');
+        if (cc.nomargin) bits.push(fmt(cc.nomargin) + ' هامش ضعيف');
+        why = 'كل الأصناف مغطّاة — مفيش حاجة محتاجة شراء دلوقتي.' + (bits.length ? '<br>التفصيل: ' + bits.join(' · ') + '.' : '');
+      } else if (budget <= 0) {
+        why = 'الميزانية صفر — اكتب المبلغ اللي مخصصه للشراء.';
+      } else if (budget < (res.minCost || 0)) {
+        /* 3) ميزانية أقل من أرخص احتياج حقيقي */
+        why = 'الميزانية ' + money(budget) + ' أقل من تكلفة أرخص وحدة في الملف (' + money(res.minCost) + ') — مش ممكن تشتري ولا وحدة بيها. محتاج ' + money(res.minCost) + ' على الأقل لوحدة واحدة.';
+        budgetLine = 'مفيش خطة جائزة بالميزانية دي (' + money(budget) + ').<br>';
+      } else {
+        why = 'الميزانية ' + money(budget) + ' أقل من تكلفة تغطية احتياج أرخص صنف (' + money(res.minFullCost || 0) + '). زوّد الميزانية شوية أو قلّل أيام الفترة.';
+        budgetLine = 'مفيش خطة جائزة بالميزانية دي (' + money(budget) + ').<br>';
+      }
+      return '<div class="panel" style="margin-top:16px;border-color:rgba(244,113,127,.35)"><div class="panel-head"><h2>2) نتيجة الحساب</h2><div class="spacer"></div><span class="tag bad">' + title + '</span></div>' +
+        '<div style="padding:18px;font-size:13.5px;line-height:1.8">' + budgetLine + why + '</div></div>';
     }
     var budgetUse = budget > 0 ? Math.round((res.totalCost / budget) * 100) : 0;
     return '<div class="panel" style="margin-top:16px"><div class="panel-head"><h2>2) نتيجة الحساب</h2><div class="spacer"></div><span class="chip teal">محسوب من ملفك</span></div>' +
