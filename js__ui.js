@@ -163,5 +163,26 @@
       setTimeout(function () { d.remove(); }, ms || 2400);
     } catch (e) {}
   }
-  window.QUI = { modal: modal, toast: toast, closeAll: closeAll, print: printEl, parseArDate: parseArDate, dateField: dateField, bindDate: bindDate, dateValue: dateValue };
+
+  /* ===== إكسل عند الطلب: المكتبة الثقيلة (930 كيلو) مش بتتحمل مع أول رسم ===== */
+  var xlsxP = null;
+  function needXLSX() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (xlsxP) return xlsxP;
+    xlsxP = new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = 'js__vendor__xlsx.full.min.js?v=56e27b47';
+      s.async = true;
+      s.onload = function () { if (window.XLSX) res(window.XLSX); else { xlsxP = null; rej(new Error('xlsx')); } };
+      s.onerror = function () { xlsxP = null; rej(new Error('xlsx')); };
+      document.head.appendChild(s);
+    });
+    return xlsxP;
+  }
+  window.QNeedXLSX = needXLSX;
+  /* تحميل مسبق هادي بعد أول رسم: مكتبة إكسل تبقى موجودة قبل ما حد يفتح شاشة فيها استيراد،
+     من غير ما توقف أول تحميل. لو المستخدم سبقها، needXLSX بتكمّل نفس الوعد. */
+  setTimeout(function () { try { needXLSX(); } catch (e) {} }, 1500);
+
+  window.QUI = { modal: modal, needXLSX: needXLSX, toast: toast, closeAll: closeAll, print: printEl, parseArDate: parseArDate, dateField: dateField, bindDate: bindDate, dateValue: dateValue };
 })();
