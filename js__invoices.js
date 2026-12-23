@@ -225,7 +225,8 @@
       paid: Math.max(0, num(o.paid)), method: String(o.method || 'كاش'),
       note: String(o.note || '').trim(), status: 'سارية', cancel: null,
       payments: [], orderId: String(o.orderId || ''), source: String(o.source || 'يدوي'),
-      by: who.name || '', shopSnap: o.shopSnap || null
+      by: who.name || '', shopSnap: o.shopSnap || null,
+      branchId: (window.QScope ? (window.QScope.match(o.branchId) || window.QScope.current()) : String(o.branchId || ''))
     };
     if (rec.paid > 0) rec.payments.push({ at: rec.at, amount: rec.paid, method: rec.method, by: rec.by });
     var c = calc(rec);
@@ -349,10 +350,12 @@
       lines: lines, discount: 0, taxPct: taxPct, paid: paid,
       method: (pays[0] && pays[0].method) || 'كاش', note: '', status: r.closed === false ? 'سارية' : 'سارية',
       cancel: null, payments: pays, orderId: '', source: 'كاشير', by: String(r.by || ''), shopSnap: null,
-      src: 'retail', ref: String(r.id || '')
+      src: 'retail', ref: String(r.id || ''),
+      branchId: r.branchId || (window.QScope ? window.QScope.match(r.branch) : '') || ''
     };
   }
-  function all() {
+  function all(opts) {
+    opts = opts || {};
     var own = db().items.slice();
     var seen = {};
     own.forEach(function (x) { if (x && x.no) seen[String(x.no)] = 1; });
@@ -362,6 +365,10 @@
       if (seen[m.no]) return;
       own.push(m);
     });
+    /* عزل الفروع: الفرع النشط بيشوف فواتيره بس — التقارير المجمّعة بتطلب allBranches */
+    if (!opts.allBranches && window.QScope) {
+      try { own = window.QScope.filter(own); } catch (e) {}
+    }
     return own;
   }
   function get(id) { return byId(id); }
