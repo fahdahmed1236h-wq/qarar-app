@@ -160,14 +160,22 @@
     var plan = items.map(function (it, ix) {
       var q = qty[ix], cost = q * it.cost;
       var after = it.daily > 0 ? (it.stock + q) / it.daily : 999;
-      var reason = q === 0
-        ? 'مستبعد: مردوده ' + money(it.value) + ' مش أعلى أولوية تحت الميزانية الحالية'
-        : 'تغطية ' + (it.cover > 200 ? '—' : Math.round(it.cover) + ' يوم') + ' أقل من ' + it.lead + ' يوم توريد + ' + SAFETY + ' أمان، فمحتاج ' + q + ' وحدة عشان توصل ' + Math.round(after) + ' يوم';
+      var reason;
+      if (q === 0) {
+        reason = 'مستبعد: مردوده ' + money(it.value) + ' مش أعلى أولوية تحت الميزانية الحالية';
+      } else {
+        /* لازم نفرّق بين «الاحتياج» (كل اللي محتاجه الصنف) و«الكمية» (اللي الميزانية غطّته) */
+        var head = 'تغطية ' + (it.cover > 200 ? '—' : Math.round(it.cover) + ' يوم') + ' أقل من ' + it.lead + ' يوم توريد + ' + SAFETY + ' أمان';
+        reason = q >= it.need
+          ? head + ' — الاحتياج ' + fmt(it.need) + ' وحدة والخطة غطّته بالكامل، فتغطية بعد الشراء ' + Math.round(after) + ' يوم'
+          : head + ' — الاحتياج ' + fmt(it.need) + ' وحدة والميزانية غطّت ' + fmt(q) + ' وحدة بس، فتغطية بعد الشراء ' + Math.round(after) + ' يوم';
+      }
       return { name: it.name, need: it.need, qty: q, cost: cost, coverBefore: it.cover, coverAfter: after, reason: reason, margin: q * it.margin };
     });
     var totalCost = plan.reduce(function (a, p) { return a + p.cost; }, 0);
     var totalMargin = plan.reduce(function (a, p) { return a + p.margin; }, 0);
-    var covered = plan.filter(function (p) { return p.qty > 0; }).length;
+    var covered = plan.filter(function (p) { return p.qty > 0 && p.qty >= p.need; }).length;
+    var partial = plan.filter(function (p) { return p.qty > 0 && p.qty < p.need; }).length;
     var ms = performance.now() - t0;
 
     // real beat %: random feasible plans
@@ -186,7 +194,7 @@
     var beat = Math.round((better / N) * 1000) / 10;
     var minCost = items.length ? Math.min.apply(null, items.map(function (i) { return i.cost; })) : 0;
     return { items: items.length, minCost: minCost, plan: plan.sort(function (a, b) { return b.cost - a.cost; }), totalCost: totalCost,
-      totalMargin: totalMargin, covered: covered, ms: ms, spaceLog: spaceLog, beat: beat, samples: N, step: step };
+      totalMargin: totalMargin, covered: covered, partial: partial, ms: ms, spaceLog: spaceLog, beat: beat, samples: N, step: step };
   }
 
   function renderImport() {
@@ -218,7 +226,7 @@
         '<td class="num">' + (p.coverAfter > 200 ? '—' : Math.round(p.coverAfter) + ' يوم') + '</td>' +
         '<td class="num">' + money(p.margin) + '</td>' +
         '<td style="white-space:normal;color:var(--muted);font-size:11.5px;min-width:260px">' + esc(p.reason) + '</td>' +
-        '<td><span class="tag ' + cls + '">' + (p.qty > 0 ? 'مدرج' : 'مستبعد') + '</span></td></tr>';
+        '<td><span class="tag ' + (p.qty <= 0 ? '' : (p.qty >= p.need ? 'ok' : 'warn')) + '">' + (p.qty <= 0 ? 'مستبعد' : (p.qty >= p.need ? 'مغطى' : 'مغطى جزئيًا')) + '</span></td></tr>';
     }).join('');
     return '<div class="panel" style="margin-top:16px"><div class="panel-head"><h2>3) الخطة</h2><div class="spacer"></div>' +
       '<span class="chip gold">' + fmt(res.covered) + ' صنف مدرج</span><span class="chip">' + fmt(res.plan.length) + ' صنف في الملف</span></div>' +
@@ -238,7 +246,7 @@
       '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:14px">' +
       '<div class="kpi" style="margin:0"><div class="k"><span class="mono">تكلفة الخطة</span></div><div class="v num">' + money(res.totalCost) + '</div><div class="d">من ' + money(budget) + '</div></div>' +
       '<div class="kpi" style="margin:0"><div class="k"><span class="mono">ربح متوقع</span></div><div class="v num">' + money(res.totalMargin) + '</div><div class="d">على هامش كل صنف</div></div>' +
-      '<div class="kpi" style="margin:0"><div class="k"><span class="mono">أصناف اتغطت</span></div><div class="v num">' + fmt(res.covered) + ' من ' + fmt(res.items) + '</div><div class="d">اللي مطلوب لها شراء في الفترة</div></div>' +
+      '<div class="kpi" style="margin:0"><div class="k"><span class="mono">أصناف اتغطت بالكامل</span></div><div class="v num">' + fmt(res.covered) + ' من ' + fmt(res.items) + '</div><div class="d">' + (res.partial ? fmt(res.partial) + ' مغطى جزئيًا (الكمية أقل من الاحتياج)' : 'مفيش تغطية جزئية في الخطة') + '</div></div>' +
       '<div class="kpi" style="margin:0"><div class="k"><span class="mono">استخدمت من الميزانية</span></div><div class="v num">' + budgetUse + '٪</div><div class="d">' + money(res.totalCost) + ' من ' + money(budget) + '</div></div>' +
       '<div class="kpi" style="margin:0"><div class="k"><span class="mono">فضاء القرار</span></div><div class="v num" style="font-size:19px">' + spaceTxt + '</div><div class="d">الحل الأمثل محسوب في ' + (res.ms / 1000).toFixed(2) + ' ثانية</div></div>' +
       '<div class="kpi" style="margin:0"><div class="k"><span class="mono">أحسن من</span></div><div class="v num">' + res.beat + '٪</div><div class="d">من ' + fmt(res.samples) + ' خطة عشوائية جائزة على نفس الميزانية</div></div>' +
