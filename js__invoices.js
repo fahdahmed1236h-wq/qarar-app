@@ -304,7 +304,8 @@
     if (o.toCashbox) {
       try {
         if (window.QCashbox && window.QCashbox.addMove) {
-          moved = window.QCashbox.addMove('مبيعات', amt, 'تحصيل فاتورة ' + inv.no + (inv.customer.name ? ' · ' + inv.customer.name : ''), { tag: 'inv-' + inv.id });
+          /* 'مبيعات' مش نوع وارد في الخزنة — كان بيتحسب خصم من الدرج بدل إضافة */
+          moved = window.QCashbox.addMove('تحصيل آجل', amt, 'تحصيل فاتورة ' + inv.no + (inv.customer.name ? ' · ' + inv.customer.name : ''), { tag: 'inv-' + inv.id });
         } else { moved = { ok: false, msg: 'الخزنة مش محمّلة' }; }
       } catch (e) { moved = { ok: false, msg: String(e.message || e) }; }
     }
