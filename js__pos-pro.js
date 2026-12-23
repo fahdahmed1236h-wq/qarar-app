@@ -734,8 +734,11 @@
     });
     state.busy = true;
     var r = null;
+    /* الآجل ممكن يبقى دفع جزئي: المدفوع بيتسجل في الفاتورة، والباقي يتحسب على العميل */
+    var paidAmt = (paid != null && paid > 0) ? Math.min(paid, t.total) : 0;
+    var payLines = paidAmt > 0 ? [{ method: 'كاش', amount: paidAmt }] : [];
     try {
-      r = window.QRetail.sell({ client: client, customerType: 'تجزئة', method: method, onCredit: method === 'آجل', lines: lines });
+      r = window.QRetail.sell({ client: client, customerType: 'تجزئة', method: method, onCredit: method === 'آجل', payments: payLines, lines: lines });
     } catch (e) {
       r = { ok: false, msg: (e && e.message) || 'البيع فشل' };
     }
