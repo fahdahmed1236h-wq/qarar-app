@@ -547,8 +547,10 @@
           links.push({ name: n, price: pr, lead: ld, primary: isPrim });
           if (isPrim) primName = n;
         });
-        if (!links.length) { m.msg('ضيف مورد واحد على الأقل للصنف', true); return false; }
-        if (!primName) { primName = links[0].name; links[0].primary = true; }
+        /* المورد اختياري: صنف من غير مورد بيتحفظ عادي (قبل كده كان الحفظ بيقف
+           ورسالته تحت الفورم، فيبان إن الزرار مش شغال) */
+        if (!links.length) primName = '';
+        else if (!primName) { primName = links[0].name; links[0].primary = true; }
         var catId = h.querySelector('#fCat').value;
         var cat = catId ? (catById(catId) || {}).name : 'عام';
         var d = D(), list = Array.isArray(d.items) ? d.items : [];
