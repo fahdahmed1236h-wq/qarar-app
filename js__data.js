@@ -123,6 +123,10 @@
   function acctKey(e) { return 'qarar2.data.v1.acct.' + e; }
   function readAcct(e) { try { var r = localStorage.getItem(acctKey(e)); return r ? JSON.parse(r) : null; } catch (x) { return null; } }
   function writeAcct(e, D) { if (!e || !D || typeof D !== 'object') return; try { localStorage.setItem(acctKey(e), JSON.stringify(D)); } catch (x) {} }
+  /* نسخة أمان من مستند المحل باسم الحساب: لو المستند الأساسي رجع فاضي لأي سبب، بنرجّعه منها */
+  function mirrorKey(e) { return 'qarar2.data.v1.acct.' + e; }
+  function readMirror(e) { try { var r = localStorage.getItem(mirrorKey(e)); return r ? JSON.parse(r) : null; } catch (x) { return null; } }
+  function writeMirror(e, D) { if (!e || !D || typeof D !== 'object') return; try { localStorage.setItem(mirrorKey(e), JSON.stringify(D)); } catch (x) {} }
   function ownerOf(D) { return D && D.owner ? String(D.owner).toLowerCase() : ''; }
   function hasRows(D) {
     if (!D || typeof D !== 'object') return false;
@@ -240,10 +244,24 @@
       }
       if (raw) {
         try { if (store()) store().write(raw); } catch (e2) {}
+        writeMirror(sessEmail(), raw);
         applyPending(raw);
         return raw;
       }
     }
+    /* المستند مش موجود بس فيه نسخة أمان باسم الحساب؟ نرجّعها (حماية من ضياع الكتالوج) */
+    try {
+      var me = sessEmail();
+      if (me) {
+        var mir = readMirror(me);
+        if (mir && validDoc(mir) && hasRows(mir)) {
+          mir.owner = me;
+          try { if (store()) store().write(mir); } catch (e3) {}
+          applyPending(mir);
+          return mir;
+        }
+      }
+    } catch (e4) {}
     /* مفيش بيانات خالص: التطبيق يفتح فاضي — المستخدم يسجل كل حاجاته بنفسه */
     var d = blank();
     try { if (store()) store().write(d); else localStorage.setItem('qarar2.' + KEY, JSON.stringify(d)); } catch (e) {}
@@ -281,6 +299,7 @@
       return false;
     }
     window.QD.lastSaveError = null;
+    try { writeMirror(sessEmail(), D); } catch (e5) {}
     try { if (window.QDataGuard && window.QDataGuard.saveOk) window.QDataGuard.saveOk(); } catch (e4) {}
     return true;
   }
