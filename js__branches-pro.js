@@ -90,8 +90,12 @@
   }
 
   /* ================= مصادر الأرقام ================= */
+  /* شاشة الفروع بتحسب كل الفروع مع بعض — مش الفرع النشط بس */
   function invoices() {
-    try { return (window.QInvoices && window.QInvoices.all) ? (window.QInvoices.all() || []) : []; } catch (e) { return []; }
+    try {
+      if (!window.QInvoices || !window.QInvoices.all) return [];
+      try { return window.QInvoices.all({ allBranches: true }) || []; } catch (e1) { return window.QInvoices.all() || []; }
+    } catch (e) { return []; }
   }
   function invTotal(x) {
     try { if (window.QInvoices && window.QInvoices.calc) return num(window.QInvoices.calc(x).total); } catch (e) {}
@@ -246,11 +250,20 @@
       if (bid && index[bid]) index[bid].expenses += amt;
     });
 
-    /* المخزون: مفتاح فرع لو موجود، وإلا المخزون المركزي */
-    var branchInvSum = 0;
+    /* المخزون: كل صنف بيتحسب على فرعه — واللي من غير فرع يفضل «غير منسوب» */
+    var branchInvSum = 0, unscopedInv = 0;
+    var byBranchItems = {};
+    stats.forEach(function (s) { byBranchItems[s.id] = []; });
+    items.forEach(function (it) {
+      var bid = window.QScope ? window.QScope.idOf(it) : (it.branchId || '');
+      if (bid && byBranchItems[bid]) byBranchItems[bid].push(it);
+      else unscopedInv += num(it.stock) * num(it.cost);
+    });
     stats.forEach(function (s) {
       var doc = kv('items@' + s.id);
-      if (doc && Array.isArray(doc.items) && doc.items.length) { s.inv = stockValue(doc.items); branchInvSum += s.inv; }
+      var keyed = (doc && Array.isArray(doc.items)) ? stockValue(doc.items) : 0;
+      s.inv = stockValue(byBranchItems[s.id]) + keyed;
+      branchInvSum += s.inv;
     });
 
     stats.forEach(function (s) { s.net = s.sales - s.expenses; s.keys = branchKeyData(s.id); });
@@ -260,7 +273,7 @@
     var un = {
       sales: Math.max(0, allSales - assignedSales),
       expenses: Math.max(0, allExp - assignedExp),
-      inv: Math.max(0, globalInv - branchInvSum),
+      inv: unscopedInv,
       keys: globalKeyData()
     };
     un.net = un.sales - un.expenses;
