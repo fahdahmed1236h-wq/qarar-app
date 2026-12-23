@@ -32,6 +32,10 @@
   var cfg = null, meta = { rev: 0, last: 0 }, out = [];
   var lastRoute = 'hub', pendingRefresh = 0, syncTimer = null, dirtyTimer = null;
   var lastErr = '';
+  /* الرفع على دفعات صغيرة: كل دفعة لازم تتأكد من السيرفر قبل ما تتشال من الطابور.
+     اللي ما اتأكدش بيفضل «في الانتظار» ويتعاد لوحده — مفيش سجل بيضيع لو النت قطع في النص. */
+  var CHUNK = 100;
+  var retryTimer = null, retryDelay = 3000, lastSent = 0;
 
   /* ---------- أدوات ---------- */
   function lsGet(k) { try { return origGet.call(localStorage, k); } catch (e) { return null; } }
@@ -115,13 +119,15 @@
     out.push(op);
   }
   function collapse() {
-    /* طابور كبير: ابعت صورة كاملة بدل آلاف العمليات */
+    /* طابور كبير: ابعت صورة كاملة بدل آلاف العمليات — بس من غير ما نضيّع عمليات الحذف */
+    var dels = out.filter(function (op) { return op && op.d; });
     out = [];
-    var keys = syncedKeys();
+    var keys = syncedKeys(), present = {};
     for (var i = 0; i < keys.length; i++) {
       var flat = flatten(lsGet(keys[i])), v = flat.v;
-      for (var p in v) if (Object.prototype.hasOwnProperty.call(v, p)) push(keys[i], p, v[p], false, flat.t[contOf(p)]);
+      for (var p in v) if (Object.prototype.hasOwnProperty.call(v, p)) { push(keys[i], p, v[p], false, flat.t[contOf(p)]); present[keys[i] + '|' + p] = 1; }
     }
+    dels.forEach(function (op) { if (!present[op.k + '|' + op.p]) out.push(op); });
     saveOut();
   }
   function snapshotRows() {
@@ -157,7 +163,9 @@
     if (!booted || applying || !isSynced(key)) return;
     var prev = shadow[key];
     var next = flatten(raw);
-    if (!prev) { shadow[key] = next; return; }   /* أول قراءة: الأساس الحالي مش تغيير */
+    /* مفتاح جديد مالوش ظل = كل اللي فيه جديد ولازم يترفع. قبل كده كان أول حفظ
+       لمفتاح جديد بيتجاهل تمامًا، فالسجل يفضل على الجهاز ومش بيوصل السحابة أبدًا. */
+    if (!prev) prev = { v: {}, t: {} };
     var p, changed = false, a = next.v, b = prev.v;
     for (p in a) {
       if (!Object.prototype.hasOwnProperty.call(a, p)) continue;
@@ -288,29 +296,60 @@
     } catch (e) { return false; }
   }
 
+  /* مسارات لسه في الطابور: السيرفر مايقدرش يكتب فوقها بسجلات قديمة */
+  function pendingPaths() {
+    var m = {};
+    out.forEach(function (op) { if (op) m[op.k + '|' + op.p] = 1; });
+    return m;
+  }
+  function clearRetry() { if (retryTimer) { try { clearTimeout(retryTimer); } catch (e) {} retryTimer = null; } retryDelay = 3000; }
+  function scheduleRetry() {
+    if (!cfg || !cfg.token || retryTimer) return;
+    var d = retryDelay;
+    retryDelay = Math.min(60000, Math.round(retryDelay * 1.7));
+    retryTimer = setTimeout(function () { retryTimer = null; if (out.length || !meta.last) syncNow(); }, d);
+  }
   function syncNow(cb) {
     if (!cfg || !cfg.token) { if (cb) cb('nosetup'); return; }
     if (syncing) { again = true; if (cb) cb('busy'); return; }
     syncing = true;
-    var batch = out.slice(0, 200);
+    var batch = out.slice(0, CHUNK);
     api('/api/sync', { since: meta.rev || 0, ops: batch, dev: devId(), edition: editionNow() }, function (err, r) {
       syncing = false;
       if (err || !r || !r.ok) {
+        /* الدفعة لسه في الطابور: مفيش سجل بيتشال غير لما السيرفر يأكد */
         lastErr = (r && r.message) || (err && err.message) || 'مفيش نت';
         if (r && r.error === 'auth') { cfg.token = ''; saveCfg(); }
         if (r && r.error === 'edition_mismatch') { lastErr = 'المتجر ده على النسخة التانية'; }
         if (r && r.ent) saveEnt(r.ent);
+        saveOut();
         paint();
+        scheduleRetry();
         if (cb) cb(lastErr);
         return;
       }
       lastErr = '';
+      clearRetry();
       if (r.ent) saveEnt(r.ent);
       if (r.blocked === 'expired') lastErr = 'الاشتراك منتهي — المزامنة موقوفة';
-      if (batch.length) { out = out.slice(batch.length); saveOut(); }
+      if (batch.length) {
+        /* بنشيل الدفعة اللي اتأكدت بس — أي عملية اتضافت في النص بتفضل في الطابور */
+        var ack = {};
+        batch.forEach(function (op) { ack[op.n] = 1; });
+        var before = out.length;
+        out = out.filter(function (op) { return !ack[op.n]; });
+        var done = before - out.length;
+        lastSent += done;
+        meta.sent = (Number(meta.sent) || 0) + done;
+        saveOut();
+      }
       var changed = 0;
       var rows = r.rows || [];
-      for (var i = 0; i < rows.length; i++) changed += applyRow(rows[i]);
+      var pend = pendingPaths();
+      for (var i = 0; i < rows.length; i++) {
+        if (pend[rows[i].k + '|' + rows[i].p]) continue;   /* عندنا تعديل محلي لسه مرفوعش */
+        changed += applyRow(rows[i]);
+      }
       meta.rev = r.more ? (r.cursor || meta.rev) : (r.rev || meta.rev);
       meta.last = now();
       meta.conflicts = r.conflicts || 0;
@@ -318,7 +357,9 @@
       normalizeDoc();
       if (changed) notify(changed);
       paint();
-      if (out.length || r.more) { setTimeout(function () { syncNow(); }, 250); if (cb) cb(null); return; }
+      /* لسه فيه دفعات: بنكمّل، والرد النهائي بيوصل لما الطابور يخلص أو يحصل خطأ —
+         مش بنقول «تم» والطابور لسه فيه حاجة */
+      if (out.length || r.more) { setTimeout(function () { syncNow(cb); }, 250); return; }
       if (again) { again = false; setTimeout(function () { syncNow(); }, 300); }
       if (cb) cb(null, r);
     });
@@ -352,6 +393,8 @@
       rev: meta.rev || 0,
       last: meta.last || 0,
       queue: out.length,
+      pending: out.length,
+      sent: Number(meta.sent) || 0,
       err: lastErr,
       online: (typeof navigator !== 'undefined' && navigator.onLine !== false),
       dev: devId()
@@ -416,8 +459,11 @@
     if (!cfg || !cfg.token) return '';
     var s = state();
     var dot = s.online ? (s.err ? '#F59E0B' : '#22C55E') : '#9CA3AF';
-    var txt = !s.online ? 'مفيش نت — الشغل شغال عادي وهيزامن لوحده أول ما يرجع'
-      : s.err ? 'آخر محاولة فشلت: ' + esc(s.err) : 'متصل — كل حاجة اترفعت';
+    /* الشاشة بتقول الحقيقة: اللي اترفع فعلًا واللي لسه في الانتظار — مفيش نجاح كداب */
+    var txt = !s.online ? ('مفيش نت — ' + (s.pending ? fmtNum(s.pending) + ' تغيير في الانتظار، هيتعاد لوحده أول ما يرجع' : 'كل حاجة اترفعت'))
+      : s.err ? ('آخر محاولة فشلت: ' + esc(s.err) + (s.pending ? ' · ' + fmtNum(s.pending) + ' في الانتظار' : ''))
+      : s.pending ? ('متصل — اترفع ' + fmtNum(s.sent) + ' · لسه في الانتظار ' + fmtNum(s.pending))
+      : 'متصل — كل حاجة اترفعت';
     return '<div style="display:flex;align-items:center;gap:9px;margin-bottom:8px">' +
       '<span style="width:11px;height:11px;border-radius:50%;background:' + dot + ';display:inline-block"></span>' +
       '<b style="font-size:14px">' + esc(cfg.shop || 'متجر') + '</b>' +
@@ -425,10 +471,12 @@
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;margin-top:10px">' +
       stat('كود المتجر', '<span id="qsxCode" class="mono" style="font-size:17px;letter-spacing:.08em">' + esc(cfg.code || '') + '</span>') +
       stat('آخر مزامنة', esc(timeAgo(s.last))) +
-      stat('في الانتظار', s.queue ? s.queue + ' تغيير' : 'مفيش') +
+      stat('اترفع', fmtNum(s.sent) + ' تغيير') +
+      stat('في الانتظار', s.queue ? fmtNum(s.queue) + ' تغيير' : 'مفيش') +
       stat('تعارضات', (meta.conflicts || 0) ? meta.conflicts : 'مفيش') +
       '</div>';
   }
+  function fmtNum(n) { return (Math.round(Number(n) || 0)).toLocaleString('en-US'); }
   function stat(k, v) {
     return '<div style="border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:9px 11px">' +
       '<div style="font-size:11px;color:var(--text-2,#6b7280);margin-bottom:3px">' + k + '</div>' +
@@ -605,8 +653,9 @@
     uiSync: function () {
       msg('qsMsg', 'بزامن…');
       syncNow(function (e) {
-        if (e) { msg('qsMsg', 'المزامنة ما تمتش: ' + e, '#B91C1C'); return; }
-        msg('qsMsg', 'تمت المزامنة ' + timeAgo(meta.last), '#15803D');
+        if (e) { msg('qsMsg', 'المزامنة ما تمتش: ' + e + (out.length ? ' — ' + fmtNum(out.length) + ' تغيير لسه في الانتظار' : ''), '#B91C1C'); return; }
+        if (out.length) { msg('qsMsg', 'اترفع جزء — لسه ' + fmtNum(out.length) + ' تغيير في الانتظار، هيتعاد لوحده', '#B45309'); paint(); return; }
+        msg('qsMsg', 'تمت المزامنة ' + timeAgo(meta.last) + ' — مفيش حاجة في الانتظار', '#15803D');
         paint();
       });
     },
@@ -653,7 +702,12 @@
         if (out.length || !meta.last || now() - meta.last > 45000) syncNow();
       }, 45000);
     }
-    window.addEventListener('online', function () { if (cfg && cfg.token) syncNow(); });
+    window.addEventListener('online', function () {
+      if (!cfg || !cfg.token) return;
+      clearRetry();
+      retryDelay = 3000;
+      syncNow();
+    });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible' && cfg && cfg.token) syncNow();
     });
