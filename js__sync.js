@@ -721,6 +721,16 @@
   else setTimeout(ready, 200);
 
   window.QSync = {
+    /* فصل الجهاز عن المتجر من غير تأكيد: بيتنادى لما يتحوّل لحساب تاني،
+       عشان حساب جديد مايشدّش بيانات حساب قديم من السيرفر */
+    detach: function () {
+      try {
+        cfg = null; meta = { rev: 0, last: 0 }; out = [];
+        lsDel(KCFG); lsDel(KMETA); lsDel(KOUT);
+        try { paint(); } catch (e) {}
+        return true;
+      } catch (e) { return false; }
+    },
     state: state,
     sync: syncNow,
     createShop: createShop,
