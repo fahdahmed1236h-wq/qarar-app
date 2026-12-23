@@ -24,6 +24,8 @@
     { k: 'manager', t: 'مدير فرع', desc: 'فرعه بس، من غير تكلفة ولا اعتماد' },
     { k: 'technician', t: 'فني', desc: 'شغلاته المسندة: مراحل وإثبات واختبارات، من غير أسعار' },
     { k: 'cashier', t: 'كاشير', desc: 'تحصيل وإيصال للمستحق، من غير مراحل ولا تعديل أسعار' },
+    { k: 'stock', t: 'مسؤول مخزون', desc: 'مخزون وأصناف بس — من غير فلوس ولا مصاريف' },
+    { k: 'sales', t: 'مبيعات', desc: 'فواتير وعملاء وتحصيل — من غير تكلفة ولا اعتماد' },
     { k: 'employee', t: 'موظف (دور قديم)', desc: 'الدور العام القديم — بيتحوّل لفني أو كاشير' },
     { k: 'viewer', t: 'مطّلع', desc: 'قراءة بس' }
   ];
@@ -32,7 +34,9 @@
     manager: { money: 1, cashbox: 1, purchase: 1, cancel: 0, stock: 1, payroll: 0, settings: 0, otherBranches: 0, export: 1, sensitive: 1 },
     technician: { money: 0, cashbox: 0, purchase: 0, cancel: 0, stock: 0, payroll: 0, settings: 0, otherBranches: 0, export: 0, sensitive: 0 },
     cashier: { money: 1, cashbox: 1, purchase: 0, cancel: 0, stock: 0, payroll: 0, settings: 0, otherBranches: 0, export: 0, sensitive: 0 },
-    employee: { money: 0, cashbox: 1, purchase: 0, cancel: 0, stock: 1, payroll: 0, settings: 0, otherBranches: 0, export: 0, sensitive: 0 },
+    stock: { money: 0, cashbox: 0, purchase: 0, cancel: 0, stock: 1, payroll: 0, settings: 0, otherBranches: 0, export: 0, sensitive: 0 },
+    sales: { money: 1, cashbox: 1, purchase: 0, cancel: 0, stock: 0, payroll: 0, settings: 0, otherBranches: 0, export: 0, sensitive: 0 },
+    employee: { money: 0, cashbox: 0, purchase: 0, cancel: 0, stock: 0, payroll: 0, settings: 0, otherBranches: 0, export: 0, sensitive: 0 },
     viewer: { money: 0, cashbox: 0, purchase: 0, cancel: 0, stock: 0, payroll: 0, settings: 0, otherBranches: 0, export: 0, sensitive: 0 }
   };
 
@@ -68,6 +72,10 @@
   }
 
   /* ---------- هوية اللي شغال ---------- */
+  /* دور الـ ID بيتنقل زي ما هو — ممنوع أي طبقة تحوّل دور لدور تاني.
+     «عميل» = مطّلع (قراءة بس) · أي دور مش معروف = مطّلع كمان (الأمان بيقفل مش بيفتح). */
+  var ROLE_MAP = { owner: 'owner', manager: 'manager', technician: 'technician', cashier: 'cashier',
+    stock: 'stock', sales: 'sales', employee: 'employee', viewer: 'viewer', customer: 'viewer' };
   function me() {
     var email = '', name = 'فهد', role = 'owner', branch = '';
     try { var a = window.QAuth && window.QAuth.session && window.QAuth.session(); if (a) { email = a.email || ''; name = a.name || name; } } catch (e) {}
@@ -76,8 +84,8 @@
         var id = window.QIDs.session();
         if (id) {
           name = id.name || name;
-          role = (id.role === 'manager') ? 'manager' : (id.role === 'technician' ? 'technician' : (id.role === 'cashier' ? 'cashier' : 'employee'));
-          branch = id.branch || '';
+          role = ROLE_MAP[String(id.role || '')] || 'viewer';
+          branch = id.branch || id.branchId || '';
           return { key: 'id:' + id.id, name: name, role: role, branch: branch };
         }
       }
@@ -451,15 +459,23 @@
     return row;
   }
   function verifyChain() {
-    var all = auditList().slice().reverse(), i = 0;
+    var list = auditList();
+    var all = list.slice().reverse(), i = 0;
     while (i < all.length && !all[i].sig) i++;
     var legacy = i, prev = '';
     for (; i < all.length; i++) {
-      if (all[i].prev !== prev) return { ok: false, at: all[i].id, index: i, legacy: legacy };
-      if (all[i].sig !== sigOf(prev, all[i])) return { ok: false, at: all[i].id, index: i, legacy: legacy };
+      if (all[i].prev !== prev) return { ok: false, at: all[i].id, index: i, legacy: legacy, why: 'السلسلة مقطوعة' };
+      if (all[i].sig !== sigOf(prev, all[i])) return { ok: false, at: all[i].id, index: i, legacy: legacy, why: 'سطر اتعدّل بعد كتابته' };
       prev = all[i].sig;
     }
-    return { ok: true, count: all.length - legacy, legacy: legacy };
+    /* المرساة: لو السجل اتمسح أو اتقص، الرأس مش هيطابق المرساة */
+    var head = auditHead();
+    if (head && head.sig) {
+      var cur = list.length ? list[0] : null;
+      if (!cur) return { ok: false, at: head.id || '', index: 0, legacy: legacy, why: 'السجل اتمسح — المرساة بتقول إن فيه ' + (head.total || 0) + ' سطر' };
+      if (cur.sig !== head.sig) return { ok: false, at: head.id || '', index: 0, legacy: legacy, why: 'رأس السجل مش مطابق للمرساة' };
+    }
+    return { ok: true, count: all.length - legacy, legacy: legacy, head: head || null };
   }
   function summarize(k, v, old) {
     if (!v || typeof v !== 'object') return '';
@@ -475,28 +491,158 @@
     });
     return bits.slice(0, 4).join(' · ');
   }
-  /* بوابة البيانات: مفتاح محمي مايتكتبش من دور مالوش صلاحيته */
-  var PROTECT = { purchasing: 'purchase', cashbox: 'cashbox', periods: 'settings', security: 'settings', backup: 'export', access: 'settings' };
+  /* بوابة البيانات: كل مفتاح بيتكتب لازم صلاحية الكتابة بتاعته — الفحص على مستوى الكتابة نفسها،
+     مش على مستوى الشاشة (شاشة مقفولة مايعنيش إن الوحدة مش قادرة تكتب).
+     القيمة: صلاحية واحدة، أو أكتر من صلاحية (أي واحدة تكفي) للمستندات المجمّعة. */
+  var PROTECT = {
+    purchasing: 'purchase', purchasepro: 'purchase', cashbox: 'cashbox',
+    periods: 'settings', security: 'settings', backup: 'export', access: 'settings',
+    'invoices.v1': 'money', retail: 'money', crm: 'money', 'crm.v1': 'money',
+    'expenses.v1': 'sensitive', pricing: 'sensitive', 'pricing.v1': 'sensitive',
+    items: 'stock', 'items-pro': 'stock', stock: 'stock', 'stock-pro': 'stock',
+    'org.employees': 'payroll', 'org.work': 'stock',
+    payroll: 'payroll', 'payroll-pro': 'payroll', 'payroll.v1': 'payroll',
+    branches: 'settings', 'branch.settings': 'settings',
+    ids: 'settings', 'ids.v1': 'settings', company: 'settings',
+    license: 'settings', 'sub.server': 'settings', periods2: 'settings',
+    /* المستند الأساسي: بيجمع أصناف/طلبات/عملاء/فريق — أي صلاحية كتابة من دول تكفي */
+    'data.v1': ['money', 'stock', 'payroll', 'settings', 'cashbox']
+  };
+  function permFor(k) {
+    var key = String(k == null ? '' : k).replace(/^qarar2\.kv\./, '').replace(/^qarar2\./, '');
+    key = key.replace(/@.*$/, '');                       /* مفاتيح الفروع: items@BR-1 → items */
+    if (Object.prototype.hasOwnProperty.call(PROTECT, key)) return PROTECT[key];
+    if (key.indexOf('audit') === 0) return 'settings';   /* سجل التعديلات محمي لوحده تحت */
+    return null;
+  }
+  function permOK(need) {
+    if (!need) return true;
+    if (Object.prototype.toString.call(need) === '[object Array]') {
+      for (var i = 0; i < need.length; i++) if (can(need[i])) return true;
+      return false;
+    }
+    return !!can(need);
+  }
+  /* ===== مرساة السلسلة: بتتكتب برة السجل نفسه، عشان أي مسح يبان ===== */
+  var AUDHEAD = 'audit.head';
+  function auditHead() { try { return window.QStore.kv(AUDHEAD) || null; } catch (e) { return null; } }
+  function setHead(h) {
+    /* كتابة مباشرة: ممنوع تعدي على بوابة الصلاحيات وتعمل لوب */
+    try { localStorage.setItem('qarar2.kv.' + AUDHEAD, JSON.stringify(h)); return true; } catch (e) { return false; }
+  }
+  /* السجل بيتكتب بس بالإضافة: الجديد فوق، والقديم زي ما هو تحت */
+  function appendOnly(oldList, v) {
+    if (!Array.isArray(v)) return false;
+    if (!oldList.length) return true;
+    if (!v.length) return false;
+    if (v[0] && oldList[0] && v[0].id === oldList[0].id) return true;   /* نفس الرأس: مفيش سطر جديد */
+    if (v[1] && oldList[0] && v[1].id === oldList[0].id) return true;   /* سطر واحد جديد فوق */
+    return false;
+  }
   function hookStore() {
     if (!window.QStore || window.QStore.__audited) return;
     var orig = window.QStore.setKv;
+    var origWrite = window.QStore.write;
+
     window.QStore.setKv = function (k, v) {
-      var perm = PROTECT[k];
-      if (perm && !can(perm)) {
-        audit('رفض كتابة على ' + label(k) + ' — الدور مالوش صلاحية', { module: k, before: 'مرفوض', after: 'مفيش كتابة' });
+      var key = String(k == null ? '' : k);
+
+      /* ---- سجل التعديلات: إضافة بس، والمسح صلاحية خاصة ---- */
+      if (key === AUD) {
+        var oldList = [];
+        try { oldList = window.QStore.kv(AUD) || []; } catch (e) { oldList = []; }
+        if (!appendOnly(oldList, v)) {
+          if (!can('settings')) {
+            try { audit('رفض محاولة مسح أو تعديل سجل التعديلات (' + (Array.isArray(v) ? v.length : '?') + ' سجل بدل ' + oldList.length + ')', { module: 'audit' }); } catch (e) {}
+            return false;
+          }
+          var gone = Math.max(0, oldList.length - (Array.isArray(v) ? v.length : 0));
+          var r0 = orig.apply(window.QStore, arguments);
+          var top0 = Array.isArray(v) && v.length ? v[0] : null;
+          setHead({ total: Array.isArray(v) ? v.length : 0, sig: top0 ? top0.sig : '', id: top0 ? top0.id : '',
+            at: new Date().toISOString(), cleared: true, by: me().name, gone: gone });
+          try { audit('مسح/تقليص سجل التعديلات — ' + gone + ' سجل اتشالوا', { module: 'audit' }); } catch (e) {}
+          return r0;
+        }
+        var r1 = orig.apply(window.QStore, arguments);
+        if (r1 !== false) {
+          var top = Array.isArray(v) && v.length ? v[0] : null;
+          var prev = auditHead() || { total: 0 };
+          if (top) setHead({ total: (Number(prev.total) || 0) + 1, sig: top.sig || '', id: top.id || '', at: top.ts || new Date().toISOString() });
+        }
+        return r1;
+      }
+
+      /* ---- بوابة الصلاحية: على مستوى الكتابة نفسها ---- */
+      var need = permFor(key);
+      if (need && !permOK(need)) {
+        try { audit('رفض كتابة على ' + label(key) + ' — الدور (' + roleOf() + ') مالوش صلاحية', { module: key, before: 'مرفوض', after: 'مفيش كتابة' }); } catch (e) {}
+        /* مفيش نجاح كداب: المستخدم لازم يشوف إن العملية اترفضت */
+        try { if (window.QUI && window.QUI.toast) window.QUI.toast('مش مسموح — دورك (' + roleOf() + ') مالوش صلاحية الحفظ في «' + label(key) + '»', true); } catch (e2) {}
         return false;
       }
+
       var old = null;
-      try { old = window.QStore.kv(k); } catch (e) {}
+      try { old = window.QStore.kv(key); } catch (e) {}
       var r = orig.apply(window.QStore, arguments);
       try {
         /* ممنوع نسجّل الكتابة على السجلات نفسها: كان بيولّد لوب بيكتب مئات السطور في الدقيقة */
-        var isLog = String(k).indexOf('audit') > -1 || String(k).indexOf('extras.') === 0;
-        if (k !== AUD && k !== KEY && !isLog) audit('حفظ ' + label(k), { module: k, detail: summarize(k, v, old), before: old ? 'قبل' : 'جديد', after: 'بعد' });
+        var isLog = key.indexOf('audit') > -1 || key.indexOf('extras.') === 0;
+        if (r !== false && key !== KEY && !isLog && !noiseKey(key)) {
+          audit('حفظ ' + label(key), { module: key, detail: summarize(key, v, old), before: old ? 'قبل' : 'جديد', after: 'بعد' });
+        }
       } catch (e) {}
       return r;
     };
+
+    /* ---- الكتابة المباشرة على المستند الأساسي (QD.save) بتتسجل وبتتفحص كمان ---- */
+    if (origWrite) {
+      window.QStore.write = function (doc) {
+        if (!permOK(permFor('data.v1'))) {
+          try { audit('رفض حفظ البيانات الأساسية — الدور (' + roleOf() + ') مالوش صلاحية كتابة', { module: 'data', before: 'مرفوض', after: 'مفيش كتابة' }); } catch (e) {}
+          try { if (window.QUI && window.QUI.toast) window.QUI.toast('مش مسموح — دورك (' + roleOf() + ') مالوش صلاحية الحفظ', true); } catch (e2) {}
+          return false;
+        }
+        var before = null;
+        try { before = window.QStore.read(); } catch (e) {}
+        var r = origWrite.apply(window.QStore, arguments);
+        if (r !== false) {
+          var ch = false;
+          try { ch = JSON.stringify(before) !== JSON.stringify(doc); } catch (e) { ch = true; }
+          if (ch) {
+            try { audit('حفظ البيانات الأساسية (QD.save)', { module: 'data', detail: summarize('data.v1', doc, before), before: 'قبل', after: 'بعد' }); } catch (e) {}
+          }
+        }
+        return r;
+      };
+    }
+
+    /* ---- الكتابات اللي بتعدي على localStorage مباشرة (زي ids.v1) ---- */
+    try {
+      var lsSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        var key = String(k == null ? '' : k);
+        if (key === 'qarar2.ids.v1') {
+          var need2 = permFor('ids.v1');
+          if (need2 && !permOK(need2)) {
+            try { audit('رفض كتابة على ' + label('ids.v1') + ' — الدور (' + roleOf() + ') مالوش صلاحية', { module: 'ids', before: 'مرفوض', after: 'مفيش كتابة' }); } catch (e) {}
+            return;
+          }
+        }
+        return lsSet.call(this, k, v);
+      };
+    } catch (e) {}
+
     window.QStore.__audited = true;
+  }
+  /* ضوضاء: مفاتيح الواجهة والحالة مش تعديلات تستاهل سطر في السجل */
+  function noiseKey(k) {
+    var key = String(k || '');
+    if (key.indexOf('theme') === 0 || key.indexOf('ui.') === 0 || key.indexOf('nav') === 0) return true;
+    if (key === 'branch' || key === 'scope.v1.done') return true;
+    if (key.indexOf('write.') === 0 || key.indexOf('sync.') === 0) return true;
+    if (key.indexOf('quickstart') === 0 || key.indexOf('cmd.') === 0 || key.indexOf('wizard') === 0) return true;
+    return false;
   }
   var LABELS = { purchasing: 'دفتر الموردين', cashbox: 'الخزنة', items: 'المخزون', orders: 'الطلبات', devices: 'الأجهزة', clinic: 'العيادة', payroll: 'المرتبات', branches: 'الفروع', access: 'الصلاحيات', backup: 'النسخ الاحتياطي', periods: 'قفل الفترات', security: 'الأمان' };
   function label(k) { return LABELS[k] || k; }
@@ -757,8 +903,38 @@
     if (now() - lastTouch > s.autolock * 60000) lockUI();
   }, 20000);
 
-  function hook() { hookStore(); try { if (window.QTypes) ensureTypes(window.QTypes.list()); } catch (e) {} }
+  /* أي وحدة بتلف QShell.go حوالين نفسها بتفتح شاشتها من غير ما تسأل.
+     البوابة دي بتتركب الأخيرة (فوق الكل) وبتفحص الصلاحية قبل أي رسم. */
+  function guardRoutes() {
+    try {
+      var S = window.QShell;
+      if (!S || S.__permGuard || typeof S.go !== 'function' || typeof S.canOpen !== 'function') return;
+      var origGo = S.go;
+      S.go = function (r) {
+        var route = String(r == null ? '' : r);
+        var base = route.indexOf(':') > -1 ? route.slice(0, route.indexOf(':')) : route;
+        var ok = true;
+        try { ok = S.canOpen(base) !== false; } catch (e) { ok = true; }
+        if (!ok) {
+          try { window.QUI && window.QUI.closeAll && window.QUI.closeAll(); } catch (e2) {}
+          var v = document.getElementById('view');
+          var label = (S.routePerms && S.routePerms[base]) ? base : base;
+          if (v) {
+            v.innerHTML = '<div class="page-head"><div><h1>مش مسموح</h1><div class="desc">الشاشة دي محتاجة صلاحية من مالك المحل.</div></div></div>' +
+              '<div class="panel" style="padding:18px;font-size:13px;line-height:1.9;color:var(--text-2)">دورك الحالي (' + esc(roleOf()) + ') مش مسموح له يفتح «' + esc(label) + '». بياناتك محدش لمسها.</div>';
+          }
+          try { audit('رفض فتح شاشة «' + label + '» — الدور مالوش صلاحية', { module: 'route' }); } catch (e3) {}
+          return;
+        }
+        return origGo.apply(S, arguments);
+      };
+      S.__permGuard = 1;
+    } catch (e) {}
+  }
+  function hook() { hookStore(); guardRoutes(); try { if (window.QTypes) ensureTypes(window.QTypes.list()); } catch (e) {} }
   if (document.readyState !== 'loading') hook(); else document.addEventListener('DOMContentLoaded', hook);
+  setTimeout(function () { guardRoutes(); }, 300);
+  setTimeout(function () { guardRoutes(); }, 1500);
 
   window.QSec = { render: view, bind: bind, can: can, guard: guard, roleOf: roleOf, branchOf: branchOf, me: me, inScope: inScope, mask: mask,
     ask: ask, lock: lock, hasPin: hasPin, anyPin: anyPin, setPin: setPin, verifyPin: verifyPin, clearPin: clearPin, resetWithRecovery: resetWithRecovery,
