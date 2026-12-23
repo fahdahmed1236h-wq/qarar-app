@@ -52,7 +52,14 @@
   /* ===== المخزن ===== */
   function db() { var d = load(KEY, { items: [] }); d.items = d.items || []; return d; }
   function save(d) { return saveKv(KEY, d); }
-  function rows(typeId) { return db().items.filter(function (x) { return x.typeId === typeId; }); }
+  function rows(typeId) {
+    var all = db().items.filter(function (x) { return x.typeId === typeId; });
+    /* عزل الفروع: مصاريف الفرع النشط بس — الشاشة المجمّعة بتطلب allBranches */
+    if (window.QScope) { try { return window.QScope.filter(all); } catch (e) {} }
+    return all;
+  }
+  function rowsAll(typeId) { return db().items.filter(function (x) { return x.typeId === typeId; }); }
+  function brId() { try { return window.QScope ? window.QScope.current() : ''; } catch (e) { return ''; } }
 
   /* ===== الكتالوج: من تعريف النوع + مصاريف المحل اللي في الإعداد ===== */
   function catalog(typeId) {
@@ -86,7 +93,7 @@
     cat.forEach(function (c) {
       var isYear = c.recurring === 'year';
       var period = isYear ? yr : mk;
-      var k = typeId + '|' + c.key + '|' + period;
+      var k = typeId + '|' + c.key + '|' + period + '|' + brId();
       if (d.items.some(function (x) { return x.k === k; })) return;
       var yy = isYear ? yr : period.slice(0, 4);
       var mm = isYear ? pad(num(c.month) || 1) : period.slice(5, 7);
@@ -98,13 +105,13 @@
       /* بند سنوي تاريخه عدّى: بيتفتح على السنة الجاية مش على استحقاق قديم */
       if (isYear && due < t) {
         yy = String(Number(yy) + 1);
-        k = typeId + '|' + c.key + '|' + yy;
+        k = typeId + '|' + c.key + '|' + yy + '|' + brId();
         if (d.items.some(function (x) { return x.k === k; })) return;
         due = mkDue(yy);
       }
       d.items.push({ id: uid(), k: k, typeId: typeId, key: c.key, label: c.label, amount: c.amount,
         due: due, recurring: c.recurring, paid: false, paidAt: '', method: '', note: '',
-        createdAt: new Date().toISOString() });
+        createdAt: new Date().toISOString(), branchId: brId() });
       changed = true;
     });
     if (changed) save(d);
@@ -175,7 +182,8 @@
     var d = db();
     d.items.push({ id: uid(), k: '', typeId: typeId, key: '', label: label, amount: num(o.amount), due: due,
       recurring: o.recurring || '', paid: false, paidAt: '', method: '', note: String(o.note || '').trim(),
-      createdAt: new Date().toISOString() });
+      createdAt: new Date().toISOString(),
+      branchId: (window.QScope ? (window.QScope.match(o.branchId) || window.QScope.current()) : String(o.branchId || '')) });
     save(d);
     return { ok: true };
   }
@@ -391,7 +399,7 @@
     });
   }
 
-  window.QExpenses = { render: render, bind: bind, catalog: catalog, rows: rows, ensure: ensure, summary: summary, enableDefaults: enableDefaults,
+  window.QExpenses = { render: render, bind: bind, catalog: catalog, rows: rows, rowsAll: rowsAll, ensure: ensure, summary: summary, enableDefaults: enableDefaults,
     allSummary: allSummary, shopMonth: shopMonth, receivables: receivables, add: add, pay: pay, unpay: unpay,
     setAmount: setAmount, remove: remove, currentTypeId: currentTypeId, parseDate: parseDate };
 })();
