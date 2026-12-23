@@ -171,6 +171,22 @@
         if (found && found.id && QCRM.addCharge) QCRM.addCharge({ partyId: found.id, amount: dueAmt, note: 'فاتورة آجلة ' + rec.no });
       } catch (eC) {}
     }
+    /* كل دفعة كاش من الكاشير بتبقى حركة خزنة — مرة واحدة بس لكل فاتورة (tag = inv-<id>) */
+    try {
+      if (window.QCashbox && QCashbox.addMove) {
+        var cbTag = 'inv-' + rec.id;
+        var cbDoc = QCashbox.load ? QCashbox.load() : null;
+        var cbDone = (cbDoc && cbDoc.moves ? cbDoc.moves : []).some(function (m) { return m.tag === cbTag; });
+        if (!cbDone) {
+          pay.forEach(function (p) {
+            var amt = num(p.amount);
+            if (!(amt > 0)) return;
+            if (String(p.method || 'كاش') !== 'كاش') return;
+            QCashbox.addMove('مبيعات كاش', amt, 'بيع كاش — ' + rec.no + (rec.client ? ' · ' + rec.client : ''), { tag: cbTag, account: 'درج' });
+          });
+        }
+      }
+    } catch (eCB) {}
     return { ok: true, invoice: rec, tx: rec };
   }
   function txDb() { var d = load(TKEY, { items: [] }); d.items = d.items || []; return d; }
