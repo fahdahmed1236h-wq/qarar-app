@@ -143,15 +143,34 @@
       : (o.onCredit ? [] : [{ method: o.method || 'كاش', amount: total }]);
     var me = meObj();
     var invNo = (window.QDocs && window.QDocs.next) ? window.QDocs.next('INV') : ('INV-' + String(d.items.length + 1).padStart(4, '0'));
+    /* المدفوع والمستحق: الفاتورة الآجلة مش «مقفولة»، والمدفوع الجزئي بيتسجل في الدفعات */
+    var paidSum = pay.reduce(function (a, p) { return a + num(p.amount); }, 0);
+    var dueAmt = Math.max(0, Math.round((total - paidSum) * 100) / 100);
     var rec = { id: uid('INV'), no: invNo, jobId: o.jobId || '',
       client: o.client || '', customerType: o.customerType || 'تجزئة', lines: out, gross: gross, vat: vat, wht: wht,
-      total: total, payments: pay, at: nowIso(), by: me.name, byKey: me.key, shiftId: currentShiftId(), closed: true };
+      total: total, payments: pay, paid: paidSum, due: dueAmt,
+      status: dueAmt <= 0.004 ? 'مدفوعة' : (paidSum > 0.004 ? 'مدفوعة جزئيًا' : 'غير مدفوعة'),
+      at: nowIso(), by: me.name, byKey: me.key, shiftId: currentShiftId(), closed: dueAmt <= 0.004 };
     d.items.push(rec); save('retail.invoices', d);
     var td = txDb();
     td.items.push({ id: uid('TX'), kind: 'بيع', invoice: rec.no, jobId: rec.jobId, client: rec.client, customerType: rec.customerType,
       lines: out, total: total, at: rec.at, by: rec.by, shiftId: rec.shiftId });
     save(TKEY, td);
     audit('بيع ' + Math.round(total) + ' — ' + rec.no + ' (' + out.length + ' بند)', { module: 'retail' });
+    /* العميل بيتسجل في ملف العملاء، والمستحق بيتحسب عليه — عشان كارت العملاء والكارت العلوي يقولوا نفس الرقم */
+    if (dueAmt > 0.004 && rec.client && window.QCRM) {
+      try {
+        var cs = QCRM.customers() || [], found = null;
+        for (var ci = 0; ci < cs.length; ci++) {
+          if (String(cs[ci].name).trim() === String(rec.client).trim()) { found = cs[ci]; break; }
+        }
+        if (!found) {
+          var cr = QCRM.saveCustomer({ name: rec.client });
+          if (cr && cr.ok) found = { id: cr.id };
+        }
+        if (found && found.id && QCRM.addCharge) QCRM.addCharge({ partyId: found.id, amount: dueAmt, note: 'فاتورة آجلة ' + rec.no });
+      } catch (eC) {}
+    }
     return { ok: true, invoice: rec, tx: rec };
   }
   function txDb() { var d = load(TKEY, { items: [] }); d.items = d.items || []; return d; }
