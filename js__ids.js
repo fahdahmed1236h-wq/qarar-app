@@ -41,7 +41,7 @@
       if (!m) return null;
       if (m.revoked) return null;
       if (m.exp && m.exp < now()) return null;
-      return { kind: 'id', id: m.id, name: m.name, role: m.role, exp: m.exp, oneTime: m.oneTime };
+      return { kind: 'id', id: m.id, name: m.name, role: m.role, exp: m.exp, oneTime: m.oneTime, branch: m.branchId || '' };
     } catch (e) { return null; }
   }
   function setSession(m) { localStorage.setItem(SKEY, JSON.stringify({ id: m.id })); }
@@ -76,8 +76,15 @@
   }
 
   /* ---------- owner panel ---------- */
+  /* عزل الفروع: قايمة الموظفين بتاعة الفرع النشط بس */
+  function myMembers(d) {
+    var L = (d && d.members) || [];
+    if (!window.QScope) return L;
+    try { return window.QScope.filter(L); } catch (e) { return L; }
+  }
   function ownerPanel() {
     var d = load();
+    var MEM = myMembers(d);
     var cid = d.company;
     return '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>ID الشركة</h2><div class="spacer"></div><span class="chip gold">تنظيم مش حماية</span></div>' +
       '<div style="padding:14px">' +
@@ -88,7 +95,7 @@
       '</div>' +
       '<div class="note" style="margin-top:12px"><span>ⓘ</span><div>نسخة تجريبية — الـ ID ده للتنظيم مش حماية، أي حد معاه الـ ID يقدر يدخل. لو غيّرته، القديم بيبطل فورًا.</div></div>' +
       '</div></div>' +
-      '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>IDs مؤقتة للأشخاص</h2><div class="spacer"></div><span class="chip">' + fmt(d.members.filter(function (m) { return memberStatus(m).key === 'live'; }).length) + ' شغال</span></div>' +
+      '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>IDs مؤقتة للأشخاص</h2><div class="spacer"></div><span class="chip">' + fmt(MEM.filter(function (m) { return memberStatus(m).key === 'live'; }).length) + ' شغال</span></div>' +
       '<div style="padding:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">' +
       '<div class="field" style="margin:0"><label>الاسم</label><input class="input" id="midName" placeholder="أحمد" style="width:150px"></div>' +
       '<div class="field" style="margin:0"><label>الدور</label><select class="input" id="midRole" style="width:200px">' +
@@ -99,7 +106,7 @@
       '<button class="btn primary" id="btnNewMember">اعمل ID</button>' +
       '</div>' +
       '<div class="tbl-wrap" style="max-height:none"><table><thead><tr><th>الـ ID</th><th>الاسم</th><th>الدور</th><th>الصلاحية</th><th>آخر دخول</th><th>الحالة</th><th></th></tr></thead><tbody>' +
-      (d.members.length ? d.members.map(function (m) {
+      (MEM.length ? MEM.map(function (m) {
         var st = memberStatus(m);
         return '<tr><td class="mono" style="letter-spacing:.06em;text-transform:none;font-size:12px">' + esc(m.id) + '</td><td>' + esc(m.name) + '</td>' +
           '<td><span class="tag">' + esc(ROLES[m.role] ? ROLES[m.role].label : m.role) + '</span></td>' +
@@ -137,7 +144,8 @@
       var m = {
         id: memberId(name), name: name, role: role, created: now(),
         exp: expv === 'once' ? now() + 864e5 : now() + Number(expv) * 864e5,
-        oneTime: expv === 'once', usedAt: null, revoked: false, lastLogin: null
+        oneTime: expv === 'once', usedAt: null, revoked: false, lastLogin: null,
+        branchId: (window.QScope ? window.QScope.current() : '')
       };
       d.members.unshift(m);
       d.tasks.push({ id: 'T-' + rnd(4), memberId: m.id, title: 'مهمة أولى لـ ' + name, status: 'مفتوحة', due: new Date(now() + 3 * 864e5).toISOString().slice(0, 10) });
