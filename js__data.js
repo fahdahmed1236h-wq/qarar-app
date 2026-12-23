@@ -368,8 +368,22 @@
       return a + Math.max(0, (c.due || 0) - od);
     }, 0);
     var due = ordersDue + opening;
-    var low = D.items.filter(function (i) { return i.days < 7; });
-    var stockVal = D.items.reduce(function (a, i) { return a + i.stock * i.cost; }, 0);
+    /* الأصناف من نفس مصدر شاشة المخزون/الكاشير (QItems)، مش من نسخة قديمة في المستند */
+    var ITEMS = (D.items || []).slice();
+    try {
+      if (window.QItems && QItems.list) {
+        var liveItems = QItems.list() || [];
+        if (liveItems.length) {
+          ITEMS = liveItems.map(function (i) {
+            var st = Number(i.stock) || 0, dl = Number(i.daily) || 0;
+            return { stock: st, cost: Number(i.cost) || 0,
+              days: (i.days != null ? i.days : (dl > 0 ? Math.round((st / dl) * 10) / 10 : 999)) };
+          });
+        }
+      }
+    } catch (e) {}
+    var low = ITEMS.filter(function (i) { return i.days < 7; });
+    var stockVal = ITEMS.reduce(function (a, i) { return a + i.stock * i.cost; }, 0);
     /* الكاش: من حركات الخزنة الحقيقية. لو مفيش حركات مسجلة، بنحسب من المحصّل ناقص المصروفات
        وبنقول إن المشتريات المدفوعة مش مسجلة — مفيش رقم مخترع. */
     var cash = null, cashSource = 'none', cashNote = 'الخزنة مفيهاش حركات مسجلة';
@@ -414,15 +428,35 @@
         }
       }
     } catch (e) {}
+    /* العملاء والموردين من نفس مصدر شاشاتهم (CRM / المشتريات) */
+    var CUST = D.customers || [], SUP = D.suppliers || [];
+    try { if (window.QCRM && QCRM.customers) { var c1 = QCRM.customers() || []; if (c1.length) CUST = c1; } } catch (e) {}
+    try {
+      var s1 = (window.QCRM && QCRM.suppliers) ? (QCRM.suppliers() || []) : [];
+      if (s1.length) SUP = s1;
+      else if (window.QPurchasing && QPurchasing.load) {
+        var s2 = (QPurchasing.load() || {}).suppliers || [];
+        if (s2.length) SUP = s2;
+      }
+    } catch (e) {}
     return {
       revenue: Math.round(revenue), cost: Math.round(cost), margin: revenue ? (revenue - cost) / revenue : 0,
       ordersMonth: mOrders.length, receivables: recv, payables: pay,
       lowCount: low.length, stockValue: Math.round(stockVal), cash: cash,
       cashKnown: cash !== null, cashSource: cashSource, cashNote: cashNote,
-      items: D.items.length, customers: D.customers.length, suppliers: D.suppliers.length,
+      items: ITEMS.length, customers: CUST.length, suppliers: SUP.length,
       projects: D.projects.length, orders: D.orders.length, team: D.team.length,
       branches: (D.branches || []).length,
-      expenses: Math.round((D.expenses || []).reduce(function (a, x) { return a + (x.amount || 0); }, 0)),
+      expenses: (function () {
+        var base = Math.round((D.expenses || []).reduce(function (a, x) { return a + (x.amount || 0); }, 0));
+        try {
+          if (window.QExpenses && QExpenses.allSummary) {
+            var es = QExpenses.allSummary();
+            if (es && es.monthTotal > 0) return Math.round(es.monthTotal);
+          }
+        } catch (e) {}
+        return base;
+      })(),
       profile: D.profile || null
     };
   }
