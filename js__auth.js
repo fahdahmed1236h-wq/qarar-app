@@ -181,13 +181,11 @@
         return derive(pass, u.salt).then(function (h) {
           if (h !== u.hash) throw new Error('كلمة السر غلط.');
           setSession(u, true);
-          /* بيانات كل حساب لوحدها على الجهاز: نفتح بيانات الحساب ده (أو فاضي لو أول مرة) */
-          try { if (window.QD && window.QD.beginAccount) window.QD.beginAccount(u.email); } catch (eA) {}
-          try {
-            if (u.activity) { var Dl = window.QD.load(); Dl.profile = Dl.profile || {}; if (!Dl.profile.activity) { Dl.profile.activity = u.activity; Dl.profile.typeId = u.typeId || ''; window.QD.save(Dl); } }
-          } catch (e3) {}
+          /* بيانات كل حساب لوحدها: نحفظ النشاط المطلوب وبعدين نعيد التحميل،
+             عشان كل الشاشات تبدأ من تخزين الحساب ده بالظبط */
+          try { if (u.activity) localStorage.setItem('qarar2.acct.pending', JSON.stringify({ email: email, activity: u.activity, typeId: u.typeId || '' })); } catch (eP) {}
           busy(btn, false);
-          showApp({ name: u.name, email: u.email, role: 'manager', kind: 'user' });
+          location.reload();
         });
       }).catch(function (ex) { err.textContent = (window.__qAuthErr ? window.__qAuthErr(ex) : ex.message); busy(btn, false); });
     };
@@ -209,12 +207,14 @@
         return derive(p1, salt).then(function (h) { return derive(rc, salt).then(function (rh) {
           return put({ email: email, name: name, salt: salt, hash: h, iter: ITER, rec: rh, activity: actPick.name, typeId: actPick.id, created: new Date().toISOString() });
         }); }).then(function () {
-          /* حساب جديد = بيانات فاضية: بنأرشف اللي على الجهاز (لو فيه) وبنبدأ من الأول */
-          try { if (window.QD && window.QD.beginAccount) window.QD.beginAccount(email, true); } catch (eA) {}
-          /* النشاط بيتكتب في بيانات المحل من أول لحظة، عشان الشاشات تتبني عليه */
-          try { var Dd = window.QD.load(); Dd.profile = Dd.profile || {}; Dd.profile.activity = actPick.name; Dd.profile.typeId = actPick.id || ''; window.QD.save(Dd); } catch (e2) {}
+          /* حساب جديد = بيانات فاضية: بنعلّم إنه جديد، وبنحفظ النشاط، وبعدين نعيد التحميل
+             عشان يبدأ من تخزين فاضي خاص بيه (بيانات أي حساب تاني بتتحفظ باسمه ومش بتظهر له) */
+          try {
+            if (window.QAccount && window.QAccount.markFresh) window.QAccount.markFresh(email);
+            localStorage.setItem('qarar2.acct.pending', JSON.stringify({ email: email, activity: actPick.name, typeId: actPick.id || '' }));
+          } catch (eA) {}
           $('codeBox').textContent = rc;
-          $('codeDone').onclick = function () { setSession({ email: email, name: name }, true); showApp({ name: name, email: email, role: 'manager', kind: 'user' }); };
+          $('codeDone').onclick = function () { setSession({ email: email, name: name }, true); location.reload(); };
           pane('pane-code');
           busy(btn, false);
         });
