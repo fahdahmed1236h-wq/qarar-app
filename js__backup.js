@@ -41,13 +41,27 @@
     }).then(function (pt) { return JSON.parse(new TextDecoder().decode(pt)); });
   }
 
+  /* مفاتيح الجهاز والحسابات التانية مش بتدخل النسخة:
+     أرشيفات الحسابات (qarar2.acct.*)، الجلسة، المزامنة، والواجهة.
+     كده نسخة حساب ما بتحتويش بيانات حساب تاني وما بترجعش عليه. */
+  var SKIP_KEYS = ['qarar2.session', 'qarar2.idsession', 'qarar2.theme', 'qarar2.theme2', 'qarar2.nav.closed'];
+  var SKIP_PREFIX = ['qarar2.acct.', 'qarar2.sync.'];
+  function skipKey(k) {
+    for (var i = 0; i < SKIP_KEYS.length; i++) if (k === SKIP_KEYS[i]) return true;
+    for (var j = 0; j < SKIP_PREFIX.length; j++) if (k.indexOf(SKIP_PREFIX[j]) === 0) return true;
+    return false;
+  }
   function scan() {
     var out = {};
     for (var i = 0; i < localStorage.length; i++) {
       var k = localStorage.key(i);
-      if (k && k.indexOf('qarar2') === 0 && k !== 'qarar2.session') out[k] = localStorage.getItem(k);
+      if (!k || k.indexOf('qarar2') !== 0 || skipKey(k)) continue;
+      out[k] = localStorage.getItem(k);
     }
     return out;
+  }
+  function meEmail() {
+    try { var s = JSON.parse(localStorage.getItem('qarar2.session') || 'null'); return s && s.email ? String(s.email).toLowerCase() : ''; } catch (e) { return ''; }
   }
   function readUsers() {
     return new Promise(function (resolve) {
@@ -62,7 +76,11 @@
           try {
             if (!db.objectStoreNames.contains('users')) { resolve([]); return; }
             var tx = db.transaction('users', 'readonly'), st = tx.objectStore('users'), all = st.getAll();
-            all.onsuccess = function () { resolve(all.result || []); };
+            all.onsuccess = function () {
+              var me = meEmail();
+              var list = (all.result || []).filter(function (u) { return u && String(u.email || '').toLowerCase() === me; });
+              resolve(list);
+            };
             all.onerror = function () { resolve([]); };
           } catch (e) { resolve([]); }
         };
@@ -71,7 +89,10 @@
   }
   function writeUsers(users) {
     return new Promise(function (resolve) {
-      if (!users || !users.length) return resolve(false);
+      /* حساب واحد بس: بنكتب سجل صاحب الحساب الحالي، مش كل حسابات الجهاز */
+      var me = meEmail();
+      users = (users || []).filter(function (u) { return u && String(u.email || '').toLowerCase() === me; });
+      if (!users.length) return resolve(false);
       try {
         var req = indexedDB.open('qarar2', 2);
         req.onupgradeneeded = function () {
@@ -325,6 +346,17 @@
     var err = validate(b);
     if (err) return Promise.resolve({ ok: false, msg: err });
     var keys = Object.keys(b.storage || {});
+    /* الاستعادة بتستبدل بيانات الحساب الحالي: أي مفتاح مش في النسخة بيتشال،
+       عشان مايفضلش سجل جديد جنب نسخة قديمة (دمج صامت) */
+    try {
+      var drop = [];
+      for (var i0 = 0; i0 < localStorage.length; i0++) {
+        var k0 = localStorage.key(i0);
+        if (!k0 || k0.indexOf('qarar2') !== 0 || skipKey(k0)) continue;
+        if (keys.indexOf(k0) < 0) drop.push(k0);
+      }
+      drop.forEach(function (k0) { try { localStorage.removeItem(k0); } catch (e) {} });
+    } catch (e) {}
     /* الكتابة واحدة واحدة مع تحقق: أول خطأ بيوقف الاسترجاع وبيتبلّغ بالظبط */
     var written = [], failed = [];
     for (var i = 0; i < keys.length; i++) {
@@ -346,6 +378,23 @@
           ' — اترجع ' + written.length + ' من ' + keys.length + ' قسم. البيانات الحالية اتغيرت جزئيًا، فارجع للحالة اللي قبل الاسترجاع لو محتاج.'
       });
     }
+    /* المستند الراجع بيتنسب للحساب الحالي: النسخة ممكن تكون من حساب تاني (استرجاع يدوي بطلب المالك)،
+       ولازم الشاشات تفتح على البيانات الراجعة مش تعتبرها بتاعة حساب غريب */
+    try {
+      var me = meEmail();
+      var dk = 'qarar2.data.v1';
+      var doc = JSON.parse(localStorage.getItem(dk) || 'null');
+      if (doc && me) {
+        doc.owner = me;
+        localStorage.setItem(dk, JSON.stringify(doc));
+        /* نسخة الأمان بتاعة الحساب الحالي بس */
+        for (var i1 = localStorage.length - 1; i1 >= 0; i1--) {
+          var k1 = localStorage.key(i1);
+          if (k1 && k1.indexOf('qarar2.data.v1.acct.') === 0 && k1 !== 'qarar2.data.v1.acct.' + me) localStorage.removeItem(k1);
+        }
+        localStorage.setItem('qarar2.data.v1.acct.' + me, JSON.stringify(doc));
+      }
+    } catch (e0) {}
     return writeUsers(b.users || []).then(function () {
       try { localStorage.setItem(LAST, JSON.stringify({ at: b.at, bytes: JSON.stringify(b).length, counts: b.counts, restored: true })); } catch (e) {}
       var mediaStep = (window.QMedia && b.media && b.media.length)
@@ -407,6 +456,7 @@
       '</div>' +
       '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>استرجاع من ملف</h2><div class="spacer"></div><span class="chip">بمعاينة قبل الكتابة</span></div>' +
       '<div style="padding:14px;display:grid;gap:10px">' +
+      '<div class="qm-note bad"><b>الاستعادة بتستبدل بيانات الحساب الحالي بالكامل — مش بتدمج.</b> أي صنف أو فاتورة أو عميل اتضاف بعد تاريخ النسخة هيتشال، وبياخد نسخة من الحالة الحالية الأول عشان تقدر ترجع.</div>' +
       '<div class="qm-note warn">الاسترجاع للمالك بس + PIN، وبيتسجل في سجل التعديلات، وبياخد نسخة من الحالة الحالية قبل ما يستبدلها.</div>' +
       (preState() ? '<button class="btn ghost" id="bkPre">رجّع الحالة اللي قبل آخر استرجاع</button>' : '') +
       '<input type="file" id="bkFile" accept="application/json,.json" class="input" style="height:auto;padding:9px">' +
