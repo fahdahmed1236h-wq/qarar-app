@@ -7,20 +7,55 @@
   function pct(n) { return (Math.round((Number(n) || 0) * 10) / 10) + '%'; }
   function dayISO(d) { try { return window.QDay.iso(d); } catch (e) { return d.toISOString().slice(0, 10); } }
 
+  function toDate(v) {
+    if (v == null || v === '') return null;
+    if (v instanceof Date) return isNaN(v) ? null : v;
+    var s = String(v).trim();
+    if (!s) return null;
+    var m = s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+    m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+    if (m) { var y = +m[3]; if (y < 100) y += 2000; return new Date(y, +m[2] - 1, +m[1]); }
+    var t = Date.parse(s);
+    return isFinite(t) ? new Date(t) : null;
+  }
+  /* عدد الأيام الفاضلة للصلاحية: رقم صغير = أيام فاضلة، نص = تاريخ */
+  function expDays(v) {
+    if (v == null || v === '') return null;
+    var n = Number(v);
+    if (isFinite(n) && String(v).trim() !== '' && n < 20000) return Math.floor(n);
+    var d = toDate(v);
+    if (!d) return null;
+    var t0 = new Date(new Date().toDateString());
+    return Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - t0) / 86400000);
+  }
+
+  var SAFETY_DAYS = 14;
+
   function data() {
     var D = {};
     try { D = window.QD.load() || {}; } catch (e) {}
     var items = (D.items || []).map(function (i) {
       var price = num(i.price), cost = num(i.cost), daily = num(i.daily), qty = num(i.stock);
       var lead = num(i.lead) || 7;
+      var exp = expDays(i.expiry);
+      var sellable = (exp !== null && daily > 0) ? Math.max(0, Math.floor(daily * (exp - lead))) : null;
+      var expiring = exp !== null && (daily > 0 ? sellable < 1 : exp <= 30);
+      /* نقطة إعادة الطلب = استهلاك مهلة التوريد + 20% أمان. كمية الطلب = استهلاك (المهلة + 14 يوم أمان) ناقص اللي عندك */
+      var ropUnits = daily * lead * 1.2;
+      var targetUnits = daily * (lead + SAFETY_DAYS);
+      var buyQty = Math.max(0, Math.ceil(targetUnits - qty));
+      if (sellable !== null) buyQty = Math.min(buyQty, sellable);
+      if (expiring) buyQty = 0;
       return {
         n: i.name || 'صنف', cat: i.cat || 'أصنافك', unit: i.unit || 'قطعة',
         qty: qty, daily: daily, price: price, cost: cost, lead: lead,
         margin: price > 0 ? (price - cost) / price : 0,
         revDay: price * daily, profitDay: (price - cost) * daily,
         cover: daily > 0 ? qty / daily : (qty > 0 ? 999 : 0),
-        rop: daily * lead * 1.2,
-        buyQty: Math.max(0, Math.ceil(daily * 14 - qty))
+        rop: ropUnits, ropUnits: ropUnits, targetUnits: targetUnits, safetyDays: SAFETY_DAYS,
+        exp: exp, expiring: expiring,
+        buyQty: buyQty
       };
     });
     var orders = D.orders || [];
@@ -64,7 +99,7 @@
       i.share = totalRev > 0 ? i.revDay / totalRev : 0;
       i.abc = acc <= totalRev * 0.7 ? 'A' : (acc <= totalRev * 0.9 ? 'B' : 'C');
     });
-    var needOrder = A.items.filter(function (i) { return i.daily > 0 && i.cover < i.lead; });
+    var needOrder = A.items.filter(function (i) { return i.daily > 0 && i.qty < i.ropUnits; });
     var outSoon = needOrder.slice().sort(function (a, b) { return a.cover - b.cover; });
     var lostPerDay = needOrder.reduce(function (a, i) { return a + i.profitDay; }, 0);
     var dead = A.items.filter(function (i) { return i.daily <= 0 && i.qty > 0; });
@@ -120,9 +155,14 @@
     if (I.needOrder.length) {
       var lost = Math.round(I.lostPerDay * 30);
       impact += lost;
-      steps.push('اطلب بضاعة دلوقتي (' + fmt(I.needOrder.length) + ' صنف تحت نقطة الطلب): ' +
-        I.needOrder.slice(0, 5).map(function (i) { return i.n + ' (' + fmt(i.buyQty) + ' ' + i.unit + ')'; }).join(' · ') +
-        (I.needOrder.length > 5 ? ' وغيره' : '') + '.');
+      var buyList = I.needOrder.filter(function (i) { return !i.expiring; });
+      var expList = I.needOrder.filter(function (i) { return i.expiring; });
+      if (buyList.length) steps.push('اطلب بضاعة دلوقتي (' + fmt(buyList.length) + ' صنف تحت نقطة الطلب): ' +
+        buyList.slice(0, 5).map(function (i) { return i.n + ' (' + fmt(i.buyQty) + ' ' + i.unit + ')'; }).join(' · ') +
+        (buyList.length > 5 ? ' وغيره' : '') + '.');
+      if (expList.length) steps.push('قرب ينتهي — ابيعه الأول (' + fmt(expList.length) + ' صنف): ' +
+        expList.slice(0, 5).map(function (i) { return i.n + ' (فاضل ' + fmt(i.exp) + ' يوم، عندك ' + fmt(i.qty) + ' ' + i.unit + ')'; }).join(' · ') +
+        '. مفيش شراء جديد منهم.');
     }
     if (P.thin.length) {
       impact += P.gainMonth;
@@ -165,12 +205,18 @@
     var A = data(), I = inventory(A);
     if (!I.needOrder.length) return 'مفيش حاجة لازم تجيبها الأسبوع ده: كل الأصناف فوق نقطة إعادة الطلب. راجع تاني بعد أسبوع أو لما تسجل مبيعات أكتر.';
     var rows = I.needOrder.slice(0, 10).map(function (i, k) {
-      return (k + 1) + ') ' + i.n + ' — فاضل ' + fmt(i.qty) + ' ' + i.unit + '، بيتباع ' + fmt(i.daily) + ' في اليوم، يكفي ' +
-        (i.cover === 999 ? '—' : fmt(i.cover) + ' يوم') + '. اطلب ' + fmt(i.buyQty) + ' ' + i.unit + ' (تكلفة ' + money(i.buyQty * i.cost) + ').';
+      if (i.expiring) return (k + 1) + ') ' + i.n + ' — قرب ينتهي — ابيعه الأول: فاضل ' + fmt(i.exp) + ' يوم للصلاحية، المخزون بيكفي ' +
+        (i.cover === 999 ? '—' : fmt(i.cover) + ' يوم') + '، ومهلة التوريد ' + fmt(i.lead) + ' يوم. مفيش شراء منه.';
+      return (k + 1) + ') ' + i.n + ' — عندك ' + fmt(i.qty) + ' ' + i.unit + ' (يكفي ' +
+        (i.cover === 999 ? '—' : fmt(i.cover) + ' يوم') + ')، ونقطة إعادة الطلب ' + fmt(i.ropUnits) + ' وحدة (مهلة ' + fmt(i.lead) + ' يوم + 20٪ أمان). اطلب ' +
+        fmt(i.buyQty) + ' ' + i.unit + ' = استهلاك ' + fmt(i.lead + i.safetyDays) + ' يوم (' + fmt(i.daily) + ' في اليوم) ناقص اللي عندك (تكلفة ' + money(i.buyQty * i.cost) + ').';
     });
-    var cost = I.needOrder.slice(0, 10).reduce(function (a, i) { return a + i.buyQty * i.cost; }, 0);
-    return '**الوضع الحالي بالأرقام**\n' + fmt(I.needOrder.length) + ' صنف تحت نقطة إعادة الطلب (الكمية أقل من اللي يكفي لمدة التوريد).\n\n' +
-      '**القرار المقترح**\nاطلب دول الأسبوع ده — مش أكتر. قيمة الطلب حوالي ' + money(cost) + '.\n\n' +
+    var cost = I.needOrder.slice(0, 10).filter(function (i) { return !i.expiring; }).reduce(function (a, i) { return a + i.buyQty * i.cost; }, 0);
+    var nExp = I.needOrder.filter(function (i) { return i.expiring; }).length;
+    return '**الوضع الحالي بالأرقام**\n' + fmt(I.needOrder.length) + ' صنف تحت نقطة إعادة الطلب (الكمية أقل من اللي يكفي لمدة التوريد).' +
+      (nExp ? ' منهم ' + fmt(nExp) + ' قرب ينتهي — مش بنشتري منهم.' : '') + '\n\n' +
+      '**القرار المقترح**\nاطلب دول الأسبوع ده — مش أكتر. قيمة الطلب حوالي ' + money(cost) + '.' +
+      (nExp ? ' والأصناف اللي قرب تنتهي: ابيعها الأول قبل أي شراء جديد.' : '') + '\n\n' +
       '**الخطوات بالترتيب**\n' + rows.join('\n') + '\n\n' +
       '**الأثر المتوقع بالجنيه**\nلو استنيت، بتخسر ربح ' + money(I.lostPerDay * 30) + ' في الشهر من مبيعات مش هتحصل.\n\n' +
       '**المخاطرة**\nالكمية محسوبة على ١٤ يوم حركة فعلية. لو الطلب الموسمي بيزيد، زوّد ٢٠٪ بس — الزيادة بتحبس كاش.';
