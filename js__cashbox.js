@@ -27,10 +27,12 @@
   function isIn(m) { return IN.indexOf(m.type) > -1; }
   function sumMoves(list) { return list.reduce(function (a, m) { return a + (isIn(m) ? (Number(m.amount) || 0) : -(Number(m.amount) || 0)); }, 0); }
   /* الدرج والبنك حسابين منفصلين: تقفيل الوردية بيعد الدرج بس */
-  function drawer(p) { return sumMoves(p.moves.filter(function (m) { return (m.account || 'درج') === 'درج'; })); }
-  function bank(p) { return sumMoves(p.moves.filter(function (m) { return m.account === 'بنك'; })); }
+  /* عزل الفروع: درج الفرع النشط بس */
+  function scoped(list) { try { return window.QScope ? window.QScope.filter(list) : list; } catch (e) { return list; } }
+  function drawer(p) { return sumMoves(scoped(p.moves).filter(function (m) { return (m.account || 'درج') === 'درج'; })); }
+  function bank(p) { return sumMoves(scoped(p.moves).filter(function (m) { return m.account === 'بنك'; })); }
   function balance(p) { return drawer(p); }
-  function dayMoves(p, d) { return p.moves.filter(function (m) { return (m.ts || '').slice(0, 10) === (d || today()); }); }
+  function dayMoves(p, d) { return scoped(p.moves).filter(function (m) { return (m.ts || '').slice(0, 10) === (d || today()); }); }
   function byType(p, d) {
     var out = {};
     dayMoves(p, d).forEach(function (m) { out[m.type] = (out[m.type] || 0) + (Number(m.amount) || 0); });
@@ -56,7 +58,8 @@
     var p = load();
     if (!type || !(Number(amount) > 0)) return { ok: false, msg: 'المبلغ لازم يكون أكبر من صفر' };
     if ((type === 'مصروف' || type === 'سحب مالك') && !String(reason || '').trim()) return { ok: false, msg: 'اكتب السبب — مفيش مصروف من غير سبب' };
-    p.moves.unshift({ id: uid('MV'), ts: (extra && extra.ts) || new Date().toISOString(), type: type, amount: Number(amount) || 0, reason: String(reason || '').trim(), branch: (extra && extra.branch) || 'الرئيسي', toBranch: (extra && extra.toBranch) || '', account: (extra && extra.account) || 'درج', tag: (extra && extra.tag) || '' });
+    var _br = (extra && extra.branchId) || (window.QScope ? window.QScope.current() : '');
+    p.moves.unshift({ id: uid('MV'), ts: (extra && extra.ts) || new Date().toISOString(), type: type, amount: Number(amount) || 0, reason: String(reason || '').trim(), branch: (extra && extra.branch) || 'الرئيسي', toBranch: (extra && extra.toBranch) || '', account: (extra && extra.account) || 'درج', tag: (extra && extra.tag) || '', branchId: _br });
     save(p);
     return { ok: true };
   }
@@ -184,7 +187,7 @@
     return head('الخزنة', 'رصيد الخزنة من الحركات المسجلة، ومطابقة الدرج آخر الوردية.',
       '<button class="btn" data-go="money">الفلوس</button>', '<span class="chip">' + esc(today()) + '</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
-      kpi('رصيد الدرج', money(bal), 'من ' + fmt(p.moves.length) + ' حركة مسجلة', 'gold') +
+      kpi('رصيد الدرج', money(bal), 'من ' + fmt(scoped(p.moves).length) + ' حركة مسجلة', 'gold') +
       kpi('رصيد البنك', money(bankBal), 'حساب منفصل — مش في تقفيل الوردية', 'blue') +
       kpi('مبيعات كاش النهارده', money(T['مبيعات كاش'] || S.cash || 0), S.ok ? 'من طلبات اليوم' : '—', 'blue') +
       kpi('مصروفات النهارده', money(T['مصروف'] || 0), 'بسبب مكتوب', (T['مصروف'] ? 'orange' : 'green')) +
