@@ -629,7 +629,17 @@
       return;
     }
     if (a === 'au-clear') {
-      var clr = function () { kv('extras.audit', []); toast('اتمسح السجل'); rerender(); };
+      /* مسح السجل صلاحية خاصة، والمسح نفسه بيتسجل */
+      if (window.QSec && window.QSec.can && !window.QSec.can('settings')) {
+        toast('مسح السجل محتاج صلاحية الإعدادات — كلّم المالك', true);
+        return;
+      }
+      var _n = (kv('extras.audit') || []).length;
+      var clr = function () {
+        kv('extras.audit', []);
+        try { if (window.QSec && window.QSec.audit) window.QSec.audit('مسح سجل التعديلات — ' + _n + ' سطر اتشالوا', { module: 'audit' }); } catch (e) {}
+        toast('اتمسح السجل'); rerender();
+      };
       if (window.QUI && window.QUI.modal) window.QUI.modal({ title: 'مسح السجل', body: '<div style="font-size:13.5px">هيتشال كل السجل الحالي. الحفظ الجديد هيتسجل عادي.</div>', okText: 'امسح', cancelText: 'إلغاء', onOk: clr });
       else if (window.confirm('مسح السجل؟')) clr();
       return;
