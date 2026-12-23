@@ -36,6 +36,12 @@
       return dropDb().then(openVer);
     });
   }
+  /* رسالتنا العربية بتوصل زي ما هي — arErr للعطل الحقيقي بس (تخزين/فتح القاعدة) */
+  function userMsg(e) {
+    var m = String((e && e.message) || '');
+    if (m && /[\u0600-\u06FF]/.test(m)) return m;
+    return window.__qAuthErr ? window.__qAuthErr(e) : m;
+  }
   function arErr(e) {
     var m = String((e && (e.name || e.message)) || '');
     if (/blocked|version|quota|invalidstate/i.test(m)) return 'المتصفح مش قادر يفتح مخزن الحسابات — اقفل أي تابات تانية للتطبيق وجرّب تاني.';
@@ -80,6 +86,7 @@
   /* ---------- session ---------- */
   function setSession(u, days) {
     var exp = Date.now() + (days === false ? 0 : 7 * 864e5);
+    try { localStorage.removeItem('qarar2.acct.loggedout'); } catch (e) {}
     localStorage.setItem(SES, JSON.stringify({ email: u.email, name: u.name, exp: exp }));
   }
   function session() {
@@ -90,7 +97,11 @@
       return s;
     } catch (e) { return null; }
   }
-  function clearSession() { localStorage.removeItem(SES); }
+  function clearSession() {
+    localStorage.removeItem(SES);
+    /* خروج بنفسه: مش بنرجّع الجلسة لوحدنا بعد كده */
+    try { localStorage.setItem('qarar2.acct.loggedout', '1'); } catch (e) {}
+  }
 
   /* ---------- ui ---------- */
   var $ = function (id) { return document.getElementById(id); };
@@ -183,11 +194,18 @@
           setSession(u, true);
           /* بيانات كل حساب لوحدها: نحفظ النشاط المطلوب وبعدين نعيد التحميل،
              عشان كل الشاشات تبدأ من تخزين الحساب ده بالظبط */
-          try { if (u.activity) localStorage.setItem('qarar2.acct.pending', JSON.stringify({ email: email, activity: u.activity, typeId: u.typeId || '' })); } catch (eP) {}
+          try {
+            if (u.activity) {
+              var pk = JSON.stringify({ email: email, activity: u.activity, typeId: u.typeId || '' });
+              localStorage.setItem('qarar2.acct.pending', pk);
+              /* نسخة محفوظة للنشاط: شاشات بتحمّل المستند قبل الجلسة كانت بتستهلك «pending» */
+              localStorage.setItem('qarar2.acct.activity', pk);
+            }
+          } catch (eP) {}
           busy(btn, false);
           location.reload();
         });
-      }).catch(function (ex) { err.textContent = (window.__qAuthErr ? window.__qAuthErr(ex) : ex.message); busy(btn, false); });
+      }).catch(function (ex) { err.textContent = userMsg(ex); busy(btn, false); });
     };
 
     $('formSignup').onsubmit = function (e) {
@@ -211,14 +229,16 @@
              عشان يبدأ من تخزين فاضي خاص بيه (بيانات أي حساب تاني بتتحفظ باسمه ومش بتظهر له) */
           try {
             if (window.QAccount && window.QAccount.markFresh) window.QAccount.markFresh(email);
-            localStorage.setItem('qarar2.acct.pending', JSON.stringify({ email: email, activity: actPick.name, typeId: actPick.id || '' }));
+            var pk = JSON.stringify({ email: email, activity: actPick.name, typeId: actPick.id || '' });
+            localStorage.setItem('qarar2.acct.pending', pk);
+            localStorage.setItem('qarar2.acct.activity', pk);
           } catch (eA) {}
           $('codeBox').textContent = rc;
           $('codeDone').onclick = function () { setSession({ email: email, name: name }, true); location.reload(); };
           pane('pane-code');
           busy(btn, false);
         });
-      }).catch(function (ex) { err.textContent = (window.__qAuthErr ? window.__qAuthErr(ex) : ex.message); busy(btn, false); });
+      }).catch(function (ex) { err.textContent = userMsg(ex); busy(btn, false); });
     };
 
     $('formReset').onsubmit = function (e) {
@@ -237,7 +257,7 @@
             return put({ email: u.email, name: u.name, salt: salt, hash: h, iter: ITER, rec: rh, created: u.created, resetAt: new Date().toISOString() });
           }).then(function () { err.style.color = '#48D597'; err.textContent = 'اتغيرت. تقدر تدخل بكلمة السر الجديدة.'; setTimeout(function () { err.textContent = ''; err.style.color = ''; pane('pane-login'); $('liEmail').value = email; }, 1200); });
         });
-      }).catch(function (ex) { err.textContent = (window.__qAuthErr ? window.__qAuthErr(ex) : ex.message); }).then(function () { busy(btn, false); });
+      }).catch(function (ex) { err.textContent = userMsg(ex); }).then(function () { busy(btn, false); });
     };
   }
 
