@@ -124,7 +124,7 @@
     try { stockN = ((window.QD.load() || {}).items || []).length; } catch (e) { stockN = 0; }
     var emptyBanner = (posN || !stockN) ? '' :
       '<div class="panel" style="padding:14px;margin-bottom:12px;border-color:rgba(194,65,12,.35)"><b>الكاشير لسه مفيهوش أصناف</b>' +
-      '<div style="font-size:12.5px;color:var(--text-2);margin-top:4px;line-height:1.7">عندك <b>' + fmt(stockN) + '</b> صنف في المخزون، بس كتالوج الكاشير فاضي — يعني أي باركود هتقوله «الصنف مش موجود». استوردهم مرة واحدة.</div>' +
+      '<div style="font-size:0.78125rem;color:var(--text-2);margin-top:4px;line-height:1.7">عندك <b>' + fmt(stockN) + '</b> صنف في المخزون، بس كتالوج الكاشير فاضي — يعني أي باركود هتقوله «الصنف مش موجود». استوردهم مرة واحدة.</div>' +
       '<button class="btn primary" id="qsImport" style="margin-top:10px">استورد أصناف المخزون (' + fmt(stockN) + ')</button></div>';
     return head('كاشير', 'بيع من شاشة واحدة: باركود · بحث · عميل نقدي افتراضي · F2 للباركود · F4 للحفظ · F8 للمسح') +
       emptyBanner +
@@ -135,11 +135,11 @@
       '<label><div class="fl">العميل</div><input class="input" id="qsClient" value="عميل نقدي"></label>' +
       '<label><div class="fl">الدفع</div><select class="input" id="qsMethod"><option>كاش</option><option>كارت</option><option>تحويل</option><option>آجل</option></select></label>' +
       '<label><div class="fl">ضريبة % (اختياري)</div><input class="input num" id="qsVat" inputmode="decimal" placeholder="سيبه فاضي لو مفيش"></label></div>' +
-      '<div style="font-size:11.5px;color:var(--text-2);margin-top:6px">الضريبة سطر منفصل في الفاتورة — مش بتتضاف على سعر الصنف. سيبها فاضية والفواتير تفضل زي ما هي.</div>' +
+      '<div style="font-size:0.71875rem;color:var(--text-2);margin-top:6px">الضريبة سطر منفصل في الفاتورة — مش بتتضاف على سعر الصنف. سيبها فاضية والفواتير تفضل زي ما هي.</div>' +
       '<div id="qsMsg" class="qdate-hint"></div>' +
       '<table class="q-numrtl" style="margin-top:10px"><thead><tr><th>الصنف</th><th>كمية</th><th>سعر</th><th>إجمالي</th><th></th></tr></thead><tbody id="qsRows"></tbody></table>' +
       '<div class="qCashTotals" style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">' +
-      '<div style="font-size:20px;font-weight:700">الإجمالي: <span id="qsTotal">0 ج</span></div>' +
+      '<div style="font-size:1.25rem;font-weight:700">الإجمالي: <span id="qsTotal">0 ج</span></div>' +
       '<div style="display:flex;gap:8px"><button class="btn sm ghost" id="qsClear">مسح</button>' +
       '<button class="btn sm primary" id="qsSave">حفظ الفاتورة (F4)</button></div></div>' +
       '<div id="qsLast" class="qm-note" style="margin-top:10px"></div></div>';
@@ -157,7 +157,7 @@
     }).join('');
     var rcvRows = rcv.map(function (r) {
       var late = num(r.oldestDays) >= 30;
-      return '<tr><td>' + esc(r.client) + (r.count > 1 ? ' <span style="font-size:10.5px;color:var(--text-2)">(' + fmt(r.count) + ' فاتورة)</span>' : '') + '</td>' +
+      return '<tr><td>' + esc(r.client) + (r.count > 1 ? ' <span style="font-size:0.65625rem;color:var(--text-2)">(' + fmt(r.count) + ' فاتورة)</span>' : '') + '</td>' +
         '<td class="num" style="color:' + (late ? 'var(--red)' : 'inherit') + '">' + (r.oldestDays == null ? '—' : (r.oldestDays === 0 ? 'النهاردة' : 'من ' + fmt(r.oldestDays) + ' يوم')) + '</td>' +
         '<td class="num">' + money(r.due) + '</td></tr>';
     }).join('');
@@ -215,10 +215,21 @@
         '<label><div class="fl">مدة المرتجع (يوم)</div><input class="input num" id="wRet" value="' + fmt(st.returnDays) + '"></label></div>' +
         '<button class="btn sm primary" id="wNext" style="margin-top:10px">التالي: استيراد الأصناف</button>';
     } else if (step === 2) {
-      body = '<div class="qm-note">الخطوة 2 من 4 — الصق أصنافك من إكسل (الاسم، الباركود، سعر البيع، سعر الشراء، الرصيد)</div>' +
+      body = '<div class="qm-note">الخطوة 2 من 4 — ضيف أصنافك واحد واحد، أو الصقهم من إكسل</div>' +
+        '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
+        '<button class="btn sm primary" id="wAddOne">+ ضيف صنف</button>' +
+        '<button class="btn sm ghost" id="wNext2">التالي: الأرصدة الافتتاحية</button></div>' +
+        '<div id="wOne" style="display:none;margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:10px">' +
+        '<div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;align-items:end">' +
+        '<label><div class="fl">اسم الصنف</div><input class="input" id="wIName" placeholder="مثال: سكر ناعم"></label>' +
+        '<label><div class="fl">سعر البيع (ج)</div><input class="input num" id="wIPrice" inputmode="decimal" placeholder="0"></label>' +
+        '<label><div class="fl">الرصيد</div><input class="input num" id="wIStock" inputmode="decimal" placeholder="0"></label></div>' +
+        '<div style="display:flex;gap:10px;margin-top:8px;align-items:center;flex-wrap:wrap"><button class="btn sm primary" id="wISave">حفظ الصنف</button>' +
+        '<span id="wICount" class="qdate-hint"></span></div></div>' +
+        '<details style="margin-top:12px"><summary style="cursor:pointer;font-size:0.8125rem;color:var(--text-2)">أو الصق أصنافك من إكسل</summary>' +
         '<textarea class="input" id="wImp" style="height:110px;width:100%;margin-top:8px" placeholder="اسم الصنف,الباركود,سعر البيع,سعر الشراء,الرصيد"></textarea>' +
-        '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm primary" id="wDoImp">استورد</button>' +
-        '<button class="btn sm ghost" id="wSkip">اتخطى الخطوة دي</button></div><div id="wMsg" class="qdate-hint"></div>';
+        '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm primary" id="wDoImp">استورد</button></div></details>' +
+        '<div id="wMsg" class="qdate-hint"></div>';
     } else if (step === 3) {
       var op = S.opening();
       body = '<div class="qm-note">الخطوة 3 من 4 — الأرصدة الافتتاحية (اللي موجود في الخزنة والبنك وعلينا وعلينا للناس)</div>' +
@@ -251,7 +262,28 @@
           if (!r.ok) { q('#wMsg').textContent = r.msg; q('#wMsg').className = 'qdate-hint bad'; return; }
           go(3);
         };
-        if (q('#wSkip')) q('#wSkip').onclick = function () { go(3); };
+        if (q('#wNext2')) q('#wNext2').onclick = function () { go(3); };
+        if (q('#wAddOne')) q('#wAddOne').onclick = function () {
+          var box = q('#wOne');
+          box.style.display = box.style.display === 'none' ? 'block' : 'none';
+          if (box.style.display === 'block') { try { q('#wIName').focus(); } catch (e) {} }
+        };
+        if (q('#wISave')) q('#wISave').onclick = function () {
+          var nm = String(q('#wIName').value || '').trim();
+          var msg = q('#wMsg');
+          if (!nm) { msg.textContent = 'اكتب اسم الصنف الأول.'; msg.className = 'qdate-hint bad'; q('#wIName').focus(); return; }
+          if (!window.QItems || !window.QItems.add) { msg.textContent = 'إضافة الأصناف مش متاحة دلوقتي.'; msg.className = 'qdate-hint bad'; return; }
+          var pr = num(q('#wIPrice').value), stk = num(q('#wIStock').value);
+          if (!(pr > 0)) { msg.textContent = 'اكتب سعر بيع أكبر من صفر.'; msg.className = 'qdate-hint bad'; q('#wIPrice').focus(); return; }
+          var r = window.QItems.add({ name: nm, priceRetail: pr, price: pr, cost: 0, stock: stk });
+          if (!r.ok) { msg.textContent = r.msg || 'الصنف ماتحفظش.'; msg.className = 'qdate-hint bad'; return; }
+          q('#wIName').value = ''; q('#wIPrice').value = ''; q('#wIStock').value = '';
+          var n = (window.QItems.list() || []).length;
+          msg.textContent = 'تم — «' + nm + '» اتضاف. عندك ' + n + ' صنف.';
+          msg.className = 'qdate-hint ok';
+          q('#wICount').textContent = 'أصنافك: ' + n;
+          q('#wIName').focus();
+        };
         if (q('#wNext3')) q('#wNext3').onclick = function () {
           S.opening({ cash: num(q('#wCash').value), bank: num(q('#wBank').value), receivables: num(q('#wRec').value), payables: num(q('#wPay').value), at: new Date().toISOString() });
           go(4);
