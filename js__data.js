@@ -110,6 +110,51 @@
     return { items: [], orders: [], suppliers: [], customers: [], expenses: [], projects: [], team: [], branches: [],
       blank: true, demo: false, corrupt: true, created: new Date().toISOString() };
   }
+  /* ===== حساب لكل مستخدم: بيانات كل حساب على الجهاز لوحده =====
+     الجهاز الواحد ممكن يبقى فيه أكتر من حساب (حساب صاحب المحل، حساب تجربة، نسخة العيلة).
+     القاعدة: الحساب الجديد يفتح فاضي، والحساب القديم ما يخسرش حاجته — بنحفظ نسخة كل حساب
+     تحت مفتاحه (qarar2.data.v1.acct.<email>) ونرجّعها أول ما يدخل تاني. */
+  function sessEmail() {
+    try {
+      var s = window.QAuth && window.QAuth.session ? window.QAuth.session() : null;
+      return s && s.email ? String(s.email).toLowerCase() : '';
+    } catch (e) { return ''; }
+  }
+  function acctKey(e) { return 'qarar2.data.v1.acct.' + e; }
+  function readAcct(e) { try { var r = localStorage.getItem(acctKey(e)); return r ? JSON.parse(r) : null; } catch (x) { return null; } }
+  function writeAcct(e, D) { if (!e || !D || typeof D !== 'object') return; try { localStorage.setItem(acctKey(e), JSON.stringify(D)); } catch (x) {} }
+  function ownerOf(D) { return D && D.owner ? String(D.owner).toLowerCase() : ''; }
+  function hasRows(D) {
+    if (!D || typeof D !== 'object') return false;
+    return !!((D.items || []).length || (D.orders || []).length || (D.customers || []).length ||
+      (D.suppliers || []).length || (D.expenses || []).length || (D.projects || []).length || (D.team || []).length);
+  }
+  /* بنأرشف أي مستند قبل ما نكتب فوقه، عشان حساب تاني ما يخسرش بياناته */
+  function park(D) { if (hasRows(D)) writeAcct(ownerOf(D) || 'guest', D); }
+
+  /* دخول أو حساب جديد: نأرشف اللي على الجهاز، وبعدين نجيب بيانات الحساب ده أو نبدأ فاضي.
+     fresh = حساب جديد اتعمل دلوقتي: يفتح فاضي دايمًا. */
+  function beginAccount(email, fresh) {
+    var e = String(email || sessEmail() || '').toLowerCase();
+    var cur = null;
+    try { cur = store() ? store().read() : null; } catch (x) {}
+    var o = ownerOf(cur);
+    if (cur && (fresh || (o && o !== e))) park(cur);
+    /* المستند اللي على الجهاز لو هو بتاع الحساب ده، هو بياناته — ما نضيّعوش */
+    if (!fresh && cur && (!o || o === e) && hasRows(cur)) {
+      cur.owner = e;
+      writeAcct(e, cur);
+      try { if (store()) store().write(cur); } catch (x) {}
+      return cur;
+    }
+    var mine = fresh ? null : (e ? readAcct(e) : null);
+    var d = (mine && validDoc(mine) && hasRows(mine)) ? mine : blankDoc();
+    d.owner = e;
+    try { if (store()) store().write(d); else localStorage.setItem('qarar2.' + KEY, JSON.stringify(d)); } catch (x) {}
+    if (!(mine && hasRows(mine))) { try { if (window.QStore && window.QStore.setKv) window.QStore.setKv('quickstart.demo', null); } catch (x) {} }
+    return d;
+  }
+
   function load() {
     var raw = null, bad = false;
     try {
@@ -124,8 +169,21 @@
     if (!bad && raw != null && !validDoc(raw)) bad = true;
     if (bad) return corruptState(raw);
     if (raw) {
-      try { if (store()) store().write(raw); } catch (e) {}
-      return raw;
+      var e = sessEmail(), o = ownerOf(raw);
+      if (e && o && o !== e) {
+        /* المستند اللي على الجهاز بتاع حساب تاني: نأرشفه ونفتح بيانات الحساب ده أو نبدأ فاضي */
+        park(raw);
+        var mine = readAcct(e);
+        raw = (mine && validDoc(mine) && hasRows(mine)) ? mine : null;
+        if (raw) raw.owner = e;
+      } else if (e && !o) {
+        raw.owner = e;      /* مستند قديم من غير مالك: بيتحسب لصاحب الجلسة الحالية */
+        writeAcct(e, raw);
+      }
+      if (raw) {
+        try { if (store()) store().write(raw); } catch (e2) {}
+        return raw;
+      }
     }
     /* مفيش بيانات خالص: التطبيق يفتح فاضي — المستخدم يسجل كل حاجاته بنفسه */
     var d = blank();
@@ -135,6 +193,7 @@
   /* الحفظ بيرجع true/false. لو فشل: العملية بتفشل بصوت عالي — مفيش نجاح كداب */
   function save(D) {
     var ok = true, err = null;
+    try { var oe = sessEmail(); if (oe && D && typeof D === 'object') D.owner = oe; } catch (x0) {}
     try {
       if (store()) ok = store().write(D) !== false;
       else localStorage.setItem('qarar2.' + KEY, JSON.stringify(D));
@@ -152,9 +211,12 @@
     return true;
   }
   /* داتاسِت فاضي: بعد مسح البيانات التجريبية التطبيق بيفضل فاضي لحد ما المستخدم يدخل بياناته */
-  function blank() {
-    var d = { profile: null, items: [], orders: [], suppliers: [], customers: [], expenses: [],
+  function blankDoc() {
+    return { profile: null, owner: sessEmail(), items: [], orders: [], suppliers: [], customers: [], expenses: [],
       projects: [], team: [], branches: [], blank: true, demo: false, created: new Date().toISOString() };
+  }
+  function blank() {
+    var d = blankDoc();
     try { if (store()) store().write(d); else localStorage.setItem('qarar2.' + KEY, JSON.stringify(d)); } catch (e) {}
     return d;
   }
@@ -272,5 +334,5 @@
     };
   }
 
-  window.QD = { load: load, save: save, reset: reset, blank: blank, metrics: metrics, todayISO: todayISO, salesRows: salesRows };
+  window.QD = { load: load, save: save, reset: reset, blank: blank, blankDoc: blankDoc, beginAccount: beginAccount, owner: ownerOf, metrics: metrics, todayISO: todayISO, salesRows: salesRows };
 })();
