@@ -105,8 +105,37 @@
   }
   function busy(btn, on, label) { btn.disabled = on; btn.textContent = on ? (label || '…') : btn.dataset.label; }
 
+  /* زرار «انسخ الكود» على شاشة الحساب الجديد — الكود ده الطريقة الوحيدة للاسترجاع */
+  function copyCode() {
+    var box = $('codeBox'), btn = $('codeCopy');
+    var txt = String((box && box.textContent) || '').trim();
+    function done(ok) {
+      if (!btn) return;
+      btn.textContent = ok ? 'اتنسخ ✓' : 'مش قادر أنسخ — حدد الكود بإيدك';
+      setTimeout(function () { btn.textContent = btn.dataset.label || 'انسخ الكود'; }, 2600);
+    }
+    function fallback() {
+      try {
+        var r = document.createRange();
+        r.selectNodeContents(box);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        var ok = document.execCommand('copy');
+        sel.removeAllRanges();
+        done(ok);
+      } catch (e) { done(false); }
+    }
+    if (!txt || txt === '—') { done(false); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { done(true); }, fallback);
+    } else fallback();
+  }
+
   function boot() {
     ['liBtn', 'suBtn', 'reBtn'].forEach(function (id) { $(id).dataset.label = $(id).textContent; });
+    var ccp = $('codeCopy');
+    if (ccp) { ccp.dataset.label = ccp.textContent; ccp.onclick = copyCode; }
     if (window.QIDs) {
       var card = document.querySelector('.auth-card');
       if (card) card.insertAdjacentHTML('beforeend', window.QIDs.loginPane());
@@ -152,6 +181,8 @@
         return derive(pass, u.salt).then(function (h) {
           if (h !== u.hash) throw new Error('كلمة السر غلط.');
           setSession(u, true);
+          /* بيانات كل حساب لوحدها على الجهاز: نفتح بيانات الحساب ده (أو فاضي لو أول مرة) */
+          try { if (window.QD && window.QD.beginAccount) window.QD.beginAccount(u.email); } catch (eA) {}
           try {
             if (u.activity) { var Dl = window.QD.load(); Dl.profile = Dl.profile || {}; if (!Dl.profile.activity) { Dl.profile.activity = u.activity; Dl.profile.typeId = u.typeId || ''; window.QD.save(Dl); } }
           } catch (e3) {}
@@ -178,6 +209,8 @@
         return derive(p1, salt).then(function (h) { return derive(rc, salt).then(function (rh) {
           return put({ email: email, name: name, salt: salt, hash: h, iter: ITER, rec: rh, activity: actPick.name, typeId: actPick.id, created: new Date().toISOString() });
         }); }).then(function () {
+          /* حساب جديد = بيانات فاضية: بنأرشف اللي على الجهاز (لو فيه) وبنبدأ من الأول */
+          try { if (window.QD && window.QD.beginAccount) window.QD.beginAccount(email, true); } catch (eA) {}
           /* النشاط بيتكتب في بيانات المحل من أول لحظة، عشان الشاشات تتبني عليه */
           try { var Dd = window.QD.load(); Dd.profile = Dd.profile || {}; Dd.profile.activity = actPick.name; Dd.profile.typeId = actPick.id || ''; window.QD.save(Dd); } catch (e2) {}
           $('codeBox').textContent = rc;
