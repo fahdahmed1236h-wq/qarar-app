@@ -130,18 +130,18 @@ td.num,th.num{text-align:left}
 .kpis.top>.kpi:first-child{border:var(--hero-border);box-shadow:var(--hero-glow)}
 .kpis.top>.kpi:before{opacity:.25}
 .kpis.top>.kpi:first-child:before{opacity:1;background:linear-gradient(90deg,transparent,var(--primary),transparent);height:2px}
-.kpi .k .mono{font-size:11px;letter-spacing:0;text-transform:none;color:var(--text-2);font-family:var(--font)}
+.kpi .k .mono{font-size:0.6875rem;letter-spacing:0;text-transform:none;color:var(--text-2);font-family:var(--font)}
 .kpi .d{font-size:var(--f-sub);color:var(--text-2)}
 
 /* الأيقونات: 18px بلون ثانوي، واللون يروح للرقم والتغير */
 .mod .ico{width:26px;height:26px;background:transparent;border:0;color:var(--text-2)}
 .mod .ico svg{width:18px;height:18px;height:18px}
-.mod .ico span{font-size:18px;line-height:1}
+.mod .ico span{font-size:1.125rem;line-height:1}
 .mod .stats div b{color:var(--text);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:embed;display:inline-block}
 .mod .foot .go{color:var(--primary-text)}
 
 /* الأزرار: الأساسي بلون --primary، والأكسنت للتنبيه بس */
-.btn{background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:var(--radius-sm);font-size:13.5px;font-weight:600}
+.btn{background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:var(--radius-sm);font-size:0.84375rem;font-weight:600}
 .btn:hover{background:var(--surface-2);filter:brightness(1.08)}
 .btn.primary{background:var(--primary);border-color:transparent;color:var(--btn-text);box-shadow:none}
 .btn.primary:hover{filter:brightness(1.06)}
@@ -158,15 +158,15 @@ td.num,th.num{text-align:left}
 .chip.gold{border-color:var(--border);background:var(--surface-2);color:var(--text)}
 .chip.teal{border-color:var(--border);background:var(--surface-2);color:var(--primary-text)}
 .chip.red{border-color:var(--border);background:var(--surface-2);color:var(--danger-text)}
-.tag{border-radius:999px;font-size:10.5px;border:1px solid var(--border);color:var(--text-2)}
+.tag{border-radius:999px;font-size:0.65625rem;border:1px solid var(--border);color:var(--text-2)}
 /* الحالة مش باللون لوحده: أيقونة + كلمة في كل شارة */
 .tag{display:inline-flex;align-items:center;gap:5px}
 .tag.ok{color:var(--success-text);border-color:var(--border);background:transparent}
-.tag.ok:before{content:"✓";font-size:11px;line-height:1;opacity:.9}
+.tag.ok:before{content:"✓";font-size:0.6875rem;line-height:1;opacity:.9}
 .tag.warn{color:var(--warning-text);border-color:var(--border);background:transparent}
-.tag.warn:before{content:"!";font-weight:700;font-size:11px;line-height:1;width:12px;height:12px;border-radius:50%;display:inline-grid;place-items:center;border:1px solid currentColor}
+.tag.warn:before{content:"!";font-weight:700;font-size:0.6875rem;line-height:1;width:12px;height:12px;border-radius:50%;display:inline-grid;place-items:center;border:1px solid currentColor}
 .tag.bad{color:var(--danger-text);border-color:var(--border);background:transparent}
-.tag.bad:before{content:"✕";font-size:10px;line-height:1}
+.tag.bad:before{content:"✕";font-size:0.625rem;line-height:1}
 
 /* الجداول */
 table{font-size:var(--f-table)}
@@ -192,7 +192,7 @@ tbody tr.sel td{background:var(--primary-soft);box-shadow:inset -3px 0 0 var(--p
 .crumb b{color:var(--text)}
 
 /* الفواصل الصغيرة */
-.delta{border-radius:999px;border:1px solid var(--border);font-family:var(--font);font-size:11px;padding:1px 7px}
+.delta{border-radius:999px;border:1px solid var(--border);font-family:var(--font);font-size:0.6875rem;padding:1px 7px}
 .delta.up{color:var(--success-text);background:transparent}
 .delta.down{color:var(--danger-text);background:transparent}
 .bar{background:var(--surface-2)}
@@ -207,7 +207,7 @@ tbody tr.sel td{background:var(--primary-soft);box-shadow:inset -3px 0 0 var(--p
 .theme-switch .t1 i{background:linear-gradient(135deg,#0A1128 50%,#00C896 50%)}
 .theme-switch .t2 i{background:linear-gradient(135deg,#071A16 50%,#1ED6A5 50%)}
 .theme-switch .t3 i{background:linear-gradient(135deg,#F6F1E7 50%,#0A7C66 50%)}
-.theme-switch .lbl{font-size:11px;color:var(--text-2);padding:0 6px 0 2px}
+.theme-switch .lbl{font-size:0.6875rem;color:var(--text-2);padding:0 6px 0 2px}
 
 /* ===== إلغاء ألوان الكروت القديمة: اللون يروح للرقم والتغير بس ===== */
 .kpi[class*="tone-"]{background:var(--surface)!important;border-color:var(--border)!important}
@@ -215,7 +215,7 @@ tbody tr.sel td{background:var(--primary-soft);box-shadow:inset -3px 0 0 var(--p
 .kpis.top .kpi[class*="tone-"] .v{text-shadow:none!important}
 .mod[data-go] .ico,.mod .ico{background:transparent!important;border-color:transparent!important;color:var(--text-2)!important;width:26px!important;height:26px!important;flex:0 0 26px!important;border-radius:0!important}
 .mod[data-go] .ico .ic,.mod .ico .ic{width:18px!important;height:18px!important}
-.mod[data-go] .ico span{font-size:18px!important;line-height:1}
+.mod[data-go] .ico span{font-size:1.125rem!important;line-height:1}
 .mod:hover .ico{color:var(--primary-text)!important}
 /* الزرار الأساسي بلون --primary ونصه --on-primary */
 .btn.primary,.btn.primary:hover{color:var(--on-primary)}
@@ -239,7 +239,7 @@ tbody tr.sel td{background:var(--primary-soft);box-shadow:inset -3px 0 0 var(--p
   .rcp-card .btn,.rcp-card a.btn{display:none!important}
   .rcp table td{color:#000}
 }
-.daybtn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);font-size:11.5px;cursor:pointer}
+.daybtn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);font-size:0.71875rem;cursor:pointer}
 .daybtn:hover{color:var(--text)}
 .theme-picker{display:flex;gap:10px;flex-wrap:wrap}
 .tcard{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:12px 14px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--surface-2);color:var(--text);cursor:pointer;min-width:150px}
@@ -248,8 +248,8 @@ tbody tr.sel td{background:var(--primary-soft);box-shadow:inset -3px 0 0 var(--p
 .tcard .sw.t1{background:linear-gradient(90deg,#0A1128 50%,#00C896 50%)}
 .tcard .sw.t2{background:linear-gradient(90deg,#071A16 50%,#1ED6A5 50%)}
 .tcard .sw.t3{background:linear-gradient(90deg,#F6F1E7 50%,#0A7C66 50%)}
-.tcard b{font-size:13px}
-.tcard span{font-size:11px;color:var(--text-2)}
+.tcard b{font-size:0.8125rem}
+.tcard span{font-size:0.6875rem;color:var(--text-2)}
 
 /* زمردي: الدهبي خط 1px فوق كارت الرقم البطل بس */
 [data-theme="emerald"] .kpis.top>.kpi:first-child{position:relative;box-shadow:var(--glow);border-color:var(--border)}
@@ -261,11 +261,11 @@ tbody tr.sel td{background:var(--primary-soft);box-shadow:inset -3px 0 0 var(--p
 .kpis.top{grid-template-columns:repeat(6,1fr)}
 .kpis.top>.kpi:first-child{grid-column:span 2;background:var(--surface-2)!important}
 .kpis.top>.kpi:not(:first-child){grid-column:span 1}
-.kpis.top>.kpi:first-child .v{font-size:40px!important;line-height:1.05}
+.kpis.top>.kpi:first-child .v{font-size:2.5rem!important;line-height:1.05}
 .kpis.top>.kpi:not(:first-child){background:var(--surface)!important}
-.kpis.top>.kpi:not(:first-child) .v{font-size:24px!important}
+.kpis.top>.kpi:not(:first-child) .v{font-size:1.5rem!important}
 /* سهم الوحدة بدل «افتح» */
-.mod .foot .arrow{color:var(--text-3);font-size:14px;transition:.15s}
+.mod .foot .arrow{color:var(--text-3);font-size:0.875rem;transition:.15s}
 .mod:hover .foot .arrow{color:var(--text-2);transform:translateX(-2px)}
 /* شارات الخطورة: خلفية شفافة مش مليانة */
 .tag.bad,.chip.red{background:rgba(242,109,109,.14)!important;color:var(--danger-text)!important;border-color:rgba(242,109,109,.3)!important}
@@ -279,7 +279,7 @@ tbody tr.sel td{background:var(--primary-soft);box-shadow:inset -3px 0 0 var(--p
 @media (max-width:900px){
   .kpis.top{grid-template-columns:repeat(2,1fr)}
   .kpis.top>.kpi:first-child{grid-column:span 2}
-  .kpis.top>.kpi:first-child .v{font-size:32px!important}
+  .kpis.top>.kpi:first-child .v{font-size:2rem!important}
 }
 
 /* الشريط الجانبي داكن في كل الثيمات — المحتوى هو اللي فاتح (المحل بيشتغل عليه طول اليوم) */
