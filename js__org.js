@@ -16,12 +16,19 @@
   function empDb() { var d = load('org.employees', { items: [] }); d.items = d.items || []; return d; }
   function workDb() { var d = load('org.work', { items: [] }); d.items = d.items || []; return d; }
 
+  /* عزل الفروع: طلب فرع معيّن بيرجّع بتاعه بس (السجلات القديمة من غير فرع بتتنسِب للرئيسي وقت الترحيل) */
+  function empBranch(e) { try { return window.QScope ? window.QScope.idOf(e) : (e && (e.bid || e.branchId)) || ''; } catch (x) { return (e && e.bid) || ''; } }
+  /* الفرع النشط: '' = فرعك الحالي (أو الكل لو مفيش فرع نشط) · '*' = كل الفروع */
+  function activeBranch() { try { return window.QScope ? window.QScope.active() : ''; } catch (e) { return ''; } }
+  function scopeBid(bid) { return bid === '*' ? '' : (bid || activeBranch()); }
   function employees(bid) {
-    return empDb().items.filter(function (e) { return !bid || e.bid === bid || !e.bid; });
+    var b = scopeBid(bid);
+    return empDb().items.filter(function (e) { return !b || empBranch(e) === b; });
   }
   function work(bid) {
-    return workDb().items.filter(function (w) { return !bid || w.bid === bid || !w.bid; })
-      .sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+    var b = scopeBid(bid);
+    return workDb().items.filter(function (w) { return !b || empBranch(w) === b; })
+      .sort(function (a, b2) { return new Date(b2.at) - new Date(a.at); });
   }
   /* التوثيق اللي مكسب الموظفين بيعتمد عليه */
   function loadFor(bid) { return { employees: employees(bid), work: work(bid), clients: clients() }; }
@@ -48,7 +55,8 @@
       commissionPct: num(o.commissionPct), phone: o.phone || '', hire: o.hire || '',
       status: o.status || 'شغال', active: (o.status || 'شغال') !== 'مشي',
       shift: o.shift || 'شيفت واحد', shiftFrom: o.shiftFrom || '٩:٠٠ ص', shiftTo: o.shiftTo || '٥:٠٠ م',
-      workdays: o.workdays || 'السبت — الخميس', at: nowIso() };
+      workdays: o.workdays || 'السبت — الخميس', at: nowIso(),
+      bid: (window.QScope ? (window.QScope.match(o.bid) || window.QScope.current()) : String(o.bid || '')) };
     d.items.push(rec); save('org.employees', d);
     return { ok: true, emp: rec };
   }
