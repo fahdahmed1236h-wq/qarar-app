@@ -181,6 +181,17 @@
       try { if (window.QSync && window.QSync.detach) window.QSync.detach(); } catch (x) {}
       var mineState = null;
       try { mineState = e ? JSON.parse(localStorage.getItem(acctStateKey(e)) || 'null') : null; } catch (x) {}
+      /* هجرة: بيانات النسخة القديمة (من غير مالك) بتتربط بأول حساب بيدخل — صاحبها الأصلي —
+         وبتتشال من المخزن العام عشان ما تبانش لحساب تاني */
+      if (!mineState && !fresh) {
+        try {
+          var legacyState = JSON.parse(localStorage.getItem(acctStateKey('guest')) || 'null');
+          if (legacyState) {
+            mineState = legacyState;
+            try { localStorage.setItem(acctStateKey(e), JSON.stringify(legacyState)); localStorage.removeItem(acctStateKey('guest')); } catch (x2) {}
+          }
+        } catch (x3) {}
+      }
       restoreState(mineState || {});
       cur = null;
       try { cur = store() ? store().read() : null; } catch (x) {}
@@ -229,13 +240,29 @@
       }
       if (raw) {
         try { if (store()) store().write(raw); } catch (e2) {}
+        applyPending(raw);
         return raw;
       }
     }
     /* مفيش بيانات خالص: التطبيق يفتح فاضي — المستخدم يسجل كل حاجاته بنفسه */
     var d = blank();
     try { if (store()) store().write(d); else localStorage.setItem('qarar2.' + KEY, JSON.stringify(d)); } catch (e) {}
+    applyPending(d);
     return d;
+  }
+  /* النشاط اللي اتختار وقت الدخول/التسجيل بيتكتب في مستند الحساب بعد إعادة التحميل */
+  function applyPending(D) {
+    try {
+      var p = JSON.parse(localStorage.getItem('qarar2.acct.pending') || 'null');
+      if (!p || !p.email || !D) return;
+      if (sessEmail() && String(p.email).toLowerCase() !== sessEmail()) return;
+      if (p.activity) {
+        D.profile = D.profile || {};
+        if (!D.profile.activity) { D.profile.activity = p.activity; D.profile.typeId = p.typeId || ''; }
+      }
+      localStorage.removeItem('qarar2.acct.pending');
+      try { if (store()) store().write(D); } catch (e2) {}
+    } catch (e) {}
   }
   /* الحفظ بيرجع true/false. لو فشل: العملية بتفشل بصوت عالي — مفيش نجاح كداب */
   function save(D) {
