@@ -17,7 +17,18 @@
   var w = { step: 0, profile: {}, items: [], suppliers: [], customers: [], expenses: { rent: '', salary: '', bills: '', other: '' } };
 
   function key(s) { return 'qarar2.setup.' + ((s && s.email) || 'local'); }
-  function needed(s) { try { return localStorage.getItem(key(s)) !== 'done'; } catch (e) { return true; } }
+  function needed(s) {
+    try {
+      if (localStorage.getItem(key(s)) === 'done') return false;
+      /* حساب فيه بيانات فعلية مش محتاج معالج الإعداد يفتح فوقه كل مرة */
+      var D = window.QD && window.QD.load ? window.QD.load() : null;
+      if (D && ((D.items || []).length || (D.orders || []).length || (D.customers || []).length || (D.profile && D.profile.activity))) {
+        try { localStorage.setItem(key(s), 'done'); } catch (e2) {}
+        return false;
+      }
+      return true;
+    } catch (e) { return true; }
+  }
   function loadDraft() {
     try { var r = localStorage.getItem(DRAFT); if (r) { var o = JSON.parse(r); if (o && typeof o.step === 'number') { w = o; return; } } } catch (e) {}
     // مفيش درافت: بنبدأ من بيانات المحل الموجودة عشان الملخص ما يطلعش أصفار وبيانات موجودة
