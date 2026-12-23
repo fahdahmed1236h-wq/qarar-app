@@ -265,7 +265,7 @@
     try { return window.QD ? window.QD.load() : {}; } catch (e) { return {}; }
   }
   function employeesRows() {
-    try { if (window.QOps && window.QOps.employees) return window.QOps.employees('') || []; } catch (e) {}
+    try { if (window.QOps && window.QOps.employees) return window.QOps.employees('*') || []; } catch (e) {}
     return store().items;
   }
   function profitUnit(it) { return r2(num(it.price) - num(it.cost)); }
