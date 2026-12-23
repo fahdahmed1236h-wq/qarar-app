@@ -7,7 +7,8 @@
   var CUR = 'qarar2.acct.current';
   var FRESH = 'qarar2.acct.fresh';
   var P = 'qarar2.acct.';
-  var DEVICE = ['qarar2.session', 'qarar2.idsession', 'qarar2.theme', 'qarar2.theme2', 'qarar2.nav.closed'];
+  var DEVICE = ['qarar2.session', 'qarar2.idsession', 'qarar2.theme', 'qarar2.theme2', 'qarar2.nav.closed',
+    'qarar2.sync.cfg', 'qarar2.sync.meta', 'qarar2.sync.out', 'qarar2.sync.pre', 'qarar2.sync.dev'];
   function isDevice(k) {
     if (k.indexOf(P) === 0) return true;
     for (var i = 0; i < DEVICE.length; i++) if (k === DEVICE[i]) return true;
