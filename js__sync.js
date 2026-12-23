@@ -18,6 +18,7 @@
   /* مفاتيح بتاعة الجهاز نفسه (سجلات، ترخيص، كاش) — مش بتتزامن.
      اللي بيتزامن: الفواتير، الأصناف، العملاء، المصروفات، الخزنة، الرواتب، الموظفين، الإعدادات. */
   var DENY = ['session', 'idsession', 'theme', 'nav.', 'sync.', 'backup', 'snapshot',
+    'data.v1.acct.', 'acct.',
     'migrated', 'setup.', 'fixdigits', 'media.report', 'clock.', 'lastplan', 'brief',
     'prejoin', 'ids.v1', 'audit', 'security', 'license', 'sub.', 'extras', 'migrate',
     'cmdlog', 'wizard', 'typeperms', 'report', 'democleared', 'refresh', 'catalog.index',
@@ -220,6 +221,9 @@
     }
     return -1;
   }
+  function sessEmailNow() {
+    try { var s = jp(lsGet('qarar2.session')); return s && s.email ? String(s.email).toLowerCase() : ''; } catch (e) { return ''; }
+  }
   function applyRow(row) {
     var key = NS + row.k;
     var raw = lsGet(key);
@@ -246,6 +250,12 @@
         else doc[c] = [row.v];
         changed++;
       }
+    }
+    /* المستند اللي جاي من المتجر بيبقى مستند الحساب اللي على الجهاز ده —
+       من غير كده التطبيق يشوف صاحب مختلف ويأرشفه ويفتح مستند فاضي */
+    if (key === DOC_KEY) {
+      var me = sessEmailNow();
+      if (me && doc.owner !== me) { doc.owner = me; changed++; }
     }
     if (changed) {
       var wasApplying = applying;
@@ -280,6 +290,26 @@
      ينزّل بيانات متجر فيه صنف واحد ما يقعش في الشاشات (metrics بتقرأ customers/orders/items) */
   var DOC_KEY = 'qarar2.data.v1';
   var DOC_ARRAYS = ['items', 'orders', 'suppliers', 'customers', 'expenses', 'projects', 'team', 'branches'];
+  /* بعد التنزيل: المستند اللي نزل بيبقى هو مستند الحساب اللي على الجهاز ده.
+     المشكلة القديمة: المستند بيوصل باسم صاحب المتجر، فالتطبيق يعتبره حساب تاني
+     ويأرشفه ويفتح مستند فاضي — المستخدم يشوف فواتير على كتالوج فاضي. */
+  function adoptDoc() {
+    try {
+      var raw = lsGet(DOC_KEY);
+      var d = raw ? jp(raw) : null;
+      if (!d || typeof d !== 'object') return false;
+      var e = '';
+      try { var s = jp(lsGet('qarar2.session')); e = s && s.email ? String(s.email).toLowerCase() : ''; } catch (x) {}
+      if (!e) return false;
+      var rows = (d.items || []).length + (d.orders || []).length + (d.customers || []).length + (d.suppliers || []).length;
+      d.owner = e;
+      lsSet(DOC_KEY, JSON.stringify(d));
+      lsSet('qarar2.data.v1.acct.' + e, JSON.stringify(d));
+      try { if (window.QAccount && window.QAccount.syncArchive) window.QAccount.syncArchive(); } catch (x2) {}
+      return rows > 0;
+    } catch (x3) { return false; }
+  }
+
   function normalizeDoc() {
     try {
       var raw = lsGet(DOC_KEY);
@@ -619,7 +649,14 @@
             if (res && res.more) { setTimeout(pull, 120); return; }
             applying = false;
             normalizeDoc();
-            if (cb) cb(null, { code: cfg.code, shop: cfg.shop, rev: meta.rev, downloaded: true });
+            var adopted = adoptDoc();
+            /* نسخة الحساب تتحدّث كمان عشان إعادة التحميل تلاقي نفس المستند */
+            try { if (window.QPersist && window.QPersist.flush) window.QPersist.flush('join'); } catch (x4) {}
+            /* الشاشات ات رسمت قبل التنزيل، فبنعيد التحميل مرة واحدة بعد ما كل حاجة اتكتبت
+               عشان المستخدم يشوف أصنافه وفواتيره على طول بدل أصفار */
+            try { saveCfg(); saveMeta(); } catch (x5) {}
+            if (cb) cb(null, { code: cfg.code, shop: cfg.shop, rev: meta.rev, downloaded: true, adopted: adopted });
+            try { setTimeout(function () { try { location.reload(); } catch (x6) {} }, 400); } catch (x7) {}
           });
         })();
       });
