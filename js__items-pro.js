@@ -660,7 +660,13 @@
           out.innerHTML = price(r.price) + ' <span style="font-weight:400;font-size:11px;color:var(--text-2);margin-right:6px">' + esc(r.source) + '</span>';
         };
       },
-      onOk: function () { setTimeout(function () { form(it); }, 60); }
+      onOk: function (h, api) {
+        /* نقفل الكارت بإيدينا الأول، وبعدين نفتح فورم التعديل.
+           return false بيمنع QUI.modal إنه يقفل تاني بعد ما الفورم يفتح (ده اللي كان بيقفله على طول) */
+        try { if (api && api.close) api.close(); } catch (e) {}
+        setTimeout(function () { try { form(it); } catch (e2) {} }, 0);
+        return false;
+      }
     });
   }
 
