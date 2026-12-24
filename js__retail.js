@@ -9,6 +9,7 @@
   var IKEY = 'retail.items', TKEY = 'retail.tx', SKEY = 'retail.stocktakes', SHKEY = 'retail.shifts';
   function load(k, dflt) { try { return window.QStore.kv(k) || dflt; } catch (e) { return dflt; } }
   function save(k, v) { try { window.QStore.setKv(k, v); } catch (e) {} return v; }
+  function r2(v) { return Math.round((Number(v) || 0) * 100) / 100; }
   function num(v) { var n = Number(String(v == null ? '' : v).replace(/[^\d.-]/g, '')); return isFinite(n) ? n : 0; }
   function uid(p) { return p + '-' + String(Date.now()).slice(-6) + String(Math.floor(Math.random() * 90 + 10)); }
   function audit(t, m) { try { if (window.QSec) window.QSec.audit(t, m || {}); } catch (e) {} }
@@ -343,6 +344,45 @@
     audit('مرتجع ' + Math.round(refundable) + ' (' + settle + ' · ' + condition + ') — ' + cn + ' على ' + inv.no, { module: 'retail' });
     return { ok: true, creditNote: rec, cn: rec };
   }
+  /* تحصيل على فاتورة كاشير: الدفعة بتتكتب في الفاتورة نفسها (مصدر الحقيقة)،
+     والحالة والمتبقي بيتحدثوا، والخزنة بتتاخد مرة واحدة بتاج ثابت. */
+  function payInvoice(key, amount, o) {
+    o = o || {};
+    var d = invDb();
+    var q = String(key || '');
+    var inv = d.items.filter(function (x) { return x && (x.id === q || x.no === q); })[0];
+    if (!inv) return { ok: false, msg: 'الفاتورة مش موجودة' };
+    if (inv.status === 'ملغية') return { ok: false, msg: 'الفاتورة ملغية — مينفعش يتسجل عليها دفع' };
+    var due = Math.max(0, r2(num(inv.total) - num(inv.paid)));
+    if (!(due > 0.004)) return { ok: false, msg: 'الفاتورة مدفوعة بالكامل' };
+    var amt = r2(num(amount));
+    if (!(amt > 0)) return { ok: false, msg: 'اكتب مبلغ أكبر من صفر' };
+    if (amt > due) amt = due;
+    inv.payments = inv.payments || [];
+    var method = o.method || 'كاش';
+    inv.payments.push({ at: nowIso(), amount: amt, method: method, by: (meObj() || {}).name || '' });
+    inv.paid = r2(num(inv.paid) + amt);
+    inv.due = Math.max(0, r2(num(inv.total) - num(inv.paid)));
+    inv.status = inv.due <= 0.004 ? 'مدفوعة' : (num(inv.paid) > 0.004 ? 'مدفوعة جزئيًا' : 'غير مدفوعة');
+    inv.closed = inv.due <= 0.004;
+    save('retail.invoices', d);
+    var moved = { ok: false, msg: 'مش مطلوب' };
+    if (o.toCashbox) {
+      try {
+        moved = window.QCashbox.addMove('تحصيل آجل', amt, 'تحصيل فاتورة ' + inv.no + (inv.client ? ' · ' + inv.client : ''),
+          { tag: 'invpay-' + inv.id + '-' + (inv.payments.length - 1) });
+      } catch (e) { moved = { ok: false, msg: String(e && e.message || e) }; }
+    }
+    try {
+      if (inv.client && window.QCRM && window.QCRM.addPayment) {
+        var cust = (window.QCRM.customers ? window.QCRM.customers() : []).filter(function (c) { return c && c.name === inv.client; })[0];
+        if (cust) window.QCRM.addPayment({ party: 'customer', partyId: cust.id, amount: amt, note: 'تحصيل فاتورة ' + inv.no });
+      }
+    } catch (e2) {}
+    audit('تحصيل ' + Math.round(amt) + ' على فاتورة ' + inv.no, { module: 'retail' });
+    return { ok: true, invoice: inv, cash: moved };
+  }
+
   /* مرتجع من غير فاتورة: رصيد بس، بأقل سعر بيع للصنف في الفترة الأخيرة، واعتماد مدير */
   function retNoInvoice(o) {
     o = o || {};
@@ -736,7 +776,7 @@
   }
 
   window.QItems = { add: addItem, find: find, list: listItems, priceFor: priceFor, stockOf: stockOf, adjust: adjustStock, label: itemLabel };
-  window.QRetail = { sell: sell, ret: ret, retNoInvoice: retNoInvoice, summary: salesSummary, clientCredit: clientCredit,
+  window.QRetail = { sell: sell, ret: ret, retNoInvoice: retNoInvoice, payInvoice: payInvoice, summary: salesSummary, clientCredit: clientCredit,
     stocktake: stocktake, stocktakes: function () { return stocktakes().items; }, tx: function () { return txDb().items; },
     invoices: invoices, invoice: invByNo, creditNotes: creditNotes, returnedQty: returnedQty, creditLedger: creditLedger,
     useCredit: useCredit, staleCredits: staleCredits, lowestRecentPrice: lowestRecentPrice, exceptions: exceptions };
