@@ -16,7 +16,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-      <link rel="stylesheet" href="qarar-a9.css?v=5531ac48">
+      <link rel="stylesheet" href="qarar-a12.css?v=e601234e">
 </head>
 <body>
 
@@ -35,11 +35,11 @@
     <p class="lead">منصة تشغيل واحدة: طلبات، مخزون، فلوس، مشاريع، فريق — وطبقة قرار بتقولك تعمل إيه الشهر ده بالأرقام والسبب.</p>
     <div class="telemetry">
       <div class="row"><span>الإصدار</span><b>2.0</b></div>
-      <div class="row"><span>التخزين</span><b>على جهازك بس</b></div>
+      <div class="row"><span>التخزين</span><b>على جهازك · ومزامنة اختيارية بين أجهزتك</b></div>
       <div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div>
       <div class="row"><span>حالة السيرفر</span><b style="color:#D8B778">مش متصل — نسخة محلية</b></div>
     </div>
-    <div class="auth-foot"><span>© 2026 قرار</span><span id="authMode">نسخة محلية · بدون سيرفر</span></div>
+    <div class="auth-foot"><span>© 2026 قرار</span><span id="authMode">نسخة محلية · مزامنة اختيارية</span></div>
   </div>
 
   <div class="auth-form-wrap">
@@ -77,6 +77,10 @@
           <div class="field"><label for="suPass">كلمة السر (8 حروف على الأقل)</label><input class="input" id="suPass" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
           <div class="field"><label for="suPass2">تأكيد كلمة السر</label><input class="input" id="suPass2" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
           <div class="err" id="suErr"></div>
+          <label id="suTerms" style="display:none;align-items:flex-start;gap:8px;font-size:12px;color:var(--text-2);margin:4px 0 10px;cursor:pointer">
+            <input type="checkbox" id="suAgree" style="margin-top:3px">
+            <span>أوافق على <a href="#" data-legal="terms">شروط الاستخدام</a> و<a href="#" data-legal="privacy">سياسة الخصوصية</a>.</span>
+          </label>
           <button class="btn primary wide" type="submit" id="suBtn">إنشاء الحساب</button>
         </form>
         <div class="auth-alt"><a id="goLogin">رجوع لتسجيل الدخول</a><span></span></div>
@@ -153,13 +157,13 @@
   </div>
 </div>
 
-    <script defer src="qarar-a11-core.js?v=d0ac0be9"></script>
+    <script defer src="qarar-a12-core.js?v=e74ff650"></script>
 <script>
 /* QARAR 2 — بوابة التحميل: النواة بتوصل الأول، وباقي الشاشات بتتحمّل بعد أول رسم.
    أي تنقّل قبل ما الباقي يوصل بيتأجل لحد ما يوصل — الشاشة ما بتتفتحش ناقصة. */
 (function () {
-  var SRC = 'qarar-a11-more.js?v=9524724a';
-  var FONTS = 'qarar-a9-fonts.css?v=6ddadb12';
+  var SRC = 'qarar-a12-more.js?v=ff2620ad';
+  var FONTS = 'qarar-a12-fonts.css?v=6ddadb12';
   var ready = false, waiting = [], el = null, loading = false, fails = 0;
 
   function pill(text) {
@@ -220,6 +224,7 @@
       if (ready) return go.call(window.QShell, route);
       waiting.push(function () { go.call(window.QShell, route); });
       pill('بنجهّز الشاشة…');
+      load();
       return undefined;
     };
   }
@@ -233,11 +238,12 @@
     e.preventDefault(); e.stopPropagation();
     waiting.push(function () { try { if (n.isConnected) n.click(); } catch (x) {} });
     pill('بنجهّز…');
+    load();
   }, true);
 
-  function start() { requestAnimationFrame(function () { requestAnimationFrame(load); }); }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-  else start();
+  /* مفيش تحميل تلقائي لباقي الشاشات: الملف (423 كيلو مضغوط) بيتحمل أول تنقّل أو أول ضغطة،
+     والداشبورد والكاشير شغالين من النواة. */
+  window.__qMoreLoad = load;
 })();
 
 </script>
