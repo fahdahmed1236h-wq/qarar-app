@@ -343,7 +343,9 @@
   }
 
   function renderImport() {
-    var D = window.QD.load(), M = window.QD.metrics(D);
+    /* الشاشة لازم تفتح حتى لو مفيش جلسة/بيانات محمّلة — كانت بترمي خطأ في فحص المسارات */
+    var D = (window.QD && window.QD.load && window.QD.load()) || {};
+    var M = (window.QD && window.QD.metrics ? window.QD.metrics(D) : {}) || {};
     return '<div class="panel"><div class="panel-head"><h2>1) ارفع ملف الشهر</h2><div class="spacer"></div><span class="chip">xlsx · csv</span></div>' +
       '<div style="padding:18px">' +
       '<div id="drop" style="border:1px dashed var(--line2);border-radius:10px;padding:26px;text-align:center;cursor:pointer;transition:.15s">' +

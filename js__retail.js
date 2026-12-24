@@ -303,6 +303,11 @@
       if (!sres.ok) return sres;
       replacementInvoice = sres.invoice.no;
     }
+    /* الرصيد للعميل لازم يتحط على عميل باسمه — وإلا الفلوس بتضيع في خانة «عميل نقدي» ومش بتظهر في أي ملف */
+    var clientName = String(inv.client || o.client || '').trim();
+    if (settle === 'رصيد للعميل' && (!clientName || clientName === 'عميل نقدي')) {
+      return { ok: false, msg: 'الرصيد للعميل محتاج اسم عميل على الفاتورة ' + inv.no + ' (هي على «' + (clientName || 'من غير عميل') + '»). اكتب اسم العميل، أو اختار «رد نقدي» أو «بنفس وسيلة الدفع».' };
+    }
     var d = cnDb();
     var cn = (window.QDocs && window.QDocs.next) ? window.QDocs.next('CN') : ('CN-' + String(d.items.length + 1).padStart(4, '0'));
     /* المخزون: سليم يرجع متاح، مفتوح/تالف يروح حجر أو هالك */
@@ -327,7 +332,19 @@
       replacement: replacementInvoice ? { sku: (o.replacement || {}).sku, qty: num((o.replacement || {}).qty) || qty } : null,
       at: nowIso(), by: me.name, byKey: me.key, shiftId: currentShiftId() };
     d.items.push(rec); save('retail.cn', d);
-    if (settle === 'رصيد للعميل') rec.creditBalance = creditMove(rec.client, refundable, 'نشأ من مرتجع ' + cn, cn);
+    if (settle === 'رصيد للعميل') {
+      rec.creditBalance = creditMove(rec.client, refundable, 'نشأ من مرتجع ' + cn, cn);
+      /* ملف العميل بيتعمل/بيتأكد إنه موجود — عشان الرصيد يبان في ملفه وكشفه من غير بحث */
+      try {
+        if (window.QCRM) {
+          var csC = (window.QCRM.customers ? window.QCRM.customers() : []) || [], foundC = null;
+          for (var cc = 0; cc < csC.length; cc++) {
+            if (String(csC[cc].name || '').trim() === String(rec.client).trim()) { foundC = csC[cc]; break; }
+          }
+          if (!foundC && window.QCRM.saveCustomer) window.QCRM.saveCustomer({ name: rec.client });
+        }
+      } catch (eCC) {}
+    }
     /* الرد النقدي لازم يخرج من الدرج فعلاً — قبل كده كان بيتسجل على الإشعار بس والخزنة ما بتتحركش */
     try {
       var cashOut = (plan || []).filter(function (p) { return p && p.method === 'كاش'; })

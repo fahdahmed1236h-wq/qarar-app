@@ -343,8 +343,30 @@
     if (!cfg || !cfg.token) { if (cb) cb('nosetup'); return; }
     if (syncing) { again = true; if (cb) cb('busy'); return; }
     syncing = true;
+    /* قفل الأمان: أي نداء مايرجعش (اتصال مقطوع في النص، رد بيعلق) كان بيسيب syncing=true للأبد،
+       وكل محاولة بعدها كانت ترد «busy» والشاشة تفضل معلقة لحد reload. */
+    var settled = false;
+    var guard = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      syncing = false; again = false;
+      lastErr = 'المزامنة علّقت من غير رد — هحاول تاني لوحدي';
+      try { saveOut(); } catch (e0) {}
+      try { paint(); } catch (e1) {}
+      scheduleRetry();
+      if (cb) cb(lastErr);
+    }, 32000);
+    var finish = function (err, r) {
+      if (settled) return;
+      settled = true;
+      try { clearTimeout(guard); } catch (e2) {}
+      handle(err, r);
+    };
     var batch = out.slice(0, CHUNK);
-    api('/api/sync', { since: meta.rev || 0, ops: batch, dev: devId(), edition: editionNow() }, function (err, r) {
+    /* التكرار ممنوع بالتصميم: كل عملية في ops ليها مفتاح ثابت (k|p) والسيرفر بيدمج بالمفتاح،
+       فالرد الضايع بعد كتابة السيرفر مايعملش نسخة تانية. لو حد غيّر شكل ops لازم يحافظ على ده. */
+    api('/api/sync', { since: meta.rev || 0, ops: batch, dev: devId(), edition: editionNow() }, finish);
+    function handle(err, r) {
       syncing = false;
       if (err || !r || !r.ok) {
         /* الدفعة لسه في الطابور: مفيش سجل بيتشال غير لما السيرفر يأكد */
@@ -354,6 +376,7 @@
         if (r && r.ent) saveEnt(r.ent);
         saveOut();
         paint();
+        /* خطأ السيرفر (500 وأخواته) بيتعامل زي انقطاع الشبكة: إعادة محاولة تلقائية بالتباعد */
         scheduleRetry();
         if (cb) cb(lastErr);
         return;
@@ -392,7 +415,7 @@
       if (out.length || r.more) { setTimeout(function () { syncNow(cb); }, 250); return; }
       if (again) { again = false; setTimeout(function () { syncNow(); }, 300); }
       if (cb) cb(null, r);
-    });
+    }
   }
   function schedule() {
     if (!cfg || !cfg.token) return;
@@ -401,6 +424,9 @@
   }
 
   /* ---------- إشعار الشاشة ---------- */
+  /* الشاشة المفتوحة لازم تترسم من البيانات الجديدة بعد أي مزامنة ناجحة.
+     قبل كده كنا بنستخدم آخر مسار اتفتح من QShell.go، والتنقّل من القايمة مش بيمرّ عليه،
+     فالشاشة كانت تفضل على القديم لحد ما المستخدم يعمل reload. */
   function notify(n) {
     pendingRefresh += n;
     try {
@@ -408,11 +434,84 @@
     } catch (e) {}
     var a = document.activeElement;
     var typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
-    if (!typing && pendingRefresh && window.QShell) {
-      pendingRefresh = 0;
-      try { window.QShell.go(lastRoute); } catch (e) {}
-    }
+    if (typing || modalOpen()) { showNewBar(); return; }
+    repaintNow();
   }
+  function modalOpen() {
+    try {
+      var h = document.getElementById('qmH');
+      return !!(h && h.style.display && h.style.display !== 'none' && String(h.innerHTML || '').trim());
+    } catch (e) { return false; }
+  }
+  function currentRoute() {
+    try { if (window.__lastRoute) return window.__lastRoute; } catch (e) {}
+    return lastRoute || 'hub';
+  }
+  function repaintNow() {
+    pendingRefresh = 0;
+    hideNewBar();
+    var r = currentRoute(), sc = 0;
+    try { sc = window.scrollY || window.pageYOffset || 0; } catch (e) {}
+    try {
+      if (window.QShell && window.QShell.go) window.QShell.go(r);
+      else if (window.__qarar2 && window.__qarar2.go) window.__qarar2.go(r);
+    } catch (e) {}
+    try { if (r === 'invoices' && window.QInvoices && window.QInvoices.paint) window.QInvoices.paint(); } catch (e) {}
+    try { if (r === 'cashbox' && window.QCashbox && window.QCashbox.paint) window.QCashbox.paint(); } catch (e) {}
+    try { if (r === 'stock' && window.QStockPro && window.QStockPro.render) window.QStockPro.render(); } catch (e) {}
+    try { if (r === 'crm' && window.QCRM && window.QCRM.refresh) window.QCRM.refresh(); } catch (e) {}
+    try { window.scrollTo(0, sc); } catch (e) {}
+  }
+  /* شريط «في بيانات جديدة» — بيظهر بس لما مانقدرش نعيد الرسم (المستخدم بيكتب أو فاتح نافذة) */
+  function newBar() {
+    var el = document.getElementById('qsNewBar');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'qsNewBar';
+    el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9990;display:none;' +
+      'align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:#111827;color:#fff;' +
+      'box-shadow:0 8px 24px rgba(0,0,0,.28);font-size:13px;max-width:calc(100% - 24px)';
+    el.innerHTML = '<span>في بيانات جديدة من جهاز تاني</span>' +
+      '<button type="button" id="qsNewGo" style="border:0;border-radius:8px;padding:6px 10px;background:#22C55E;' +
+      'color:#06210f;font-weight:800;font-size:12.5px;cursor:pointer;font-family:inherit">حدّث الشاشة</button>';
+    try {
+      el.querySelector('#qsNewGo').onclick = function () { repaintNow(); };
+      document.body.appendChild(el);
+    } catch (e) {}
+    return el;
+  }
+  function showNewBar() { try { newBar().style.display = 'flex'; } catch (e) {} }
+  function hideNewBar() { try { var el = document.getElementById('qsNewBar'); if (el) el.style.display = 'none'; } catch (e) {} }
+
+  /* تبويب تاني على نفس الجهاز بيكتب في نفس التخزين: المتصفح بيبعت حدث storage للتبويبات التانية.
+     البيانات بتتغير تحت الشاشة المفتوحة من غير أي مزامنة، والمزامنة نفسها مابتشوفش «تغيير»
+     لأن السجل بقى موجود بنفس المحتوى — فالشاشة كانت تفضل على القديم. */
+  var storageTimer = null, storageFirstAt = 0;
+  try {
+    window.addEventListener('storage', function (e) {
+      try {
+        var k = String((e && e.key) || '');
+        if (k.indexOf('qarar2.') !== 0) return;
+        if (k.indexOf('qarar2.sync.') === 0) return;
+        /* تأخير قصير عشان موجة كتابة واحدة ماتعملش عشر إعادات رسم، بس بحد أقصى:
+           لو الكتابة مستمرة، التأخير مايفضلش يتأجل للأبد (ده اللي كان بيخلي الشاشة ماتتحدثش). */
+        var nowTs = Date.now();
+        if (!storageFirstAt) storageFirstAt = nowTs;
+        if (storageTimer) clearTimeout(storageTimer);
+        var delayMs = (nowTs - storageFirstAt > 1800) ? 0 : 500;
+        storageTimer = setTimeout(function () {
+          storageTimer = null;
+          storageFirstAt = 0;
+          try { window.__qsFires = (window.__qsFires || 0) + 1; } catch (eF) {}
+          var a = document.activeElement;
+          var typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
+          if (typing || modalOpen()) { showNewBar(); return; }
+          repaintNow();
+        }, delayMs);
+      } catch (e2) {}
+    });
+    window.__qsyncStorage = 1;
+  } catch (eS) {}
 
   /* ---------- الحالة ---------- */
   function state() {
@@ -824,6 +923,10 @@
     },
     state: state,
     sync: syncNow,
+    /* إعادة رسم الشاشة المفتوحة من البيانات الجديدة بعد المزامنة + شريط «في بيانات جديدة» */
+    notify: notify,
+    repaintNow: repaintNow,
+    route: currentRoute,
     createShop: createShop,
     activateKey: activateKey,
     ent: function () { try { return jp(lsGet('qarar2.kv.sub.server')); } catch (e) { return null; } },

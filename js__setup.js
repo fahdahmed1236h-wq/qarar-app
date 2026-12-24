@@ -65,16 +65,16 @@
   }
 
   function field(id, label, val, type, hint) {
-    return '<label style="display:block;margin-bottom:12px"><div style="font-size:12px;color:var(--muted);margin-bottom:5px">' + esc(label) + '</div>' +
+    return '<label style="display:block;margin-bottom:12px"><div style="font-size:0.75rem;color:var(--muted);margin-bottom:5px">' + esc(label) + '</div>' +
       '<input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'number' ? ' inputmode="decimal"' : '') +
-      ' style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;color:var(--text);font:inherit;font-size:13.5px">' +
-      (hint ? '<div style="font-size:11px;color:var(--dim);margin-top:4px">' + esc(hint) + '</div>' : '') + '</label>';
+      ' style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;color:var(--text);font:inherit;font-size:0.84375rem">' +
+      (hint ? '<div style="font-size:0.6875rem;color:var(--dim);margin-top:4px">' + esc(hint) + '</div>' : '') + '</label>';
   }
 
   function stepBody() {
     if (w.step === 0) {
-      return '<h2 style="margin:0 0 4px;font-size:21px">بيانات المحل والنشاط</h2>' +
-        '<div style="color:var(--muted);font-size:12.5px;margin-bottom:14px">بندخلها مرة واحدة، وكل الأرقام بعد كده بتتحسب منها.</div>' +
+      return '<h2 style="margin:0 0 4px;font-size:1.3125rem">بيانات المحل والنشاط</h2>' +
+        '<div style="color:var(--muted);font-size:0.78125rem;margin-bottom:14px">بندخلها مرة واحدة، وكل الأرقام بعد كده بتتحسب منها.</div>' +
         field('sShop', 'اسم المحل', w.profile.shop) +
         '<div style="margin-bottom:12px">' +
         '<input type="hidden" id="sAct" value="' + esc(w.profile.activity || '') + '">' +
@@ -87,59 +87,59 @@
     if (w.step === 1) {
       var totalCost = w.items.reduce(function (a, i) { return a + i.stock * i.cost; }, 0);
       var avgMargin = w.items.length ? Math.round(w.items.reduce(function (a, i) { return a + (i.price > 0 ? (i.price - i.cost) / i.price : 0); }, 0) / w.items.length * 1000) / 10 : 0;
-      return '<h2 style="margin:0 0 4px;font-size:21px">الأصناف</h2>' +
-        '<div style="color:var(--muted);font-size:12.5px;margin-bottom:14px">اكتب صنف صنف، أو ارفع ملف إكسل/CSV بأعمدة: الصنف، سعر البيع، التكلفة، الكمية.</div>' +
+      return '<h2 style="margin:0 0 4px;font-size:1.3125rem">الأصناف</h2>' +
+        '<div style="color:var(--muted);font-size:0.78125rem;margin-bottom:14px">اكتب صنف صنف، أو ارفع ملف إكسل/CSV بأعمدة: الصنف، سعر البيع، التكلفة، الكمية.</div>' +
         '<div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr auto;gap:8px;align-items:end;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px">' +
-        '<div><div style="font-size:11px;color:var(--muted);margin-bottom:4px">اسم الصنف</div><input id="qName" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:13px"></div>' +
-        '<div><div style="font-size:11px;color:var(--muted);margin-bottom:4px">سعر البيع</div><input id="qPrice" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:13px"></div>' +
-        '<div><div style="font-size:11px;color:var(--muted);margin-bottom:4px">التكلفة</div><input id="qCost" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:13px"></div>' +
-        '<div><div style="font-size:11px;color:var(--muted);margin-bottom:4px">الكمية</div><input id="qStock" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:13px"></div>' +
-        '<div><div style="font-size:11px;color:var(--muted);margin-bottom:4px">بيع/يوم</div><input id="qDaily" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:13px"></div>' +
+        '<div><div style="font-size:0.6875rem;color:var(--muted);margin-bottom:4px">اسم الصنف</div><input id="qName" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:0.8125rem"></div>' +
+        '<div><div style="font-size:0.6875rem;color:var(--muted);margin-bottom:4px">سعر البيع</div><input id="qPrice" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:0.8125rem"></div>' +
+        '<div><div style="font-size:0.6875rem;color:var(--muted);margin-bottom:4px">التكلفة</div><input id="qCost" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:0.8125rem"></div>' +
+        '<div><div style="font-size:0.6875rem;color:var(--muted);margin-bottom:4px">الكمية</div><input id="qStock" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:0.8125rem"></div>' +
+        '<div><div style="font-size:0.6875rem;color:var(--muted);margin-bottom:4px">بيع/يوم</div><input id="qDaily" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:0.8125rem"></div>' +
         '<button class="btn primary" id="qAdd" style="padding:9px 14px">أضف</button></div>' +
         '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">' +
         (window.QCatalog && QCatalog.has((w.profile && w.profile.activity) || '') ? '<button class="btn primary" id="sCat">افتح كتالوج ' + esc(w.profile.activity) + ' (' + fmt(QCatalog.count(w.profile.activity)) + ' صنف)</button>' : '') +
         '<input type="file" id="sFile" accept=".xlsx,.xls,.csv" style="display:none">' +
         '<button class="btn" id="sUpload">ارفع إكسل / CSV</button>' +
-        '<span id="sFileState" style="font-size:11.5px;color:var(--dim)">مفيش ملف مرفوع.</span></div>' +
+        '<span id="sFileState" style="font-size:0.71875rem;color:var(--dim)">مفيش ملف مرفوع.</span></div>' +
         (w.items.length ? '<div class="panel" style="margin-top:12px"><div class="panel-head"><h2>الأصناف اللي دخلتها</h2><div class="spacer"></div><span class="chip">' + fmt(w.items.length) + ' صنف</span></div>' +
           '<div style="max-height:340px;overflow:auto"><table class="tbl"><thead><tr><th>الصنف</th><th>بيع</th><th>تكلفة</th><th>الكمية</th><th>بيع/يوم</th><th></th></tr></thead><tbody>' +
           w.items.map(function (it, i) {
             return '<tr><td>' + esc(it.name) + '</td><td>' + money(it.price) + '</td><td>' + money(it.cost) + '</td><td>' + fmt(it.stock) + '</td><td>' + fmt(it.daily) + '</td>' +
-              '<td><button class="btn ghost" data-del="' + i + '" style="padding:3px 8px;font-size:11px">حذف</button></td></tr>';
+              '<td><button class="btn ghost" data-del="' + i + '" style="padding:3px 8px;font-size:0.6875rem">حذف</button></td></tr>';
           }).join('') + '</tbody></table></div>' +
           '<div class="telemetry" style="max-width:none;border-top:1px solid var(--line)"><div class="row"><span>قيمة المخزون بالتكلفة</span><b>' + money(totalCost) + '</b></div>' +
           '<div class="row"><span>متوسط الهامش</span><b>' + avgMargin + '%</b></div></div></div>'
-          : '<div style="margin-top:12px;color:var(--dim);font-size:12px">لسه مفيش أصناف. لو سيبتها فاضية، هنفتحلك التطبيق على بيانات تجريبية توريك كل الشاشات شغالة.</div>');
+          : '<div style="margin-top:12px;color:var(--dim);font-size:0.75rem">لسه مفيش أصناف. لو سيبتها فاضية، هنفتحلك التطبيق على بيانات تجريبية توريك كل الشاشات شغالة.</div>');
     }
     if (w.step === 2) {
-      return '<h2 style="margin:0 0 4px;font-size:21px">الموردين</h2>' +
-        '<div style="color:var(--muted);font-size:12.5px;margin-bottom:14px">مدة التوريد بتحدد نقطة إعادة الطلب في خطة الشهر.</div>' +
+      return '<h2 style="margin:0 0 4px;font-size:1.3125rem">الموردين</h2>' +
+        '<div style="color:var(--muted);font-size:0.78125rem;margin-bottom:14px">مدة التوريد بتحدد نقطة إعادة الطلب في خطة الشهر.</div>' +
         '<div style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px">' +
-        '<div><div style="font-size:11px;color:var(--muted);margin-bottom:4px">اسم المورد</div><input id="pName" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:13px"></div>' +
-        '<div><div style="font-size:11px;color:var(--muted);margin-bottom:4px">مدة التوريد (يوم)</div><input id="pLead" inputmode="numeric" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:13px"></div>' +
-        '<div><div style="font-size:11px;color:var(--muted);margin-bottom:4px">الرصيد عليه</div><input id="pBal" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:13px"></div>' +
+        '<div><div style="font-size:0.6875rem;color:var(--muted);margin-bottom:4px">اسم المورد</div><input id="pName" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:0.8125rem"></div>' +
+        '<div><div style="font-size:0.6875rem;color:var(--muted);margin-bottom:4px">مدة التوريد (يوم)</div><input id="pLead" inputmode="numeric" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:0.8125rem"></div>' +
+        '<div><div style="font-size:0.6875rem;color:var(--muted);margin-bottom:4px">الرصيد عليه</div><input id="pBal" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:0.8125rem"></div>' +
         '<button class="btn primary" id="pAdd" style="padding:9px 14px">أضف</button></div>' +
         (w.suppliers.length ? '<div class="panel" style="margin-top:12px"><div class="panel-head"><h2>الموردين</h2><div class="spacer"></div><span class="chip">' + fmt(w.suppliers.length) + ' مورد</span></div>' +
           '<table class="tbl"><thead><tr><th>المورد</th><th>مدة التوريد</th><th>الرصيد</th><th></th></tr></thead><tbody>' +
-          w.suppliers.map(function (s, i) { return '<tr><td>' + esc(s.name) + '</td><td>' + fmt(s.lead) + ' يوم</td><td>' + money(s.balance) + '</td><td><button class="btn ghost" data-dels="' + i + '" style="padding:3px 8px;font-size:11px">حذف</button></td></tr>'; }).join('') +
+          w.suppliers.map(function (s, i) { return '<tr><td>' + esc(s.name) + '</td><td>' + fmt(s.lead) + ' يوم</td><td>' + money(s.balance) + '</td><td><button class="btn ghost" data-dels="' + i + '" style="padding:3px 8px;font-size:0.6875rem">حذف</button></td></tr>'; }).join('') +
           '</tbody></table></div>' : '');
     }
     if (w.step === 3) {
-      return '<h2 style="margin:0 0 4px;font-size:21px">العملاء والديون</h2>' +
-        '<div style="color:var(--muted);font-size:12.5px;margin-bottom:14px">الديون دي اللي هتظهر في الموجز الصباحي كتحصيل.</div>' +
+      return '<h2 style="margin:0 0 4px;font-size:1.3125rem">العملاء والديون</h2>' +
+        '<div style="color:var(--muted);font-size:0.78125rem;margin-bottom:14px">الديون دي اللي هتظهر في الموجز الصباحي كتحصيل.</div>' +
         '<div style="display:grid;grid-template-columns:2fr 1fr auto;gap:8px;align-items:end;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px">' +
-        '<div><div style="font-size:11px;color:var(--muted);margin-bottom:4px">اسم العميل</div><input id="cName" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:13px"></div>' +
-        '<div><div style="font-size:11px;color:var(--muted);margin-bottom:4px">عليه كام</div><input id="cDue" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:13px"></div>' +
+        '<div><div style="font-size:0.6875rem;color:var(--muted);margin-bottom:4px">اسم العميل</div><input id="cName" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:0.8125rem"></div>' +
+        '<div><div style="font-size:0.6875rem;color:var(--muted);margin-bottom:4px">عليه كام</div><input id="cDue" inputmode="decimal" style="width:100%;background:var(--surface-2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);font:inherit;font-size:0.8125rem"></div>' +
         '<button class="btn primary" id="cAdd" style="padding:9px 14px">أضف</button></div>' +
         (w.customers.length ? '<div class="panel" style="margin-top:12px"><div class="panel-head"><h2>العملاء</h2><div class="spacer"></div><span class="chip">إجمالي الديون ' + money(w.customers.reduce(function (a, c) { return a + c.due; }, 0)) + '</span></div>' +
           '<table class="tbl"><thead><tr><th>العميل</th><th>عليه</th><th></th></tr></thead><tbody>' +
-          w.customers.map(function (c, i) { return '<tr><td>' + esc(c.name) + '</td><td>' + money(c.due) + '</td><td><button class="btn ghost" data-delc="' + i + '" style="padding:3px 8px;font-size:11px">حذف</button></td></tr>'; }).join('') +
+          w.customers.map(function (c, i) { return '<tr><td>' + esc(c.name) + '</td><td>' + money(c.due) + '</td><td><button class="btn ghost" data-delc="' + i + '" style="padding:3px 8px;font-size:0.6875rem">حذف</button></td></tr>'; }).join('') +
           '</tbody></table></div>' : '');
     }
     if (w.step === 4) {
       var e = w.expenses, tot = num(e.rent) + num(e.salary) + num(e.bills) + num(e.other);
-      return '<h2 style="margin:0 0 4px;font-size:21px">المصاريف الشهرية</h2>' +
-        '<div style="color:var(--muted);font-size:12.5px;margin-bottom:14px">بتتخصم من هامش الشهر عشان تعرف صافي الربح الحقيقي.</div>' +
+      return '<h2 style="margin:0 0 4px;font-size:1.3125rem">المصاريف الشهرية</h2>' +
+        '<div style="color:var(--muted);font-size:0.78125rem;margin-bottom:14px">بتتخصم من هامش الشهر عشان تعرف صافي الربح الحقيقي.</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
         field('eRent', 'إيجار', e.rent, 'number') + field('eSalary', 'مرتبات', e.salary, 'number') +
         field('eBills', 'كهربا / ميه / نت', e.bills, 'number') + field('eOther', 'مصاريف تانية', e.other, 'number') + '</div>' +
@@ -148,15 +148,15 @@
     var items = w.items, costVal = items.reduce(function (a, i) { return a + i.stock * i.cost; }, 0);
     var dueTot = w.customers.reduce(function (a, c) { return a + c.due; }, 0);
     var exp = num(w.expenses.rent) + num(w.expenses.salary) + num(w.expenses.bills) + num(w.expenses.other);
-    return '<h2 style="margin:0 0 4px;font-size:21px">كل حاجة جاهزة</h2>' +
-      '<div style="color:var(--muted);font-size:12.5px;margin-bottom:14px">دي خلاصة اللي دخلته — كلها محفوظة على الجهاز بس، مفيش سيرفر.</div>' +
+    return '<h2 style="margin:0 0 4px;font-size:1.3125rem">كل حاجة جاهزة</h2>' +
+      '<div style="color:var(--muted);font-size:0.78125rem;margin-bottom:14px">دي خلاصة اللي دخلته — كلها محفوظة على الجهاز بس، مفيش سيرفر.</div>' +
       '<div class="kpis">' +
       '<div class="kpi"><div class="k"><span class="mono">أصناف</span></div><div class="v num">' + fmt(items.length) + '</div><div class="d">' + (items.length ? 'قيمة مخزون ' + money(costVal) : 'هنستخدم البيانات التجريبية') + '</div></div>' +
       '<div class="kpi"><div class="k"><span class="mono">موردين</span></div><div class="v num">' + fmt(w.suppliers.length) + '</div><div class="d">' + (w.suppliers.length ? 'أقصر مدة توريد ' + Math.min.apply(null, w.suppliers.map(function (s) { return s.lead; })) + ' يوم' : 'لسه مفيش') + '</div></div>' +
       '<div class="kpi"><div class="k"><span class="mono">ديون عليك تحصيلها</span></div><div class="v num">' + money(dueTot) + '</div><div class="d">من ' + fmt(w.customers.length) + ' عميل</div></div>' +
       '<div class="kpi"><div class="k"><span class="mono">مصاريف شهرية</span></div><div class="v num">' + money(exp) + '</div><div class="d">إيجار ومرتبات وفواتير</div></div>' +
       '</div>' +
-      '<div style="margin-top:14px;font-size:12px;color:var(--dim)">تقدر ترجع لأي خطوة من فوق، أو تعدّل أي وقت من الإعدادات.</div>';
+      '<div style="margin-top:14px;font-size:0.75rem;color:var(--dim)">تقدر ترجع لأي خطوة من فوق، أو تعدّل أي وقت من الإعدادات.</div>';
   }
 
   function render() {
@@ -171,16 +171,16 @@
     host.innerHTML = '<div style="max-width:980px;margin:0 auto;width:100%;display:flex;flex-direction:column;flex:1 1 auto;min-height:0">' +
       '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex:0 0 auto">' +
       '<div style="width:34px;height:34px;border-radius:9px;background:linear-gradient(180deg,#D8B778,#9A7B36);display:grid;place-items:center;color:#0B0F14;font-weight:700">ق</div>' +
-      '<div><div style="font-weight:700">إعداد المحل</div><div style="font-size:11.5px;color:var(--dim)">خطوة واحدة كل مرة — وتقدر تتخطى أي حاجة</div></div>' +
-      '<div style="margin-right:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="chip">حفظ محلي</span><span class="chip gold">بدون سيرفر</span>' +
-      '<button class="btn" id="sClose" title="اقفل الإعداد وافتح الداشبورد" aria-label="اقفل الإعداد" style="height:30px;width:32px;padding:0;font-size:16px;line-height:1">✕</button></div></div>' +
+      '<div><div style="font-weight:700">إعداد المحل</div><div style="font-size:0.71875rem;color:var(--dim)">خطوة واحدة كل مرة — وتقدر تتخطى أي حاجة</div></div>' +
+      '<div style="margin-right:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="chip">حفظ محلي</span><span class="chip gold">مزامنة سحابية اختيارية</span>' +
+      '<button class="btn" id="sClose" title="اقفل الإعداد وافتح الداشبورد" aria-label="اقفل الإعداد" style="height:30px;width:32px;padding:0;font-size:1rem;line-height:1">✕</button></div></div>' +
       '<div style="flex:0 0 auto">' + progress() + '</div>' +
       '<div class="setup-scroll" style="flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding-bottom:8px">' +
       '<div class="panel"><div style="padding:18px">' + stepBody() + '</div></div></div>' +
       '<div class="setup-actions" style="display:flex;gap:8px;align-items:center;flex:0 0 auto;padding:12px 0 14px;border-top:1px solid rgba(255,255,255,.08);background:#070B11">' +
       '<button class="btn" id="sBack"' + (w.step === 0 ? ' disabled' : '') + '>رجوع</button>' +
       (last ? '<button class="btn primary" id="sDone">افتح الداشبورد</button>' : '<button class="btn" id="sSkip">تخطي</button><button class="btn primary" id="sNext">التالي</button>') +
-      '<span style="margin-right:auto;font-size:11.5px;color:var(--dim)">' + esc(STEPS[w.step].d) + '</span>' +
+      '<span style="margin-right:auto;font-size:0.71875rem;color:var(--dim)">' + esc(STEPS[w.step].d) + '</span>' +
       '</div></div>';
     bind();
   }

@@ -116,7 +116,7 @@
     var c = {};
     try {
       var p = window.QPurchasing && window.QPurchasing.load();
-      if (p) { c['موردين'] = p.suppliers.length; c['أوامر شراء'] = p.pos.length; c['فواتير'] = p.invoices.length; }
+      if (p) { c['موردين'] = p.suppliers.length; c['أوامر شراء'] = p.pos.length; c['فواتير موردين'] = p.invoices.length; }
     } catch (e) {}
     try {
       var cb = window.QCashbox && window.QCashbox.load();
@@ -124,8 +124,21 @@
     } catch (e) {}
     try {
       var D = window.QD && window.QD.load();
-      if (D) { c['أصناف'] = (D.items || []).length; c['طلبات'] = (D.orders || []).length; c['عملاء'] = (D.customers || []).length; }
+      if (D) { c['أصناف'] = (D.items || []).length; c['طلبات'] = (D.orders || []).length; }
     } catch (e) {}
+    /* الفواتير والعملاء الحقيقيين مش في المستند القديم — بنعدّهم من مصادرهم */
+    try {
+      var invs = (window.QInvoices && window.QInvoices.all) ? window.QInvoices.all({ allBranches: true }).length : 0;
+      c['فواتير بيع'] = invs;
+    } catch (e2) {}
+    try {
+      var names = {};
+      var D2 = window.QD && window.QD.load ? window.QD.load() : null;
+      if (D2 && Array.isArray(D2.customers)) D2.customers.forEach(function (x) { var n = String((x && x.name) || '').trim(); if (n) names[n] = 1; });
+      var cs = (window.QCRM && window.QCRM.customers) ? (window.QCRM.customers() || []) : [];
+      cs.forEach(function (x) { var n = String((x && x.name) || '').trim(); if (n) names[n] = 1; });
+      c['عملاء'] = Object.keys(names).length;
+    } catch (e3) {}
     try { var a = window.QSec && window.QSec.log(); if (a) c['حركات مسجلة'] = a.length; } catch (e) {}
     /* الشغل من المخزن الموحّد ومن الأربعة القدام — من غير ما نعرف أنواعهم بالاسم */
     try {
@@ -316,9 +329,13 @@
         }
         if (window.QSec) window.QSec.audit('تجاوز استرجاع نسخة ناقصة — السبب: ' + opts.reason, { module: 'backup', detail: line });
       }
-      /* نسخة رجوع في IndexedDB بالصور قبل أي كتابة */
-      return snapshotRollback().then(function (rb) {
+      /* نسخة رجوع في IndexedDB بالصور قبل أي كتابة + حالة «قبل الاسترجاع» اللي زرار الطوارئ بيقراها
+         (كانت بتتاخد في IndexedDB بس، والمفتاح backup.pre عمره ما اتكتب، فزرار الرجوع مكانش بيلاقي حاجة) */
+      var preSnap = null;
+      return Promise.resolve(snapshotCurrent()).then(function (b0) { preSnap = b0; }).catch(function () {}).then(function () { return snapshotRollback(); }).then(function (rb) {
         return restore(b).then(function (r) {
+          /* الاسترجاع بيشيل أي مفتاح مش في النسخة، فمفتاح «قبل الاسترجاع» لازم يتكتب بعده */
+          if (preSnap) { try { localStorage.setItem('qarar2.kv.backup.pre', JSON.stringify(preSnap)); } catch (eP) {} }
           if (!r.ok) return r;
           /* الشغلات اللي صورها ناقصة تتعلّم «إثبات ناقص» */
           var flagged = 0;
@@ -361,6 +378,9 @@
     var written = [], failed = [];
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i], why = null;
+      /* مفاتيح الجهاز والحساب (qarar2.acct.* وqarar2.sync.*) مابتترجعش:
+         كانت نسخة من جهاز تاني بتنقل حالة حساب قديم على الجهاز ده */
+      if (skipKey(k)) continue;
       try {
         localStorage.setItem(k, b.storage[k]);
         if (localStorage.getItem(k) !== b.storage[k]) why = 'اتكتبت بس اترجعت مختلفة';
@@ -448,8 +468,19 @@
       '<div class="panel"><div class="panel-head"><h2>اللي جوه البيانات</h2></div>' +
       '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl"><thead><tr><th style="width:60%">القسم</th><th style="width:40%">العدد</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="2" style="padding:14px;color:var(--text-2)">مفيش بيانات.</td></tr>') + '</tbody></table></div></div></div>' +
+      (function () {
+        var pre = preState();
+        if (!pre) return '';
+        return '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>رجوع سريع</h2>' +
+          '<div class="spacer"></div><span class="chip teal">حالة محفوظة قبل آخر استرجاع</span></div>' +
+          '<div style="padding:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">' +
+          '<div style="flex:1;min-width:240px;font-size:0.78125rem;color:var(--text-2);line-height:1.9">' +
+          'قبل آخر استرجاع، التطبيق حفظ الحالة اللي كانت على الجهاز (بتاريخ ' + esc(arDT(pre.at || '')) + '). ' +
+          'لو الاسترجاع طلع مش اللي انت عايزه، تقدر ترجع للحالة دي بضغطة.</div>' +
+          '<button class="btn" id="bkPre">رجوع للحالة اللي قبل الاسترجاع</button></div></div>';
+      })() +
       '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>المساحة وتحقق الكتابة</h2><div class="spacer"></div><span class="chip" id="bkSpaceChip">بنقيس…</span></div>' +
-      '<div id="bkSpace" style="padding:14px;font-size:12.5px;color:var(--text-2)">بنقيس المساحة المستخدمة…</div>' +
+      '<div id="bkSpace" style="padding:14px;font-size:0.78125rem;color:var(--text-2)">بنقيس المساحة المستخدمة…</div>' +
       '<div style="padding:0 14px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
       '<button class="btn ghost" id="bkWriteTest">افحص الكتابة دلوقتي</button><div id="bkWriteMsg" class="qdate-hint"></div></div>' +
       (wf.length ? '<div style="padding:0 14px 14px"><div class="qm-note bad">فيه ' + fmt(wf.length) + ' كتابة فشلت آخرها: ' + esc(wf[0].key) + ' — ' + esc(wf[0].error) + '</div></div>' : '') +
@@ -529,6 +560,16 @@
   }
 
   function bind() {
+    var pre = $('bkPre');
+    if (pre) pre.onclick = function () {
+      if (!confirm('هرجّع الحالة اللي كانت على الجهاز قبل آخر استرجاع. اللي اتعمل بعد كده هيتشال. تكمل؟')) return;
+      pre.disabled = true; pre.textContent = 'برجّع…';
+      window.QBackup.restorePre().then(function (r) {
+        if (!r || !r.ok) { pre.disabled = false; pre.textContent = 'رجوع للحالة اللي قبل الاسترجاع'; alert((r && r.msg) || 'الرجوع مامشيش'); return; }
+        try { if (window.QUI && window.QUI.toast) window.QUI.toast('رجعت الحالة اللي قبل الاسترجاع'); } catch (e) {}
+        setTimeout(function () { location.reload(); }, 600);
+      });
+    };
     var b = $('bkNow');
     if (b) b.onclick = function () {
       if (window.QSec && !window.QSec.can('export')) { alert('التصدير محتاج صلاحية «تصدير وطباعة» — كلّم المالك.'); return; }

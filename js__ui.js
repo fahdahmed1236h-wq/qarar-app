@@ -110,9 +110,15 @@
       if (!iso) iso = d0.getFullYear() + '-' + ('0' + (d0.getMonth() + 1)).slice(-2) + '-' + ('0' + d0.getDate()).slice(-2);
       var btn = document.getElementById(id + '_btn');
       var r = btn ? btn.getBoundingClientRect() : { left: 40, bottom: 120 };
+      /* حقول التاريخ المخفية كانت بتتراكم في الصفحة: كل فتحة بتسيب واحد وراها لو اتقفل التقويم
+         من غير اختيار (أو الـblur ماجاش). بنشيل أي واحد قديم الأول، وبنحط شبكة أمان بالوقت. */
+      try {
+        [].forEach.call(document.querySelectorAll('input[data-qdate-nat]'), function (x) { try { x.remove(); } catch (e0) {} });
+      } catch (eC) {}
       var nat = document.createElement('input');
       nat.type = 'date';
       nat.value = iso;
+      nat.setAttribute('data-qdate-nat', '1');
       nat.setAttribute('aria-hidden', 'true');
       nat.style.cssText = 'position:fixed;left:' + Math.max(8, Math.round(r.left)) + 'px;top:' + Math.round(r.bottom + 6) + 'px;width:1px;height:1px;opacity:0;border:0;padding:0;z-index:9999';
       document.body.appendChild(nat);
@@ -133,6 +139,7 @@
         finish();
       };
       nat.onblur = function () { setTimeout(finish, 400); };
+      setTimeout(finish, 30000);
       try { if (nat.showPicker) nat.showPicker(); else nat.click(); } catch (e) { try { nat.click(); } catch (x) {} }
     } catch (e) {}
   };
@@ -180,9 +187,7 @@
     return xlsxP;
   }
   window.QNeedXLSX = needXLSX;
-  /* تحميل مسبق هادي بعد أول رسم: مكتبة إكسل تبقى موجودة قبل ما حد يفتح شاشة فيها استيراد،
-     من غير ما توقف أول تحميل. لو المستخدم سبقها، needXLSX بتكمّل نفس الوعد. */
-  setTimeout(function () { try { needXLSX(); } catch (e) {} }, 1500);
+  /* مفيش تحميل مسبق: إكسل (330 كيلو مضغوط) بتتحمل أول ما حد يطلب تصدير/استيراد فعليًا. */
 
   window.QUI = { modal: modal, needXLSX: needXLSX, toast: toast, closeAll: closeAll, print: printEl, parseArDate: parseArDate, dateField: dateField, bindDate: bindDate, dateValue: dateValue };
 })();

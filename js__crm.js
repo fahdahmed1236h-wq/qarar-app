@@ -180,6 +180,33 @@
       else if (e.kind === 'payment') payments += num(e.amount);
     });
     var opening = rec ? num(rec.opening) : 0;
+    /* فواتير الكاشير بتاعة العميل ده: التاجر بيدوّر على العميل في شاشة العملاء،
+       فلازم يشوف عدد فواتيره وإجمالي شرائه — مش 0 و0 وهو بيبيع له كل يوم */
+    var posInvoices = [];
+    try {
+      var allR = (window.QRetail && window.QRetail.invoices) ? (window.QRetail.invoices() || []) : [];
+      var nmR = String(name || '').trim();
+      if (nmR) posInvoices = allR.filter(function (x) { return String(x.client || '').trim() === nmR; });
+    } catch (ePR) {}
+    var posTotal = 0, posPaid = 0, lastPos = '';
+    posInvoices.forEach(function (x) {
+      posTotal += num(x.total);
+      (x.payments || []).forEach(function (p) { posPaid += num(p.amount); });
+      var at = String(x.at || '');
+      if (at > lastPos) lastPos = at;
+    });
+    if (lastPos) {
+      var lastPosDay = (window.QDay && window.QDay.local) ? String(window.QDay.local(lastPos)).slice(0, 10) : lastPos.slice(0, 10);
+      if (!last || lastPosDay > last) last = lastPosDay;
+    }
+    /* المرتجعات بتقلل إجمالي الشراء — وإلا الرقم بيبان أكبر من الحقيقة */
+    var returnedTotal = 0;
+    try {
+      var nmC = String(name || '').trim();
+      ((window.QRetail && window.QRetail.creditNotes) ? (window.QRetail.creditNotes() || []) : []).forEach(function (cn) {
+        if (String(cn.client || '').trim() === nmC) returnedTotal += num(cn.refundTotal);
+      });
+    } catch (eRT) {}
     return {
       party: 'customer', id: id, name: name,
       branchId: (rec && rec.branchId) || (docC && docC.branchId) || '',
@@ -189,9 +216,12 @@
       tag: (rec && TAGS.indexOf(rec.tag) > -1) ? rec.tag : 'عادي',
       since: (rec && rec.since) || earliest(os, 'date') || today(),
       prices: rec && Array.isArray(rec.prices) ? rec.prices : [],
-      orders: os.length, revenue: revenue, lastOrder: last,
+      orders: os.length + posInvoices.length, revenue: Math.max(0, revenue + posTotal - returnedTotal), lastOrder: last,
+      returned: returnedTotal,
+      posCount: posInvoices.length, posTotal: posTotal, posPaid: posPaid, posInvoices: posInvoices,
       dueOrders: dueOrders, charges: charges, payments: payments, opening: opening,
       balance: opening + dueOrders + charges - payments,
+      credit: (function () { try { return (window.QRetail && window.QRetail.clientCredit) ? num(window.QRetail.clientCredit(name)) : 0; } catch (eCr) { return 0; } })(),
       hasFile: !!rec, inDoc: !!docC,
       unpaid: os.filter(function (o) { return !same(o.status, 'مدفوع'); })
     };
@@ -311,6 +341,14 @@
         lines.push({ date: o.date || c.since, kind: 'طلب آجل', ref: o.id || '',
           desc: (o.item || 'طلب') + (num(o.qty) ? ' × ' + num(o.qty) : ''), plus: num(o.total), minus: 0 });
       });
+      /* فواتير الكاشير (مدفوعة وآجلة) جزء من كشفه — كانت مش داخلة خالص */
+      (c.posInvoices || []).forEach(function (x) {
+        var ppaid = (x.payments || []).reduce(function (a, p) { return a + num(p.amount); }, 0);
+        var dl = (window.QDay && window.QDay.local) ? String(window.QDay.local(x.at || '')).slice(0, 10) : String(x.at || '').slice(0, 10);
+        lines.push({ date: dl, kind: 'فاتورة كاشير', ref: x.no || '',
+          desc: (x.lines || []).map(function (l) { return l.label || l.sku || ''; }).slice(0, 3).join(' · '),
+          plus: num(x.total), minus: ppaid });
+      });
     } else {
       var s = supplierById(id);
       if (!s) return { ok: false, msg: 'المورد مش موجود' };
@@ -320,7 +358,14 @@
         lines.push({ date: p.date || today(), kind: 'أمر شراء', ref: p.no || p.id, desc: (p.lines || []).map(function (l) { return l.item; }).join(' · ') || 'أمر شراء', plus: num(p.total), minus: 0 });
       });
     }
+    var posNos = {};
+    if (party === 'customer') {
+      try { (customerById(id).posInvoices || []).forEach(function (x) { posNos[String(x.no || '')] = 1; }); } catch (ePN) {}
+    }
     ledgerOf(d, party, id).forEach(function (e) {
+      /* أي تسوية أو دفعة بتشاور على فاتورة كاشير داخلة من سطر الفاتورة نفسه — مايتحسبش مرتين */
+      var refInv = (String(e.note || '').match(/(INV-[A-Za-z0-9-]+)/) || [])[1];
+      if (refInv && posNos[refInv]) return;
       var isPay = e.kind === 'payment';
       lines.push({ date: e.date || today(), kind: isPay ? 'دفعة' : 'تسوية',
         ref: '', desc: (e.note || '') + (e.method && isPay ? (e.note ? ' — ' : '') + e.method : ''),
@@ -342,8 +387,17 @@
     });
     var totalPlus = 0, totalMinus = 0;
     out.forEach(function (l) { totalPlus += num(l.plus); totalMinus += num(l.minus); });
+    /* رصيد دائن (له عندنا): من سجل أرصدة العملاء في الكاشير — مرتجعات بتسوية «رصيد للعميل» */
+    var credit = null;
+    if (party === 'customer') {
+      try {
+        var cl = (window.QRetail && window.QRetail.creditLedger) ? window.QRetail.creditLedger(name) : [];
+        var cb = (window.QRetail && window.QRetail.clientCredit) ? window.QRetail.clientCredit(name) : 0;
+        if (cl && cl.length) credit = { balance: num(cb), lines: cl };
+      } catch (eCr) {}
+    }
     return { ok: true, party: party, id: id, name: name, lines: out, carried: carried,
-      totalPlus: totalPlus, totalMinus: totalMinus, balance: carried + totalPlus - totalMinus };
+      totalPlus: totalPlus, totalMinus: totalMinus, balance: carried + totalPlus - totalMinus, credit: credit };
   }
 
   /* ============================ حفظ الملفات ============================ */
@@ -810,9 +864,28 @@
         '<div class="qcrm-la"></div><div class="qcrm-ld"></div><div class="qcrm-lt"></div>' +
         '<div class="qcrm-lb"><span class="qcrm-sub">الرصيد</span> ' + money(st.carried) + '</div></div>' + rows;
     }
+    var creditHTML = '';
+    if (party === 'customer' && st.credit && st.credit.lines && st.credit.lines.length) {
+      var crows = st.credit.lines.map(function (x) {
+        var dlt = num(x.delta), when = String(x.at || '');
+        var dlocal = (window.QDay && window.QDay.local) ? String(window.QDay.local(when)).slice(0, 10) : when.slice(0, 10);
+        return '<div class="qcrm-line">' +
+          '<div class="qcrm-lk">رصيد دائن' + (x.ref ? ' <span class="qcrm-sub">' + esc(x.ref) + '</span>' : '') + '</div>' +
+          '<div class="qcrm-la' + (dlt < 0 ? ' qcrm-clear' : '') + '">' + (dlt >= 0 ? '+ ' : '\u2212 ') + money(Math.abs(dlt)) + '</div>' +
+          '<div class="qcrm-ld">' + esc(x.kind || '') + '</div>' +
+          '<div class="qcrm-lt">' + esc(arD(dlocal)) + '</div>' +
+          '<div class="qcrm-lb"><span class="qcrm-sub">له</span> ' + money(num(x.balanceAfter)) + '</div>' +
+          '</div>';
+      }).join('');
+      creditHTML = '<div class="qcrm-sec" style="margin-top:10px"><div class="qcrm-h">رصيد دائن (له عندنا)</div>' +
+        '<div class="qcrm-lines">' + crows + '</div>' +
+        '<div class="qcrm-hint">المتاح له دلوقتي <b>' + money(num(st.credit.balance)) + '</b>' +
+        ' \u00b7 الصافي بعد الرصيد <b>' + money(num(st.balance) - num(st.credit.balance)) + '</b>' +
+        ' \u00b7 بيتخصم من فاتورة الكاشير الجاية.</div></div>';
+    }
     return '<div class="qcrm-lines">' + (rows || '<div class="qcrm-empty" style="padding:14px 4px">مفيش حركة على الحساب.</div>') + '</div>' +
       '<div class="qcrm-hint">' + (party === 'customer' ? 'عليه ' : 'علينا ') + money(st.totalPlus) +
-      ' \u00b7 اتدفع ' + money(st.totalMinus) + ' \u00b7 <b>الباقي ' + money(st.balance) + '</b></div>';
+      ' \u00b7 اتدفع ' + money(st.totalMinus) + ' \u00b7 <b>الباقي ' + money(st.balance) + '</b></div>' + creditHTML;
   }
   function moveForm(party) {
     return '<div class="qcrm-mini">' +
@@ -855,7 +928,7 @@
 
     var api = markModal(window.QUI.modal({
       title: isNew ? 'عميل جديد' : 'ملف العميل — ' + c.name,
-      sub: isNew ? 'الاسم والتليفون بس يكفّوا للبداية' : ('عليه ' + money(c.balance) + ' · ' + fmt(c.orders) + ' طلب · إجمالي شراء ' + money(c.revenue)),
+      sub: isNew ? 'الاسم والتليفون بس يكفّوا للبداية' : ('عليه ' + money(c.balance) + (num(c.credit) > 0.004 ? ' · له ' + money(c.credit) : '') + ' · ' + fmt(c.orders) + ' طلب · إجمالي شراء ' + money(c.revenue)),
       okText: isNew ? 'أضف العميل' : 'حفظ',
       body: body,
       onOk: function (root) {
@@ -1157,7 +1230,8 @@
         '<td data-l="الطلبات" class="qcrm-num">' + fmt(c.orders) + '</td>' +
         '<td data-l="إجمالي الشراء" class="qcrm-num">' + money(c.revenue) + '</td>' +
         '<td data-l="آخر طلب">' + (c.lastOrder ? esc(arD(c.lastOrder)) : '<span class="qcrm-sub">—</span>') + '</td>' +
-        '<td data-l="المستحق" class="qcrm-num ' + (hasDue ? 'qcrm-due' : 'qcrm-clear') + '">' + money(c.balance) + '</td>' +
+        '<td data-l="المستحق" class="qcrm-num ' + (hasDue ? 'qcrm-due' : 'qcrm-clear') + '">' +
+          (hasDue ? money(c.balance) : (num(c.credit) > 0.004 ? '<span class="qcrm-sub">له</span> ' + money(c.credit) : money(c.balance))) + '</td>' +
         '<td data-l="" class="act"><button class="btn sm" data-crm-file="' + esc(c.id) + '" data-crm-party="customer">الملف</button>' +
           (hasDue ? ' <button class="btn sm ghost" data-crm-wa="' + esc(c.id) + '">واتساب</button>' : '') + '</td>' +
         '</tr>';
@@ -1212,7 +1286,7 @@
     return head('العملاء والموردين', 'ملف لكل عميل ومورد · كشف حساب · أسعار خاصة · تذكير واتساب بضغطة', actions) +
       tabs + '<div class="kpis">' + kpis + '</div>' + bar +
       '<div id="crmList">' + listPanel() + '</div>' +
-      '<div class="qcrm-hint">الرصيد في كشف الحساب = رصيد افتتاحي + الطلبات الآجلة + التسويات − المدفوعات المسجلة هنا. الطلبات المدفوعة في التطبيق مش داخلة الكشف.</div>';
+      '<div class="qcrm-hint">الرصيد في كشف الحساب = رصيد افتتاحي + الطلبات الآجلة + فواتير الكاشير + التسويات − المدفوعات. فواتير الكاشير بتيجي بمدفوعها، والرصيد الدائن (له) بيظهر في قسم لوحده.</div>';
   }
 
   /* ============================ الربط والتشغيل ============================ */
