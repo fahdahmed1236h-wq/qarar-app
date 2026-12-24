@@ -24,7 +24,8 @@ self.addEventListener('message', function (e) {
       return Promise.all(d.urls.map(function (u) {
         return c.match(u).then(function (m) {
           if (m) return;
-          return c.add(new Request(u, { cache: 'reload' })).catch(function () {});
+          /* الملفات دي الصفحة نفسها حمّلتها للتو — الطلب من كاش المتصفح مش من الشبكة */
+          return c.add(new Request(u)).catch(function () {});
         });
       }));
     })
