@@ -32,7 +32,16 @@
   function drawer(p) { return sumMoves(scoped(p.moves).filter(function (m) { return (m.account || 'درج') === 'درج'; })); }
   function bank(p) { return sumMoves(scoped(p.moves).filter(function (m) { return m.account === 'بنك'; })); }
   function balance(p) { return drawer(p); }
-  function dayMoves(p, d) { return scoped(p.moves).filter(function (m) { return (m.ts || '').slice(0, 10) === (d || today()); }); }
+  /* يوم الحركة بالتوقيت المحلي — ISO مخزّن UTC، و«slice(0,10)» كان بيحسب حركة ١٢:٣٠ بالليل
+     على اليوم اللي قبله، فيبقى الرصيد ٨٣ وقايمة النهارده صفر */
+  function localDay(ts) {
+    try {
+      var d = ts ? new Date(ts) : new Date();
+      if (isNaN(d.getTime())) return String(ts || '').slice(0, 10);
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    } catch (e) { return String(ts || '').slice(0, 10); }
+  }
+  function dayMoves(p, d) { var want = d || today(); return scoped(p.moves).filter(function (m) { return m.ts ? localDay(m.ts) === want : (m.date || '').slice(0, 10) === want; }); }
   function byType(p, d) {
     var out = {};
     dayMoves(p, d).forEach(function (m) { out[m.type] = (out[m.type] || 0) + (Number(m.amount) || 0); });
@@ -98,7 +107,7 @@
     return { ok: true, shift: sh, expected: T.expected, diff: sh.diff };
   }
   function shiftMath(p, sh) {
-    var d = (sh.opened || '').slice(0, 10), mv = dayMoves(p, d), S = salesToday();
+    var d = localDay(sh.opened), mv = dayMoves(p, d), S = salesToday();
     var salesCash = 0, credit = 0, exp = 0;
     mv.forEach(function (m) {
       if (m.type === 'مبيعات كاش') salesCash += Number(m.amount) || 0;
@@ -118,7 +127,7 @@
     var F = fixedExpenses();
     if (!F.length) return 'مفيش مصاريف ثابتة مسجلة.';
     var tot = F.reduce(function (a, x) { return a + x.amount; }, 0);
-    var done = load().moves.filter(function (m) { return m.type === 'مصروف ثابت' && (m.ts || '').slice(0, 7) === today().slice(0, 7); });
+    var done = load().moves.filter(function (m) { return m.type === 'مصروف ثابت' && localDay(m.ts).slice(0, 7) === today().slice(0, 7); });
     return F.map(function (x) { return esc(x.name) + ' ' + money(x.amount); }).join(' · ') + ' — الإجمالي ' + money(tot) +
       (done.length ? ' · مسجّلة الشهر ده (' + fmt(done.length) + ' حركة)' : ' · لسه ما اتسجلتش الشهر ده');
   }
@@ -170,8 +179,8 @@
         '<div class="kpi" style="margin:0"><div class="k"><span class="mono">مصروفات</span></div><div class="v num">' + money(M.exp) + '</div></div></div>' +
         '<div style="font-size:12.5px;color:var(--text-2);margin-bottom:10px">المتوقع في الدرج: ' + money(M.opening) + ' + ' + money(M.salesCash) + ' + ' + money(M.credit) + ' − ' + money(M.exp) + ' = <b style="color:var(--text)">' + money(M.expected) + '</b></div>' +
         '<div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">' +
-        '<label><div class="fl">الكاش الفعلي اللي عدّيته</div><input class="input" id="cbCount" inputmode="decimal" style="width:170px"></label>' +
-        '<label style="flex:1;min-width:180px"><div class="fl">سبب الفرق (لو فيه)</div><input class="input" id="cbDiffWhy" placeholder="مثال: فكة / خطأ تحصيل"></label>' +
+        '<label><div class="fl">١) الكاش الفعلي اللي عدّيته — <b>رقم بالجنيه</b></div><input class="input num" id="cbCount" inputmode="decimal" placeholder="مثال: 83" style="width:170px;font-size:16px;font-weight:700"></label>' +
+        '<label style="flex:1;min-width:180px"><div class="fl">٢) سبب الفرق — <b>كلام، مش رقم</b> (لو فيه فرق)</div><input class="input" id="cbDiffWhy" placeholder="مثال: فكة / خطأ تحصيل"></label>' +
         '<button class="btn primary" id="cbCloseShift">اقفل الوردية</button></div>' +
         '<div style="font-size:11.5px;color:var(--text-3);margin-top:8px">الوردية فتحت ' + esc(ar(open.opened)) + '</div></div>';
     }
@@ -269,8 +278,33 @@
     if (O) O.onclick = function () { openShift($('cbOpenCash').value); window.__qarar2.go('cashbox'); };
     var C = $('cbCloseShift');
     if (C) C.onclick = function () {
-      var r = closeShift($('cbCount').value, $('cbDiffWhy').value);
-      if (!r.ok && $('cbMsg')) $('cbMsg').textContent = r.msg;
+      var msgEl = $('cbMsg'), raw = String($('cbCount').value || '').trim(), why = String($('cbDiffWhy').value || '').trim();
+      var p0 = load(), sh0 = p0.shifts.filter(function (x) { return !x.closed; })[0];
+      var M0 = sh0 ? shiftMath(p0, sh0) : { expected: 0 };
+      if (!raw) {
+        if (msgEl) msgEl.textContent = /^\s*[\d.,]+\s*$/.test(why)
+          ? 'الرقم ده في خانة «سبب الفرق». الكاش الفعلي بيتكتب في الخانة الأولى اللي جنبه.'
+          : 'اكتب الكاش الفعلي اللي عدّيته الأول — القفل بيقارن المتوقع (' + money(M0.expected) + ') بالفعلي.';
+        return;
+      }
+      var counted = Number(String(raw).replace(/[^\d.\-]/g, ''));
+      if (!isFinite(counted)) { if (msgEl) msgEl.textContent = 'الكاش الفعلي لازم يكون رقم — مثال: 83'; return; }
+      var diff = Math.round((counted - M0.expected) * 100) / 100;
+      if (diff !== 0) {
+        var big = Math.abs(diff) >= Math.max(20, Math.abs(M0.expected) * 0.1);
+        if (big && !why) {
+          if (msgEl) msgEl.textContent = 'الفرق ' + money(diff) + ' كبير — اكتب سبب الفرق في الخانة التانية قبل القفل.';
+          return;
+        }
+        var okGo = false;
+        try {
+          okGo = confirm('المتوقع في الدرج: ' + money(M0.expected) + '\nالفعلي اللي كتبته: ' + money(counted) +
+            '\nالفرق: ' + money(diff) + (why ? '\nالسبب: ' + why : '') + '\n\nتقفل الوردية بالفرق ده؟');
+        } catch (e) { okGo = true; }
+        if (!okGo) { if (msgEl) msgEl.textContent = 'القفل اتوقف — عدّل الكاش الفعلي أو السبب.'; return; }
+      }
+      var r = closeShift(counted, why);
+      if (!r.ok && msgEl) { msgEl.textContent = r.msg; return; }
       window.__qarar2.go('cashbox');
     };
   }
