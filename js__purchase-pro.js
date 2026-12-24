@@ -640,7 +640,9 @@
     var QP = window.QPurchasing;
     if (QP && QP.paySupplier) {
       var _m = /تحويل|بنك|فيزا|انستا|محفظة/.test(String(input.method || '')) ? 'تحويل' : 'كاش';
-      var _r = QP.paySupplier(input.supplierId, num(input.amount), _m, null, opts);
+      var _o = { src: 'pro' };
+      if (opts && opts.second) _o.second = true;
+      var _r = QP.paySupplier(input.supplierId, num(input.amount), _m, null, _o);
       if (_r && _r.dup) return { ok: false, dup: true, msg: _r.msg || 'الدفعة دي مسجلة بالفعل — محتاجة تأكيد' };
       if (!_r || !_r.ok) return { ok: false, msg: (_r && _r.msg) || 'الدفعة ماتسجلتش' };
       audit('دفعة ' + money(num(input.amount)) + ' — ' + supName(input.supplierId), { module: 'purchasepro' });

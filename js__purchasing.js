@@ -95,40 +95,51 @@
     if (!inv || inv.cancelled) return 0;
     return Math.max(0, num(inv.amount) - paidOn(p, inv.id) - creditedOn(p, inv.id) - num(inv.paid));
   }
-  function debtOf(p, sid) {
-    var s = sup(p, sid), base = s ? num(s.opening) : 0;
-    return p.invoices.filter(function (x) { return x.supplierId === sid; })
-      .reduce(function (a, x) { return a + invoiceOpen(p, x); }, base);
-  }
-  function advanceOf(p, sid) {
-    var s = 0;
-    p.payments.forEach(function (pay) {
-      if (pay.cancelled || pay.supplierId !== sid) return;
-      var used = (pay.allocations || []).reduce(function (a, x) { return a + num(x.amount); }, 0);
-      s += Math.max(0, num(pay.amount) - used);
+  /* الدفعات اللي اتسجلت من ملف المورد في CRM.
+     اللي جاي من دفتر الموردين (أو من مشتريات برو وهو بيمر على الدفتر) متسجل
+     أصلًا في دفتر الموردين بتاج pu-/pp-، فبنستبعده من هنا — بس بعد ما نتأكد
+     إن الدفعة موجودة فعلًا في الدفتر (نفس المبلغ ونفس التاريخ). لو مش موجودة،
+     بتحسب — عشان ما نضيعش دفعة حقيقية بسبب تاج. */
+  function crmPaysOf(p, sid) {
+    p = p || load();
+    var out = [], own = [];
+    p.payments.forEach(function (y) {
+      if (y.cancelled || y.supplierId !== sid) return;
+      own.push({ amount: num(y.amount), date: (y.ts || '').slice(0, 10) });
     });
-    return s;
+    try {
+      var entries = (window.QCRM && window.QCRM.ledgerEntries) ? (window.QCRM.ledgerEntries('supplier', sid) || []) : [];
+      entries.forEach(function (e) {
+        if (!e || e.kind !== 'payment') return;
+        var amt = num(e.amount);
+        if (!(amt > 0)) return;
+        var tag = String(e.idem || '');
+        if (tag.indexOf('pu-') === 0 || tag.indexOf('pp-') === 0) {
+          var mirrored = own.some(function (y) { return Math.abs(y.amount - amt) < 0.005 && String(y.date || '') === String(e.date || ''); });
+          if (mirrored) return;
+        }
+        out.push({ id: e.id, date: e.date || '', amount: amt, method: e.method || '', note: e.note || '' });
+      });
+    } catch (eCrm) {}
+    return out;
   }
-  function netOf(p, sid) { return debtOf(p, sid) - advanceOf(p, sid); }
-  /* ================= مصدر واحد لرصيد المورد =================
-     الفواتير والدفعات والإشعارات في الدفتر ده هي المصدر. أي شاشة تانية
-     (مشتريات برو · ملف المورد في CRM) بتقرا من supplierLedger عشان الرقم يبقى واحد. */
-  function supplierLedger(sid) {
-    var p = load(), s = sup(p, sid), rows = [];
-    /* المورد ممكن يكون متعرّف في CRM بس (اتعمل من شاشة العملاء والموردين) —
-       الاسم والرصيد الافتتاحي بيتقروا من ملفه هناك عشان ما يختفيش من الدفتر. */
-    var crmS = null;
+  /* حساب المورد من مكان واحد:
+     رصيد افتتاحي + الفواتير − دفعات الدفتر − دفعات ملف المورد.
+     الدفعات بتتخصم من الأقدم أول (FIFO)، وأي زيادة تبقى دفعة مقدمة.
+     دفتر الموردين · مشتريات برو · ملف المورد · قايمة العملاء والموردين كلهم بيقروا من هنا. */
+  function calc(p, sid) {
+    p = p || load();
+    var s = sup(p, sid), crmS = null;
     try { if (window.QCRM && window.QCRM.supplierFile) crmS = window.QCRM.supplierFile(sid); } catch (eCS) {}
     var opening = s ? num(s.opening) : (crmS ? num(crmS.opening) : 0);
-    if (opening) {
-      rows.push({ kind: 'opening', ref: 'رصيد افتتاحي', date: (s && s.openingDate) || '', due: (s && s.openingDate) || '',
-        amount: opening, paid: 0, open: opening });
-    }
+    var rows = [];
+    if (opening) rows.push({ kind: 'opening', ref: 'رصيد افتتاحي', date: '', due: '', amount: opening, paid: 0, open: opening });
     p.invoices.filter(function (x) { return x.supplierId === sid && !x.cancelled; }).forEach(function (x) {
       var open = invoiceOpen(p, x);
       rows.push({ kind: 'invoice', id: x.id, no: x.no || '', poId: x.poId || null, free: !!x.free,
         ref: (x.free ? 'فاتورة مورد ' : 'فاتورة ') + (x.no || ''), date: x.issued || '',
-        due: x.due || x.issued || '', amount: num(x.amount), paid: num(x.amount) - open, open: open });
+        due: x.due || x.issued || '', amount: num(x.amount),
+        paid: Math.round((num(x.amount) - open) * 100) / 100, open: open });
     });
     rows.sort(function (a, b) { return String(a.due || a.date).localeCompare(String(b.due || b.date)); });
     var payments = p.payments.filter(function (y) { return y.supplierId === sid && !y.cancelled; }).map(function (y) {
@@ -136,28 +147,67 @@
       return { id: y.id, date: (y.ts || '').slice(0, 10), amount: num(y.amount), method: y.method || '',
         allocated: Math.round(used * 100) / 100, advance: Math.round(Math.max(0, num(y.amount) - used) * 100) / 100 };
     });
-    /* الدفعات اللي اتسجلت من ملف المورد مباشرة مالهاش سطر في دفتر الموردين —
-       بنقراها من قيود CRM عشان المقدمة تبان في كل الشاشات.
-       دفعات الدفتر نفسها بتتسجل في CRM بتاج pu- فما تتعدش مرتين. */
-    var advExtra = 0;
-    try {
-      var entries = (window.QCRM && window.QCRM.ledgerEntries) ? (window.QCRM.ledgerEntries('supplier', sid) || []) : [];
-      entries.forEach(function (e) {
-        if (!e || e.kind !== 'payment') return;
-        if (String(e.idem || '').indexOf('pu-') === 0) return;
-        var amt = num(e.amount);
-        if (!(amt > 0)) return;
-        payments.push({ id: e.id, date: e.date || '', amount: amt, method: e.method || '',
-          allocated: 0, advance: Math.round(amt * 100) / 100, crm: true, note: e.note || '' });
-        advExtra += amt;
-      });
-    } catch (ePY) {}
+    /* كل الدفعات (الدفتر + ملف المورد) بركة واحدة بتتخصم من المستحق الأول،
+       من الأقدم أول (FIFO): الرصيد الافتتاحي وبعده الفواتير. الزيادة بس تبقى مقدمة.
+       كده دفعة 50 على مستحق 200 بتخلي المستحق 150 مش «مستحق 200 + مقدمة 50». */
+    var extra = crmPaysOf(p, sid);
+    extra.forEach(function (e) {
+      payments.push({ id: e.id, date: e.date, amount: e.amount, method: e.method,
+        allocated: e.amount, advance: 0, crm: true, note: e.note });
+    });
     payments.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    /* البركة = الجزء اللي لسه ماتخصمش من دفعات الدفتر (الباقي متخصم أصلًا في invoiceOpen)
+       + دفعات ملف المورد كاملة. كده مافيش خصم مرتين. */
+    var pool = 0;
+    p.payments.forEach(function (pay) {
+      if (pay.cancelled || pay.supplierId !== sid) return;
+      var used = (pay.allocations || []).reduce(function (a, x) { return a + num(x.amount); }, 0);
+      pool += Math.max(0, num(pay.amount) - used);
+    });
+    extra.forEach(function (e) { pool += e.amount; });
+    var left = Math.round(pool * 100) / 100;
+    rows.forEach(function (r) {
+      if (left <= 0.004) return;
+      var take = Math.min(Math.max(0, num(r.open)), left);
+      if (!(take > 0)) return;
+      r.open = Math.round((num(r.open) - take) * 100) / 100;
+      r.paid = Math.round((num(r.paid) + take) * 100) / 100;
+      left = Math.round((left - take) * 100) / 100;
+    });
     var payable = Math.round(rows.reduce(function (a, r) { return a + num(r.open); }, 0) * 100) / 100;
-    var adv = Math.round((advanceOf(p, sid) + advExtra) * 100) / 100;
+    var advance = Math.round(Math.max(0, left) * 100) / 100;
     return { supplierId: sid, name: s ? s.name : (crmS ? String(crmS.name || '') : ''), creditDays: s ? num(s.creditDays) : 30,
-      opening: opening, rows: rows, payments: payments, payable: payable, advance: adv,
-      net: Math.round((payable - adv) * 100) / 100 };
+      opening: opening, rows: rows, payments: payments, payable: payable, advance: advance,
+      crmPaid: Math.round(extra.reduce(function (a, e) { return a + e.amount; }, 0) * 100) / 100,
+      net: Math.round((payable - advance) * 100) / 100 };
+  }
+  function debtOf(p, sid) { return calc(p, sid).payable; }
+  function advanceOf(p, sid) { return calc(p, sid).advance; }
+  function netOf(p, sid) { return calc(p, sid).net; }
+  /* ================= مصدر واحد لرصيد المورد =================
+     الفواتير والدفعات والإشعارات في الدفتر ده هي المصدر. أي شاشة تانية
+     (مشتريات برو · ملف المورد في CRM) بتقرا من supplierLedger عشان الرقم يبقى واحد. */
+  function supplierLedger(sid) { return calc(load(), sid); }
+  /* قايمة الموردين في الدفتر: موردين الدفتر + موردين ملف العملاء والموردين
+     (المورد اللي اتعمل من هناك ما يختفيش من الشاشة دي) */
+  function supList(p) {
+    p = p || load();
+    var out = p.suppliers.slice(), have = {};
+    out.forEach(function (s) {
+      have[String(s.id)] = 1;
+      var nm = String(s.name || '').trim();
+      if (nm) have['n:' + nm] = 1;
+    });
+    try {
+      var cs = (window.QCRM && window.QCRM.suppliers) ? (window.QCRM.suppliers({}) || []) : [];
+      cs.forEach(function (x) {
+        var nm = String(x.name || '').trim();
+        if (!nm || have[String(x.id)] || have['n:' + nm]) return;
+        out.push({ id: x.id, name: nm, lead: num(x.leadDays), creditDays: 30, opening: num(x.opening), phone: String(x.phone || ''), fromCrm: true });
+        have['n:' + nm] = 1;
+      });
+    } catch (eSL) {}
+    return out;
   }
   /* هل للمورد ده حساب؟ (بتحدد الشاشات التانية تقرا من هنا ولا من مخزنها) */
   function hasBook(sid) {
@@ -187,16 +237,18 @@
     save(p);
     return { ok: true, supplier: s };
   }
-  function totalPayable(p) { return p.suppliers.reduce(function (a, s) { return a + debtOf(p, s.id); }, 0); }
-  function totalAdvances(p) { return p.suppliers.reduce(function (a, s) { return a + advanceOf(p, s.id); }, 0); }
+  function totalPayable(p) { return Math.round(supList(p).reduce(function (a, s) { return a + debtOf(p, s.id); }, 0) * 100) / 100; }
+  function totalAdvances(p) { return Math.round(supList(p).reduce(function (a, s) { return a + advanceOf(p, s.id); }, 0) * 100) / 100; }
 
   function aging(p) {
     var b = { 'مستحق': 0, '1-30': 0, '31-60': 0, '61+': 0 }, now = today();
-    p.invoices.forEach(function (x) {
-      var open = invoiceOpen(p, x);
-      if (open <= 0) return;
-      var d = dayDiff(x.due || x.issued, now);
-      if (d <= 0) b['مستحق'] += open; else if (d <= 30) b['1-30'] += open; else if (d <= 60) b['31-60'] += open; else b['61+'] += open;
+    supList(p).forEach(function (s) {
+      calc(p, s.id).rows.forEach(function (r) {
+        var open = num(r.open);
+        if (open <= 0) return;
+        var d = dayDiff(r.due || r.date || now, now);
+        if (d <= 0) b['مستحق'] += open; else if (d <= 30) b['1-30'] += open; else if (d <= 60) b['31-60'] += open; else b['61+'] += open;
+      });
     });
     return b;
   }
@@ -287,10 +339,15 @@
       rows.push({ kind: 'payment', id: y.id, date: (y.ts || '').slice(0, 10), doc: 'دفعة', desc: (y.method || '') + (advanceOfDoc(y) ? ' · ' + money(advanceOfDoc(y)) + ' مقدمة' : ''), debit: num(y.amount), credit: 0, dead: !!y.cancelled });
       if (y.cancelled) rows.push({ date: y.cancelled.at, doc: 'قيد عكسي', desc: 'إلغاء دفعة — ' + (y.cancelled.reason || ''), debit: 0, credit: num(y.amount), rev: true });
     });
+    /* الدفعات اللي اتسجلت من ملف المورد في CRM — جزء من كشف الحساب ده كمان */
+    crmPaysOf(p, sid).forEach(function (e) {
+      rows.push({ kind: 'payment', id: e.id, date: e.date, doc: 'دفعة', desc: 'دفعة من ملف المورد' + (e.method ? ' · ' + e.method : '') + (e.note ? ' — ' + e.note : ''), debit: num(e.amount), credit: 0, crm: true });
+    });
     rows.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
     var bal = 0;
     rows.forEach(function (r) { bal += num(r.credit) - num(r.debit); r.balance = bal; });
-    return { rows: rows, opening: s ? num(s.opening) : 0, closing: bal };
+    var _c = calc(p, sid);
+    return { rows: rows, opening: _c.opening, closing: bal, payable: _c.payable, advance: _c.advance };
   }
   function advanceOfDoc(y) {
     var used = (y.allocations || []).reduce(function (a, x) { return a + num(x.amount); }, 0);
@@ -409,12 +466,12 @@
 
   function freeInvoiceModal() {
     var p = load();
-    if (!p.suppliers.length) {
+    if (!supList(p).length) {
       if (window.QUI && window.QUI.modal) window.QUI.modal({ title: 'فاتورة مورد', sub: 'محتاج مورد الأول', okText: 'تمام',
         body: '<div style="font-size:13px;line-height:1.9;color:var(--text-2)">سجّل المورد الأول من قسم «الموردين» في نفس الشاشة، وبعدها تقدر تسجل فاتورته.</div>' });
       return;
     }
-    var supOpts = p.suppliers.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('');
+    var supOpts = supList(p).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('');
     function lineRow() {
       return '<tr data-fl><td><input class="input" data-fn placeholder="اسم الصنف (اختياري لو هتكتب مبلغ)"></td>' +
         '<td style="width:90px"><input class="input num" data-fq inputmode="decimal" placeholder="0"></td>' +
@@ -634,8 +691,9 @@
     var posted = { ok: true };
     if (window.QCRM && window.QCRM.supplierPay) {
       var _s = sup(p, sid);
-      var _note = 'دفعة دفتر الموردين' + (allocations.length ? ' — على ' + allocations.length + ' فاتورة' : ' — دفعة مقدمة');
-      var _base = 'pu-' + sid + '-' + amt + '-' + today() + '-' + (method || 'كاش');
+      var _note = ((opts && opts.src === 'pro') ? 'دفعة مشتريات برو' : 'دفعة دفتر الموردين') + (allocations.length ? ' — على ' + allocations.length + ' فاتورة' : ' — دفعة مقدمة');
+      var _src = (opts && opts.src === 'pro') ? 'pp-' : 'pu-';
+      var _base = _src + sid + '-' + amt + '-' + today() + '-' + (method || 'كاش');
       posted = window.QCRM.supplierPay({ partyId: sid, name: _s ? _s.name : '', amount: amt, method: method || 'كاش',
         date: today(), note: _note, idem: _base });
       if (posted && posted.duplicate) {
@@ -793,7 +851,7 @@
         '<td style="white-space:nowrap;width:1%">' + acts + '</td></tr>';
     }).join('') || '<tr><td colspan="5" style="padding:16px;color:var(--text-2)">مفيش أوامر شراء.</td></tr>';
 
-    var supRows = p.suppliers.map(function (s) {
+    var supRows = supList(p).map(function (s) {
       var d = debtOf(p, s.id), a = advanceOf(p, s.id);
       return '<tr><td><b>' + esc(s.name) + '</b></td><td style="white-space:nowrap"><span class="num">' + fmt(s.creditDays) + '</span> يوم</td>' +
         '<td class="num">' + money(s.opening) + '</td>' +
@@ -820,7 +878,7 @@
         '<td style="width:1%;white-space:nowrap">' + (x.cancelled ? '' : '<button class="btn sm ghost" data-cancel="invoice:' + esc(x.id) + '">إلغاء</button>') + '</td></tr>';
     }).join('') || '<tr><td colspan="6" style="padding:16px;color:var(--text-2)">مفيش فواتير.</td></tr>';
 
-    var opts = p.suppliers.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('');
+    var opts = supList(p).map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('');
     var agRows = Object.keys(ag).map(function (k) {
       var tone = k === '61+' ? 'var(--danger-text)' : (k === 'مستحق' ? 'var(--text-2)' : 'var(--text)');
       return '<tr><td style="color:var(--text-2)">' + esc(k) + '</td><td class="num" style="color:' + tone + '">' + money(ag[k]) + '</td></tr>';
@@ -828,7 +886,7 @@
 
     return head('دفتر الموردين', 'أمر شراء ← استلام (كامل أو جزئي) ← فاتورة ← دفتر حركة لكل مورد. الأعمار بتتحسب من الاستحقاق، والاستحقاق تاريخ الفاتورة زائد مدة الائتمان.',
       '',
-      '<span class="chip">' + fmt(p.suppliers.length) + ' مورد</span><span class="chip">' + fmt(p.pos.length) + ' أمر</span>') +
+      '<span class="chip">' + fmt(supList(p).length) + ' مورد</span><span class="chip">' + fmt(p.pos.length) + ' أمر</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
       kpi('مستحق للموردين', money(tot), 'الفواتير المفتوحة والأرصدة الافتتاحية', 'red') +
       kpi('دفعات مقدمة عند الموردين', money(adv), 'حق لك — مش دين عليك', 'green') +
@@ -1242,7 +1300,7 @@
     debtOf: debtOf, advanceOf: advanceOf, netOf: netOf, totalPayable: totalPayable, totalAdvances: totalAdvances,
     aging: aging, ledger: ledger, poLines: poLines, poSummary: poSummary, threeWay: threeWay, invoiceOpen: invoiceOpen,
     supplierBalance: function (p, id) { return netOf(p || load(), id); },
-    supplierLedger: supplierLedger, hasBook: hasBook, ensureSupplier: ensureSupplier,
+    supplierLedger: supplierLedger, hasBook: hasBook, ensureSupplier: ensureSupplier, supList: supList,
     openStatement: function (sid) { st.supplier = sid; if (window.__qarar2) window.__qarar2.go('purchasing'); }
   };
 })();
