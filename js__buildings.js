@@ -429,7 +429,7 @@
       b.status = due > 0 || open > 0 ? 'warn' : 'ok';
       b.badge = due > 0 ? 'مستحق ' + money(due) : open > 0 ? fmt(open) + ' طلب وارد'
         : adv > 0 ? 'مقدمة ' + money(adv) : 'مفيش مستحق';
-      b.detail = ['مستحق دفتر المورد: ' + money(due),
+      b.detail = ['مستحق الموردين الموحّد (دفتر + استلامات Purchases Pro): ' + money(due),
         open > 0 ? 'طلبات شراء مفتوحة/في الطريق: ' + fmt(open) : '',
         adv > 0 ? 'دفعات مقدمة عند الموردين: ' + money(adv) : '',
         purch > 0 && due > 0 ? 'تنبيه مطابقة: مفتوح فواتير مشتريات ' + money(purch) +
@@ -564,10 +564,23 @@
     } catch (e2) {}
     try {
       if (window.QCRM && window.QCRM.suppliers) {
-        var due = 0, adv = 0, open = 0;
+        var nets = {}, open = 0;
         window.QCRM.suppliers({}).forEach(function (s) {
-          if (num(s.balance) > 0) due += num(s.balance); else adv += -num(s.balance);
+          nets[s.id] = num(s.balance);
           open += num(s.posOpen);
+        });
+        /* صافي Pro الموحّد يشمل دفتر CRM + استلامات Pro مرة واحدة؛
+           نستبدل مساهمة نفس المورد به بدل جمع النظامين. */
+        try {
+          if (window.QPurchasePro && window.QPurchasePro.doc && window.QPurchasePro.netOf) {
+            (window.QPurchasePro.doc().suppliers || []).forEach(function (s) {
+              if (s && s.id) nets[s.id] = num(window.QPurchasePro.netOf(s.id));
+            });
+          }
+        } catch (ePro) {}
+        var due = 0, adv = 0;
+        Object.keys(nets).forEach(function (id) {
+          if (nets[id] > 0) due += nets[id]; else adv += -nets[id];
         });
         input.supplierDue = Math.round(due * 100) / 100;
         input.supplierAdvance = Math.round(adv * 100) / 100;
@@ -601,24 +614,129 @@
   }
   function beacon(x, y, b) {
     var c = b && STATUS[b.status] ? STATUS[b.status].color : '#9AA7B8';
-    return '<circle cx="' + x + '" cy="' + y + '" r="11" fill="' + c +
-      '" stroke="#FFFFFF" stroke-width="4"/>';
+    return '<circle cx="' + x + '" cy="' + y + '" r="9" fill="' + c +
+      '" stroke="#FFFFFF" stroke-width="3.5"/>';
   }
-  function windows(x, y, cols, rows, dx, dy, color) {
+  function windows(x, y, cols, rows, dx, dy, color, w, h) {
+    w = w || 27; h = h || 22;
     var out = '';
     for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
-      var lit = (r * 3 + c) % 4 !== 3;
-      out += '<rect x="' + (x + c * dx) + '" y="' + (y + r * dy) +
-        '" width="24" height="20" rx="3" fill="' + (lit ? color : '#EAD9C2') +
-        '" opacity="' + (lit ? '.88' : '.75') + '"/>';
+      var lit = (r * 3 + c) % 4 !== 3, wx = x + c * dx, wy = y + r * dy;
+      out += '<rect x="' + wx + '" y="' + wy + '" width="' + w + '" height="' + h +
+        '" rx="4" fill="#12233F" opacity=".18"/>' +
+        '<rect x="' + (wx + 2) + '" y="' + (wy + 2) + '" width="' + (w - 4) + '" height="' + (h - 4) +
+        '" rx="3" fill="' + (lit ? color : '#DCE6EF') + '" opacity="' + (lit ? '.92' : '.8') + '"/>' +
+        '<path d="M' + (wx + 5) + ' ' + (wy + h - 5) + ' L' + (wx + w - 7) + ' ' + (wy + 5) +
+        '" stroke="#FFFFFF" stroke-width="2" opacity=".35"/>';
+    }
+    return out;
+  }
+  function sideWindows(x, y, rows, dy, color) {
+    var out = '';
+    for (var r = 0; r < rows; r++) {
+      var wy = y + r * dy;
+      out += '<polygon points="' + x + ',' + wy + ' ' + (x + 34) + ',' + (wy - 18) + ' ' +
+        (x + 34) + ',' + (wy + 8) + ' ' + x + ',' + (wy + 26) + '" fill="' + color + '" opacity=".82"/>' +
+        '<path d="M' + (x + 4) + ' ' + (wy + 20) + ' L' + (x + 29) + ' ' + (wy - 8) +
+        '" stroke="#FFFFFF" stroke-width="2" opacity=".35"/>';
     }
     return out;
   }
   function tree(x, y, s) {
     return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')">' +
-      '<rect x="-4" y="18" width="8" height="34" rx="3" fill="#8A5A44"/>' +
-      '<circle cx="0" cy="0" r="27" fill="#0B5E57"/><circle cx="-20" cy="14" r="19" fill="#17806F"/>' +
-      '<circle cx="20" cy="14" r="20" fill="#0E6B60"/></g>';
+      '<ellipse cx="2" cy="56" rx="34" ry="8" fill="#12233F" opacity=".14"/>' +
+      '<path d="M-4 56 C-2 34 -2 22 -7 6 M3 56 C3 34 6 22 13 8" stroke="#7A4A32" stroke-width="8" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="0" cy="-4" r="31" fill="#0B5E57"/><circle cx="-24" cy="13" r="22" fill="#17806F"/>' +
+      '<circle cx="24" cy="13" r="23" fill="#0E6B60"/><circle cx="-9" cy="-16" r="17" fill="#2A9D8F" opacity=".8"/>' +
+      '<circle cx="13" cy="-8" r="5" fill="#F6C177" opacity=".75"/><circle cx="-20" cy="8" r="4" fill="#F6C177" opacity=".65"/></g>';
+  }
+  function lamp(x, y, s) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')">' +
+      '<ellipse cx="0" cy="58" rx="17" ry="4" fill="#12233F" opacity=".14"/>' +
+      '<path d="M0 58 V-34 M0-34 q18-8 28 4" fill="none" stroke="#33415C" stroke-width="5" stroke-linecap="round"/>' +
+      '<circle cx="30" cy="-27" r="10" fill="#F6C177"/><circle cx="30" cy="-27" r="17" fill="#F6C177" opacity=".22"/></g>';
+  }
+  function sceneIcon(cx, cy, scene, r) {
+    var p = {
+      market: '<path d="M-13-8 h4 l4 17 h17 l4-12 H-6"/><circle cx="-2" cy="14" r="2.6"/><circle cx="15" cy="14" r="2.6"/>',
+      clinic: '<path d="M0-14 V14 M-14 0 H14"/>',
+      pharmacy: '<path d="M0-14 V14 M-14 0 H14"/>',
+      bakery: '<path d="M0 15 V-13 M0-7 q-11-2-12-13 q11 1 12 13 M0-7 q11-2 12-13 q-11 1-12 13"/>',
+      factory: '<path d="M-15 14 V-2 l10 6 V-2 l10 6 V-14 h8 v28z"/>',
+      clothing: '<path d="M0-13 a4 4 0 1 1 4 4 L16 4 H-16 L-4-9"/>',
+      electronics: '<rect x="-8" y="-15" width="16" height="30" rx="3"/><path d="M-3 10 h6"/>',
+      autoparts: '<circle cx="0" cy="0" r="7"/><path d="M0-15 V-9 M0 9 V15 M-15 0 H-9 M9 0 H15 M-11-11 L-7-7 M7 7 L11 11 M11-11 L7-7 M-7 7 L-11 11"/>',
+      restaurant: '<path d="M-16 9 a16 13 0 0 1 32 0z M-18 14 H18 M0-8 v-4"/>',
+      warehouse: '<path d="M-14-6 L0-14 L14-6 V12 L0 18 L-14 12z M-14-6 L0 2 L14-6 M0 2 V18"/>',
+      distribution: '<path d="M-17-7 h20 v17 H-17z M3-2 h8 l6 6 v6 H3z"/><circle cx="-9" cy="13" r="3"/><circle cx="10" cy="13" r="3"/>',
+      workshop: '<path d="M10-14 a8 8 0 1 0 5 13 L-8 16 l-6-6 L3-7 a8 8 0 0 0 7-7z"/>',
+      cosmetics: '<path d="M0-16 C7-5 13 2 13 8 a13 10 0 1 1-26 0 C-13 2-7-5 0-16z"/>',
+      school: '<path d="M-15-11 q8-4 15 1 q7-5 15-1 V13 q-8-4-15 1 q-7-5-15-1z M0-10 V14"/>',
+      office: '<path d="M-16-9 L0-16 L16-9 M-12-4 V12 M-4-4 V12 M4-4 V12 M12-4 V12 M-16 15 H16"/>',
+      hotel: '<path d="M0-15 l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z"/>',
+      gym: '<path d="M-16 0 H16 M-12-9 V9 M12-9 V9 M-17-6 V6 M17-6 V6"/>',
+      salon: '<circle cx="-9" cy="11" r="5"/><circle cx="9" cy="11" r="5"/><path d="M-6 7 L12-14 M6 7 L-12-14"/>',
+      laundry: '<rect x="-14" y="-15" width="28" height="30" rx="4"/><circle cx="0" cy="3" r="8"/>',
+      home: '<path d="M-16 1 L0-15 L16 1 M-11-3 V15 H11 V-3"/>',
+      agri: '<path d="M0 15 V-8 M0-2 q-13 0-15-14 q13 1 15 14 M0-2 q13 0 15-14 q-13 1-15 14"/>',
+      books: '<path d="M-13-14 h22 a4 4 0 0 1 4 4 v24 H-9 a4 4 0 0 1-4-4z M-13 10 a4 4 0 0 1 4-4 h22"/>'
+    };
+    return '<g transform="translate(' + cx + ' ' + cy + ')">' +
+      '<circle r="' + r + '" fill="#C7431F" stroke="#FFFFFF" stroke-width="3"/>' +
+      '<g transform="scale(' + (r / 24) + ')" fill="none" stroke="#FFFFFF" stroke-width="3.2" ' +
+      'stroke-linecap="round" stroke-linejoin="round">' + (p[scene] || p.office) + '</g></g>';
+  }
+  function facadeAccent(scene, roof) {
+    var awning = { market: 1, bakery: 1, restaurant: 1, cosmetics: 1, clothing: 1, pharmacy: 1, salon: 1, books: 1 };
+    var columns = { office: 1, hotel: 1, school: 1, clinic: 1 };
+    var roller = { workshop: 1, warehouse: 1, autoparts: 1, distribution: 1, factory: 1 };
+    var out = '';
+    if (awning[scene]) {
+      for (var i = 0; i < 8; i++) {
+        var x = 258 + i * 29;
+        out += '<polygon points="' + x + ',430 ' + (x + 29) + ',430 ' + (x + 22) + ',456 ' + (x + 7) +
+          ',456" fill="' + (i % 2 ? '#FFF8EE' : roof) + '"/>';
+      }
+      out += '<path d="M258 456 q14 12 29 0 q14 12 29 0 q14 12 29 0 q14 12 29 0 q14 12 29 0 q14 12 29 0 q14 12 29 0 q14 12 29 0" fill="none" stroke="' + roof + '" stroke-width="3"/>';
+    }
+    if (columns[scene]) {
+      [278, 322, 452, 496].forEach(function (x) {
+        out += '<rect x="' + x + '" y="500" width="13" height="40" rx="5" fill="#FFF8EE" stroke="#EAD9C2" stroke-width="2"/>' +
+          '<rect x="' + (x - 3) + '" y="494" width="19" height="10" rx="3" fill="#EAD9C2"/>' +
+          '<rect x="' + (x - 3) + '" y="538" width="19" height="9" rx="3" fill="#EAD9C2"/>';
+      });
+    }
+    if (roller[scene]) {
+      out += '<rect x="606" y="366" width="112" height="110" rx="7" fill="#CBD6E2" stroke="#12233F" stroke-width="3"/>';
+      for (var y = 384; y < 470; y += 18) out += '<path d="M606 ' + y + ' H718" stroke="#8FA0B5" stroke-width="4"/>';
+      out += '<rect x="648" y="452" width="28" height="8" rx="4" fill="#12233F"/>';
+    }
+    if (scene === 'factory') {
+      out += '<g><rect x="618" y="150" width="30" height="150" rx="5" fill="#B9C4D2"/>' +
+        '<rect x="662" y="118" width="34" height="182" rx="5" fill="#8FA0B5"/>' +
+        '<rect x="612" y="142" width="42" height="14" rx="4" fill="#C7431F"/>' +
+        '<rect x="656" y="110" width="46" height="14" rx="4" fill="#12233F"/>' +
+        '<g fill="#FFFFFF" opacity=".78"><circle cx="638" cy="118" r="17"/><circle cx="662" cy="96" r="22"/>' +
+        '<circle cx="690" cy="78" r="16"/></g>' +
+        '<ellipse cx="754" cy="300" rx="27" ry="15" fill="#DDEEE8"/><rect x="727" y="300" width="54" height="84" fill="#B9C4D2"/>' +
+        '<ellipse cx="754" cy="384" rx="27" ry="13" fill="#8FA0B5"/></g>';
+    }
+    if (scene === 'school') {
+      out += '<g><polygon points="42,520 190,486 252,522 104,562" fill="#17806F"/>' +
+        '<polygon points="66,518 182,492 224,518 108,548" fill="none" stroke="#FFFFFF" stroke-width="3" opacity=".8"/>' +
+        '<circle cx="146" cy="520" r="17" fill="none" stroke="#FFFFFF" stroke-width="3" opacity=".8"/></g>';
+    }
+    if (scene === 'hotel') {
+      out += '<polygon points="338,545 462,545 492,585 308,585" fill="#C7431F" opacity=".9"/>' +
+        '<path d="M330 430 H470 L492 458 H308z" fill="#12233F"/>' +
+        '<path d="M326 458 V532 M474 458 V532" stroke="#B7791F" stroke-width="6"/>';
+    }
+    if (scene === 'distribution' || scene === 'warehouse') {
+      out += '<g><rect x="646" y="404" width="104" height="42" rx="5" fill="#0B5E57"/>' +
+        '<rect x="646" y="446" width="104" height="42" rx="5" fill="#C7431F"/>' +
+        '<path d="M662 404 V488 M690 404 V488 M718 404 V488" stroke="#FFFFFF" stroke-width="3" opacity=".35"/></g>';
+    }
+    return out;
   }
   /* عناصر تخصص أصلية في مقدمة المشهد: تختلف فعلًا من شغل لشغل */
   function propsSVG(scene) {
@@ -687,8 +805,8 @@
         '<rect x="77" y="434" width="44" height="38"/></g><path d="M52 492 h94 M99 434 v78" stroke="#8A5A44" stroke-width="3"/>' +
         '<g><rect x="176" y="470" width="52" height="34" rx="6" fill="#F6C177" stroke="#12233F" stroke-width="3"/>' +
         '<path d="M228 470 v-42 M228 428 h22 M250 428 v66" stroke="#12233F" stroke-width="6" fill="none"/>' +
-        '<path d="M250 494 h30" stroke="#12233F" stroke-width="6"/><circle cx="190" cy="512" r="11" fill="#12233F"/>' +
-        '<circle cx="220" cy="512" r="11" fill="#12233F"/></g></g>',
+        '<path d="M250 494 h30" stroke="#12233F" stroke-width="6"/><circle cx="190" cy="512" r="9" fill="#12233F"/>' +
+        '<circle cx="220" cy="512" r="9" fill="#12233F"/></g></g>',
       distribution: '<g><path d="M44 512 C110 470 170 520 250 462" fill="none" stroke="#C7431F" stroke-width="5" stroke-dasharray="3 14" stroke-linecap="round"/>' +
         '<g fill="#0B5E57"><path d="M66 478 c-14-20 14-20 0 0"/><circle cx="66" cy="462" r="12"/></g>' +
         '<circle cx="66" cy="462" r="5" fill="#FFFFFF"/>' +
@@ -729,8 +847,8 @@
       salon: '<g><circle cx="92" cy="458" r="30" fill="#FDEEE6" stroke="#B7791F" stroke-width="6"/>' +
         '<path d="M92 488 v28 M70 516 h44" stroke="#12233F" stroke-width="6" stroke-linecap="round"/>' +
         '<g stroke="#12233F" stroke-width="6" stroke-linecap="round"><path d="M160 446 l54 58 M214 446 l-54 58"/></g>' +
-        '<circle cx="154" cy="512" r="11" fill="none" stroke="#C7431F" stroke-width="6"/>' +
-        '<circle cx="220" cy="512" r="11" fill="none" stroke="#C7431F" stroke-width="6"/></g>',
+        '<circle cx="154" cy="512" r="9" fill="none" stroke="#C7431F" stroke-width="6"/>' +
+        '<circle cx="220" cy="512" r="9" fill="none" stroke="#C7431F" stroke-width="6"/></g>',
       laundry: '<g><rect x="62" y="438" width="86" height="78" rx="10" fill="#FFFFFF" stroke="#12233F" stroke-width="4"/>' +
         '<circle cx="105" cy="482" r="27" fill="#9AD1C8" stroke="#12233F" stroke-width="4"/>' +
         '<path d="M84 482 q21-18 42 0 q-21 16-42 0" fill="#FFFFFF" opacity=".8"/>' +
@@ -750,115 +868,192 @@
         '<circle cx="222" cy="470" r="30" fill="#FFFFFF" stroke="#B7791F" stroke-width="6"/>' +
         '<path d="M222 448 v22 l16 10" fill="none" stroke="#12233F" stroke-width="6" stroke-linecap="round"/></g>'
     };
-    return '<g transform="translate(16 0)">' + (g[scene] || g.market) + '</g>';
+    return '<g transform="translate(-12 18) scale(1.05)">' + (g[scene] || g.market) + '</g>';
   }
-  function complexSVG(state) {
+  function complexSVG(state, uid) {
     var bs = state.buildings || [], prof = state.profile || PROFILES.grocery;
     var main = bySlot(bs, 'main'), left = bySlot(bs, 'left'), right = bySlot(bs, 'right'),
       front = bySlot(bs, 'front'), dock = bySlot(bs, 'dock'), dock2 = bySlot(bs, 'dock2'),
       tower = bySlot(bs, 'tower');
-    var sign = (state.shopName ? String(state.shopName).slice(0, 18) : prof.label);
-    var leftLabel = left ? left.name.split(' ')[0] + (left.name.split(' ')[1] ? ' ' + left.name.split(' ')[1] : '') : prof.label;
-    var rightLabel = right ? right.name.split(' ').slice(0, 2).join(' ') : 'المخزن';
-    var frontLabel = front ? front.name.split(' ').slice(0, 2).join(' ') : 'الاستقبال';
-    var dockLabel = dock ? (dock.name.length > 14 ? dock.name.split(' ')[0] : dock.name.split(' ').slice(0, 2).join(' ')) : 'الاستلام';
+    var sign = (state.shopName ? String(state.shopName).slice(0, 20) : prof.label);
+    function shortName(b, fallback, maxChars) {
+      if (!b) return fallback;
+      var words = String(b.name || '').replace(/[·•]/g, ' ').split(/\s+/).filter(Boolean);
+      var s = words.slice(0, 2).join(' ');
+      if (s.length > maxChars) s = words[0] || fallback;
+      return s.length > maxChars ? s.slice(0, maxChars) : s;
+    }
+    var leftLabel = shortName(left, prof.label, 11),
+      rightLabel = shortName(right, 'المخزن', 9),
+      frontLabel = shortName(front, 'الاستقبال', 11),
+      dockLabel = dock ? shortName(dock, 'الاستلام', 9) : 'الاستلام';
+    var labelPillW = Math.min(248, Math.max(160, String(prof.label || '').length * 11));
     var flow = dock || dock2;
-    return '<svg class="qb-svg" viewBox="40 45 720 535" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">' +
-      '<defs><linearGradient id="qbSky" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0" stop-color="#FFF3DF"/><stop offset="1" stop-color="#FDEEE6"/></linearGradient>' +
-      '<linearGradient id="qbGlass" x1="0" y1="0" x2="1" y2="1">' +
-      '<stop offset="0" stop-color="#17806F"/><stop offset="1" stop-color="#0B3F4A"/></linearGradient></defs>' +
-      '<rect width="800" height="620" fill="url(#qbSky)"/>' +
-      '<circle cx="694" cy="76" r="34" fill="#F6C177" opacity=".85"/>' +
-      '<g fill="#FFFFFF" opacity=".82"><ellipse cx="118" cy="82" rx="62" ry="20"/><ellipse cx="158" cy="70" rx="42" ry="18"/>' +
-      '<ellipse cx="610" cy="112" rx="54" ry="16"/></g>' +
-      '<g fill="#12233F" opacity=".07"><rect x="18" y="210" width="54" height="190"/><rect x="82" y="168" width="42" height="232"/>' +
-      '<rect x="700" y="190" width="48" height="210"/><rect x="748" y="238" width="38" height="162"/></g>' +
-      '<polygon points="24,452 400,316 776,452 400,602" fill="#DDEEE8"/>' +
-      '<polygon points="112,454 400,348 688,454 400,562" fill="#F3E3CB"/>' +
-      '<polygon points="344,448 456,448 512,566 288,566" fill="#EAD9C2"/>' +
-      '<polygon points="0,548 800,468 800,620 0,620" fill="#33415C"/>' +
-      '<path d="M0 590 L800 510" stroke="#FFF8EE" stroke-width="6" stroke-dasharray="34 26" opacity=".8"/>' +
-      (flow ? '<path class="qb-flow-line" d="M512 492 C580 470 650 478 724 452" fill="none" stroke="#C7431F" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 16"/>' : '') +
-      '<g><polygon points="238,250 294,218 294,398 238,430" fill="#E8EDF3"/>' +
-      '<polygon points="112,250 238,250 238,430 112,430" fill="#FFFFFF"/>' +
-      '<polygon points="94,252 174,204 312,204 254,252" fill="#12233F"/>' +
-      '<polygon points="174,204 312,204 294,218 238,250" fill="#243A5E"/>' +
-      windows(132, 292, 3, 3, 36, 38, left && left.status === 'danger' ? '#C7431F' : '#F6C177') +
-      '<rect x="112" y="258" width="126" height="27" rx="6" fill="#FDEEE6"/>' +
-      '<text x="175" y="277" text-anchor="middle" font-size="15" font-weight="700" fill="#12233F">' + esc(leftLabel) + '</text>' +
-      '<rect x="160" y="392" width="34" height="38" rx="4" fill="url(#qbGlass)"/></g>' +
-      '<g><polygon points="510,205 594,156 594,402 510,452" fill="#FDEEE6"/>' +
-      '<polygon points="292,205 510,205 510,452 292,452" fill="#FFFFFF"/>' +
-      '<polygon points="510,205 594,156 594,402 510,452" fill="#F7DCC8" opacity=".72"/>' +
-      '<polygon points="270,208 374,148 614,148 532,208" fill="' + prof.roof + '"/>' +
-      '<polygon points="330,192 402,158 562,158 492,192" fill="#FFFFFF" opacity=".22"/>' +
-      '<g fill="#12233F" opacity=".88"><polygon points="382,176 424,160 462,160 424,176"/>' +
-      '<polygon points="468,176 506,160 544,160 510,176"/></g>' +
-      '<rect x="308" y="214" width="194" height="36" rx="8" fill="#12233F"/>' +
-      '<text x="405" y="238" text-anchor="middle" font-size="19" font-weight="700" fill="#FFFFFF">' + esc(sign) + '</text>' +
-      (sign !== prof.label ? '<rect x="348" y="252" width="114" height="20" rx="10" fill="#FDEEE6"/>' +
-      '<text x="405" y="266" text-anchor="middle" font-size="12" font-weight="700" fill="#C7431F">' + esc(prof.label) + '</text>' : '') +
-      windows(316, 284, 2, 3, 42, 42, main && main.status === 'danger' ? '#C7431F' : '#F6C177') +
-      windows(438, 284, 2, 3, 42, 42, main && main.status === 'warn' ? '#E8A33D' : '#9AD1C8') +
-      '<g fill="#F6C177" opacity=".9"><polygon points="528,230 556,214 556,238 528,254"/>' +
-      '<polygon points="528,276 556,260 556,284 528,300"/><polygon points="528,322 556,306 556,330 528,346"/></g>' +
-      '<polygon points="360,368 470,368 450,342 380,342" fill="' + prof.roof + '"/>' +
-      '<path d="M386 344 L398 368 M415 344 L415 368 M444 344 L432 368" stroke="#FFF8EE" stroke-width="5"/>' +
-      '<rect x="378" y="368" width="74" height="84" fill="url(#qbGlass)"/>' +
-      '<path d="M415 368 V452 M378 410 H452" stroke="#FFF8EE" stroke-width="4" opacity=".75"/></g>' +
-      '<g><polygon points="470,118 508,96 508,190 470,212" fill="#FDEEE6"/>' +
-      '<rect x="378" y="118" width="92" height="94" fill="#FFFFFF"/>' +
-      '<polygon points="364,120 424,80 520,80 484,120" fill="#12233F"/>' +
-      windows(394, 136, 2, 2, 36, 34, tower && tower.status === 'danger' ? '#C7431F' : '#9AD1C8') +
-      '<circle cx="424" cy="104" r="17" fill="#C7431F"/><text x="424" y="111" text-anchor="middle" font-size="17" font-weight="800" fill="#FFFFFF">ق</text>' +
-      '<path d="M548 148 V88" stroke="#12233F" stroke-width="5" stroke-linecap="round"/>' +
-      '<path d="M526 104 Q548 84 570 104 M516 120 Q548 92 580 120" fill="none" stroke="#0B5E57" stroke-width="5" stroke-linecap="round"/></g>' +
-      '<g><polygon points="690,300 744,266 744,430 690,464" fill="#EAD9C2"/>' +
-      '<polygon points="546,300 690,300 690,464 546,464" fill="#FFF8EE"/>' +
-      '<polygon points="530,302 620,250 760,250 706,302" fill="#0B5E57"/>' +
-      '<g fill="#DDEEE8"><polygon points="590,282 628,262 664,262 630,282"/><polygon points="652,282 688,264 720,264 688,282"/></g>' +
-      '<rect x="552" y="314" width="132" height="28" rx="7" fill="#12233F"/>' +
-      '<text x="618" y="333" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">' + esc(rightLabel) + '</text>' +
-      '<rect x="590" y="356" width="78" height="108" fill="#CBD6E2" stroke="#12233F" stroke-width="3"/>' +
-      '<path d="M590 374 H668 M590 392 H668 M590 410 H668 M590 428 H668 M590 446 H668" stroke="#8FA0B5" stroke-width="4"/>' +
-      '<rect x="554" y="362" width="24" height="24" rx="3" fill="' +
-        (right && right.status === 'danger' ? '#C7431F' : '#F6C177') + '"/>' +
-      '<polygon points="536,464 724,464 758,496 506,496" fill="#B9C4D2"/>' +
-      '<g fill="#E8A87C" stroke="#8A5A44" stroke-width="2"><rect x="540" y="438" width="34" height="28"/><rect x="552" y="412" width="30" height="26"/></g></g>' +
-      '<g><polygon points="372,392 422,360 422,472 372,504" fill="#FDEEE6"/>' +
-      '<polygon points="188,392 372,392 372,504 188,504" fill="#FFFFFF"/>' +
-      '<polygon points="172,394 282,350 438,350 390,394" fill="' + prof.roof + '"/>' +
-      '<path d="M224 372 L246 394 M282 356 L282 394 M340 372 L318 394" stroke="#FFF8EE" stroke-width="6"/>' +
-      '<rect x="202" y="406" width="156" height="28" rx="7" fill="#12233F"/>' +
-      '<text x="280" y="425" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">' + esc(frontLabel) + '</text>' +
-      '<rect x="208" y="446" width="62" height="58" fill="url(#qbGlass)"/>' +
-      '<rect x="286" y="446" width="62" height="58" fill="url(#qbGlass)"/>' +
-      '<path d="M239 446 V504 M317 446 V504" stroke="#FFF8EE" stroke-width="4" opacity=".7"/></g>' +
+    uid = String(uid || 'h').replace(/[^a-z0-9]/gi, '');
+    function winColor(b, normal) {
+      return b && b.status === 'danger' ? '#F3B8A6' : b && b.status === 'warn' ? '#F6C177' : normal;
+    }
+    return '<svg class="qb-svg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">' +
+      '<defs>' +
+      '<linearGradient id="qbSky' + uid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF6E3"/><stop offset=".58" stop-color="#FDEEE6"/><stop offset="1" stop-color="#EAF4EF"/></linearGradient>' +
+      '<linearGradient id="qbFacade' + uid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFF1DE"/></linearGradient>' +
+      '<linearGradient id="qbSide' + uid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F7DCC8"/><stop offset="1" stop-color="#E8C7AA"/></linearGradient>' +
+      '<linearGradient id="qbGlass' + uid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A9D8F"/><stop offset=".48" stop-color="#126B73"/><stop offset="1" stop-color="#0B3049"/></linearGradient>' +
+      '<linearGradient id="qbRoof' + uid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#243A5E"/><stop offset="1" stop-color="#12233F"/></linearGradient>' +
+      '<linearGradient id="qbGround' + uid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DDEEE8"/><stop offset="1" stop-color="#BFDCD2"/></linearGradient>' +
+      '</defs>' +
+      '<rect width="800" height="600" fill="url(#qbSky' + uid + ')"/>' +
+      '<circle cx="704" cy="66" r="31" fill="#F6C177"/><circle cx="704" cy="66" r="48" fill="#F6C177" opacity=".18"/>' +
+      '<g fill="#FFFFFF" opacity=".88"><ellipse cx="112" cy="74" rx="58" ry="17"/><ellipse cx="150" cy="62" rx="38" ry="15"/>' +
+      '<ellipse cx="596" cy="48" rx="46" ry="13"/><ellipse cx="632" cy="40" rx="30" ry="11"/></g>' +
+      '<g fill="#12233F" opacity=".07"><rect x="8" y="218" width="46" height="210"/><rect x="62" y="176" width="36" height="252"/>' +
+      '<rect x="706" y="188" width="42" height="240"/><rect x="754" y="240" width="38" height="188"/>' +
+      '<g fill="#FFFFFF" opacity=".55"><rect x="20" y="244" width="8" height="10"/><rect x="36" y="278" width="8" height="10"/>' +
+      '<rect x="74" y="210" width="8" height="10"/><rect x="720" y="224" width="8" height="10"/><rect x="764" y="276" width="8" height="10"/></g></g>' +
+      '<polygon points="18,438 400,302 782,438 400,596" fill="url(#qbGround' + uid + ')"/>' +
+      '<polygon points="96,452 400,338 704,452 400,574" fill="#F3E3CB"/>' +
+      '<polygon points="330,452 474,452 536,584 268,584" fill="#EAD9C2"/>' +
+      '<g fill="#17806F" opacity=".5"><polygon points="58,470 196,420 258,452 126,510"/>' +
+      '<polygon points="548,424 700,466 642,512 506,468"/></g>' +
+      '<path d="M0 552 C220 516 560 516 800 548 L800 600 L0 600Z" fill="#33415C"/>' +
+      '<path d="M8 574 C240 542 560 542 792 572" fill="none" stroke="#FFF8EE" stroke-width="5" stroke-dasharray="34 26" opacity=".75"/>' +
+      (flow ? '<path class="qb-flow-line" d="M500 500 C580 478 660 486 742 458" fill="none" stroke="#C7431F" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 16" opacity=".8"/>' : '') +
+      /* البرج الخلفي */
+      '<g><ellipse cx="548" cy="306" rx="104" ry="18" fill="#12233F" opacity=".13"/>' +
+      '<polygon points="566,104 624,72 624,286 566,318" fill="url(#qbSide' + uid + ')"/>' +
+      '<rect x="452" y="104" width="114" height="214" fill="url(#qbFacade' + uid + ')"/>' +
+      '<polygon points="438,106 509,64 638,64 580,106" fill="url(#qbRoof' + uid + ')"/>' +
+      '<polygon points="462,96 516,72 604,72 556,96" fill="#FFFFFF" opacity=".14"/>' +
+      '<rect x="452" y="104" width="114" height="214" fill="none" stroke="#EAD9C2" stroke-width="2"/>' +
+      windows(470, 166, 2, 4, 42, 38, winColor(tower, '#9AD1C8'), 30, 24) +
+      sideWindows(576, 142, 4, 38, winColor(tower, '#F6C177')) +
+      sceneIcon(509, 132, prof.scene, 25) +
+      (prof.scene === 'electronics' || prof.scene === 'distribution' || prof.scene === 'office'
+        ? '<path d="M612 72 V28" stroke="#12233F" stroke-width="5" stroke-linecap="round"/>' +
+          '<path d="M592 44 Q612 26 632 44 M584 58 Q612 32 640 58" fill="none" stroke="#0B5E57" stroke-width="5" stroke-linecap="round"/>'
+        : '<rect x="596" y="78" width="28" height="18" rx="4" fill="#B9C4D2"/>') +
+      '</g>' +
+      /* الجناح الأيسر */
+      '<g><ellipse cx="208" cy="478" rx="142" ry="20" fill="#12233F" opacity=".14"/>' +
+      '<polygon points="292,264 344,232 344,444 292,476" fill="url(#qbSide' + uid + ')"/>' +
+      '<rect x="82" y="264" width="210" height="212" fill="url(#qbFacade' + uid + ')"/>' +
+      '<polygon points="64,266 188,214 362,214 306,266" fill="url(#qbRoof' + uid + ')"/>' +
+      '<polygon points="112,252 202,222 322,222 262,252" fill="#FFFFFF" opacity=".13"/>' +
+      '<rect x="82" y="264" width="210" height="212" fill="none" stroke="#EAD9C2" stroke-width="2"/>' +
+      '<rect x="92" y="276" width="190" height="38" rx="9" fill="#FDEEE6" stroke="#EAD9C2"/>' +
+      '<text x="187" y="302" text-anchor="middle" font-size="20" font-weight="800" fill="#12233F">' + esc(leftLabel) + '</text>' +
+      windows(108, 330, 4, 2, 43, 44, winColor(left, '#F6C177'), 30, 25) +
+      sideWindows(302, 292, 3, 44, winColor(left, '#9AD1C8')) +
+      '<rect x="164" y="420" width="48" height="56" rx="5" fill="url(#qbGlass' + uid + ')"/>' +
+      '<path d="M188 420 V476" stroke="#FFF8EE" stroke-width="3" opacity=".7"/>' +
+      '<polygon points="150,476 226,476 242,492 134,492" fill="#CBD6E2"/></g>' +
+      /* المبنى الرئيسي */
+      '<g><ellipse cx="486" cy="492" rx="218" ry="25" fill="#12233F" opacity=".16"/>' +
+      '<polygon points="600,202 682,158 682,444 600,488" fill="url(#qbSide' + uid + ')"/>' +
+      '<rect x="292" y="202" width="308" height="286" fill="url(#qbFacade' + uid + ')"/>' +
+      '<polygon points="272,204 356,146 700,146 618,204" fill="' + prof.roof + '"/>' +
+      '<polygon points="318,190 388,158 646,158 584,190" fill="#FFFFFF" opacity=".16"/>' +
+      '<g fill="#12233F" opacity=".82"><polygon points="404,176 448,158 492,158 452,176"/>' +
+      '<polygon points="506,176 546,158 590,158 554,176"/></g>' +
+      '<g fill="#B9C4D2"><rect x="612" y="166" width="34" height="20" rx="4"/><rect x="322" y="172" width="28" height="16" rx="4"/></g>' +
+      '<rect x="292" y="202" width="308" height="286" fill="none" stroke="#EAD9C2" stroke-width="2"/>' +
+      '<rect x="306" y="212" width="280" height="52" rx="11" fill="#12233F"/>' +
+      sceneIcon(340, 238, prof.scene, 20) +
+      '<text x="470" y="249" text-anchor="middle" font-size="27" font-weight="800" fill="#FFFFFF">' + esc(sign) + '</text>' +
+      (sign !== prof.label
+        ? '<rect x="' + (466 - labelPillW / 2) + '" y="268" width="' + labelPillW +
+          '" height="24" rx="12" fill="#FDEEE6"/>' +
+          '<text x="466" y="285" text-anchor="middle" font-size="' +
+          (String(prof.label || '').length > 18 ? 13 : 14) +
+          '" font-weight="800" fill="#C7431F">' + esc(prof.label) + '</text>'
+        : '') +
+      '<rect x="318" y="298" width="256" height="104" rx="8" fill="url(#qbGlass' + uid + ')"/>' +
+      '<g stroke="#FFF8EE" stroke-width="3" opacity=".5"><path d="M362 298 V402 M406 298 V402 M450 298 V402 M494 298 V402 M538 298 V402"/>' +
+      '<path d="M318 333 H574 M318 368 H574"/></g>' +
+      '<polygon points="336,402 430,298 478,298 384,402" fill="#FFFFFF" opacity=".14"/>' +
+      '<polygon points="500,402 552,330 574,330 532,402" fill="#F6C177" opacity=".22"/>' +
+      windows(326, 414, 2, 1, 48, 40, winColor(main, '#F6C177'), 34, 28) +
+      windows(516, 414, 1, 1, 48, 40, winColor(main, '#9AD1C8'), 34, 28) +
+      sideWindows(612, 232, 5, 42, winColor(main, '#F6C177')) +
+      '<polygon points="398,414 502,414 482,390 418,390" fill="' + prof.roof + '"/>' +
+      '<path d="M424 392 L436 414 M450 392 V414 M476 392 L464 414" stroke="#FFF8EE" stroke-width="5"/>' +
+      '<rect x="414" y="414" width="72" height="74" fill="url(#qbGlass' + uid + ')"/>' +
+      '<path d="M450 414 V488 M414 452 H486" stroke="#FFF8EE" stroke-width="4" opacity=".75"/>' +
+      '<polygon points="398,488 502,488 522,506 378,506" fill="#CBD6E2"/>' +
+      '<path d="M390 497 H510" stroke="#8FA0B5" stroke-width="3"/></g>' +
+      /* الجناح الأيمن / المخزن */
+      '<g><ellipse cx="668" cy="494" rx="122" ry="19" fill="#12233F" opacity=".14"/>' +
+      '<polygon points="748,314 784,290 784,464 748,488" fill="url(#qbSide' + uid + ')"/>' +
+      '<rect x="588" y="314" width="160" height="174" fill="#FFF8EE"/>' +
+      '<polygon points="572,316 668,268 798,268 760,316" fill="#0B5E57"/>' +
+      '<polygon points="612,304 678,278 764,278 712,304" fill="#FFFFFF" opacity=".16"/>' +
+      '<rect x="588" y="314" width="160" height="174" fill="none" stroke="#EAD9C2" stroke-width="2"/>' +
+      '<rect x="614" y="324" width="128" height="36" rx="9" fill="#12233F"/>' +
+      '<text x="678" y="349" text-anchor="middle" font-size="18" font-weight="800" fill="#FFFFFF">' + esc(rightLabel) + '</text>' +
+      (prof.scene === 'workshop' || prof.scene === 'warehouse' || prof.scene === 'autoparts' ||
+       prof.scene === 'distribution' || prof.scene === 'factory'
+        ? ''
+        : windows(612, 376, 3, 2, 42, 42, winColor(right, '#9AD1C8'), 29, 24) +
+          '<rect x="646" y="442" width="44" height="46" rx="5" fill="url(#qbGlass' + uid + ')"/>') +
+      '<polygon points="580,488 762,488 788,512 554,512" fill="#B9C4D2"/>' +
+      '<g fill="#E8A87C" stroke="#8A5A44" stroke-width="2"><rect x="596" y="458" width="34" height="30"/>' +
+      '<rect x="606" y="432" width="30" height="26"/></g></g>' +
+      facadeAccent(prof.scene, prof.roof) +
+      /* جناح أمامي / واجهة الشغل */
+      '<g><ellipse cx="386" cy="550" rx="168" ry="20" fill="#12233F" opacity=".15"/>' +
+      '<polygon points="500,430 548,402 548,520 500,548" fill="url(#qbSide' + uid + ')"/>' +
+      '<rect x="248" y="430" width="252" height="118" fill="url(#qbFacade' + uid + ')"/>' +
+      '<polygon points="230,432 374,386 566,386 514,432" fill="' + prof.roof + '"/>' +
+      '<polygon points="282,420 386,394 522,394 452,420" fill="#FFFFFF" opacity=".16"/>' +
+      '<rect x="248" y="430" width="252" height="118" fill="none" stroke="#EAD9C2" stroke-width="2"/>' +
+      '<rect x="262" y="460" width="224" height="34" rx="9" fill="#12233F"/>' +
+      '<text x="374" y="484" text-anchor="middle" font-size="20" font-weight="800" fill="#FFFFFF">' + esc(frontLabel) + '</text>' +
+      '<rect x="266" y="502" width="92" height="46" fill="url(#qbGlass' + uid + ')"/>' +
+      '<rect x="390" y="502" width="92" height="46" fill="url(#qbGlass' + uid + ')"/>' +
+      '<g opacity=".9"><rect x="278" y="514" width="68" height="7" fill="#FFF8EE"/><rect x="278" y="532" width="68" height="7" fill="#FFF8EE"/>' +
+      '<g><rect x="284" y="502" width="13" height="11" fill="#C7431F"/><rect x="304" y="502" width="13" height="11" fill="#F6C177"/>' +
+      '<rect x="324" y="502" width="13" height="11" fill="#2A9D8F"/><rect x="284" y="520" width="13" height="11" fill="#2A9D8F"/>' +
+      '<rect x="304" y="520" width="13" height="11" fill="#C7431F"/><rect x="324" y="520" width="13" height="11" fill="#F6C177"/></g>' +
+      '<rect x="402" y="514" width="68" height="7" fill="#FFF8EE"/><rect x="402" y="532" width="68" height="7" fill="#FFF8EE"/>' +
+      '<g><rect x="408" y="502" width="13" height="11" fill="#F6C177"/><rect x="428" y="502" width="13" height="11" fill="#2A9D8F"/>' +
+      '<rect x="448" y="502" width="13" height="11" fill="#C7431F"/><rect x="408" y="520" width="13" height="11" fill="#C7431F"/>' +
+      '<rect x="428" y="520" width="13" height="11" fill="#F6C177"/><rect x="448" y="520" width="13" height="11" fill="#2A9D8F"/></g></g>' +
+      '<path d="M312 502 V548 M436 502 V548" stroke="#FFF8EE" stroke-width="3" opacity=".65"/>' +
+      '<rect x="360" y="502" width="28" height="46" fill="url(#qbGlass' + uid + ')"/>' +
+      sideWindows(510, 446, 2, 38, winColor(front, '#F6C177')) + '</g>' +
+      '<ellipse cx="150" cy="558" rx="126" ry="16" fill="#12233F" opacity=".13"/>' +
       propsSVG(prof.scene) +
-      '<g class="qb-truck"><rect x="536" y="478" width="158" height="76" rx="8" fill="#FFFFFF" stroke="#12233F" stroke-width="3"/>' +
-      '<rect x="536" y="478" width="158" height="18" fill="#C7431F"/>' +
-      '<text x="615" y="526" text-anchor="middle" font-size="19" font-weight="800" fill="#12233F">' + esc(dockLabel) + '</text>' +
-      '<polygon points="694,502 748,502 776,532 776,558 694,558" fill="#12233F"/>' +
-      '<polygon points="706,510 740,510 758,530 706,530" fill="#9AD1C8"/>' +
-      '<circle cx="584" cy="558" r="17" fill="#12233F"/><circle cx="584" cy="558" r="7" fill="#FFF8EE"/>' +
-      '<circle cx="656" cy="558" r="17" fill="#12233F"/><circle cx="656" cy="558" r="7" fill="#FFF8EE"/>' +
-      '<circle cx="736" cy="558" r="17" fill="#12233F"/><circle cx="736" cy="558" r="7" fill="#FFF8EE"/></g>' +
-      tree(66, 448, .8) + tree(742, 438, .9) +
-      '<g fill="#0B5E57" opacity=".82"><ellipse cx="466" cy="466" rx="48" ry="15"/>' +
-      '<ellipse cx="706" cy="466" rx="38" ry="13"/></g>' +
-      beacon(424, 80, main) + beacon(174, 204, left) + beacon(620, 250, right) +
-      beacon(282, 350, front) + beacon(615, 478, dock || dock2) + beacon(548, 88, tower) +
+      /* شاحنة الاستلام */
+      '<g class="qb-truck"><ellipse cx="656" cy="578" rx="132" ry="14" fill="#12233F" opacity=".2"/>' +
+      '<rect x="532" y="486" width="158" height="72" rx="9" fill="#FFFFFF" stroke="#12233F" stroke-width="3"/>' +
+      '<rect x="532" y="486" width="158" height="17" fill="#C7431F"/>' +
+      sceneIcon(562, 532, prof.scene, 17) +
+      '<text x="632" y="541" text-anchor="middle" font-size="21" font-weight="800" fill="#12233F">' + esc(dockLabel) + '</text>' +
+      '<polygon points="690,508 742,508 772,536 772,562 690,562" fill="#12233F"/>' +
+      '<polygon points="702,516 736,516 756,534 702,534" fill="#9AD1C8"/>' +
+      '<rect x="690" y="542" width="82" height="8" fill="#F6C177"/>' +
+      '<circle cx="580" cy="562" r="16" fill="#12233F"/><circle cx="580" cy="562" r="6" fill="#FFF8EE"/>' +
+      '<circle cx="650" cy="562" r="16" fill="#12233F"/><circle cx="650" cy="562" r="6" fill="#FFF8EE"/>' +
+      '<circle cx="732" cy="562" r="16" fill="#12233F"/><circle cx="732" cy="562" r="6" fill="#FFF8EE"/></g>' +
+      tree(58, 430, .82) + tree(764, 420, .72) + tree(112, 500, .58) +
+      lamp(238, 474, .78) + lamp(560, 438, .7) +
+      '<g fill="#0B5E57" opacity=".78"><ellipse cx="548" cy="500" rx="42" ry="13"/>' +
+      '<ellipse cx="226" cy="540" rx="52" ry="13"/><ellipse cx="704" cy="474" rx="34" ry="11"/></g>' +
+      '<g fill="#F6C177"><circle cx="528" cy="494" r="4"/><circle cx="558" cy="502" r="4"/>' +
+      '<circle cx="204" cy="534" r="4"/><circle cx="244" cy="542" r="4"/></g>' +
+      beacon(509, 64, tower) + beacon(188, 214, left) + beacon(486, 146, main) +
+      beacon(668, 268, right) + beacon(374, 386, front) + beacon(611, 486, dock || dock2) +
+      beacon(150, 452, dock2 || dock) +
       '</svg>';
   }
   var SLOT_STYLE = {
-    main: 'left:32%;top:9%;width:45%;height:67%;z-index:2',
-    left: 'left:0%;top:26%;width:33%;height:49%;z-index:3',
-    right: 'left:66%;top:36%;width:33%;height:44%;z-index:4',
-    front: 'left:18%;top:58%;width:35%;height:32%;z-index:5',
-    tower: 'left:61%;top:0%;width:20%;height:22%;z-index:6',
-    dock: 'left:65%;top:74%;width:35%;height:25%;z-index:7',
-    dock2: 'left:44%;top:74%;width:23%;height:25%;z-index:7'
+    main: 'left:35%;top:24%;width:42%;height:52%;z-index:2',
+    left: 'left:8%;top:36%;width:31%;height:42%;z-index:3',
+    right: 'left:72%;top:45%;width:26%;height:38%;z-index:4',
+    front: 'left:29%;top:64%;width:37%;height:29%;z-index:5',
+    tower: 'left:55%;top:9%;width:22%;height:34%;z-index:6',
+    dock: 'left:65%;top:78%;width:34%;height:21%;z-index:7',
+    dock2: 'left:2%;top:70%;width:34%;height:26%;z-index:7'
   };
   var selectedId = '', userPicked = false;
   var catQuery = '', catFilter = '', catLimit = 30, catMsg = '';
@@ -970,7 +1165,7 @@
         '" id="qBuildingsCard" data-qb-spec-current="' + esc(state.specialty) +
         '" aria-label="' + esc(prof.title) + '">' + head +
         '<div class="qb-complex qb-quiet" role="img" aria-label="' + esc(prof.title) +
-        ' هادئ لأن لسه مفيش بيانات حقيقية مسجلة">' + complexSVG(state) + '</div>' +
+        ' هادئ لأن لسه مفيش بيانات حقيقية مسجلة">' + complexSVG(state, full ? 'f' : 'h') + '</div>' +
         '<div class="qb-empty"><p>المبنى هادي لسه — مفيش بيانات حقيقية نبني عليها حالته، ' +
         'بس شكله وأقسامه بقوا بتوع ' + esc(prof.label) + '.</p>' +
         '<p>كتالوج البداية فيه ' + (state.catalog.categories ? fmt(state.catalog.categories) + ' فئة و' : '') +
@@ -991,8 +1186,7 @@
         '" aria-pressed="' + (b.id === selectedId) + '" aria-label="' +
         esc(b.name + ' — الحالة: ' + st.label + (b.badge ? ' — ' + b.badge : '')) + '">' +
         (b.id === selectedId
-          ? '<span class="qb-zone-chip"><b>' + esc(b.name) + '</b>' +
-            '<span class="qb-badge qb-' + b.status + '">' + esc(b.badge || st.label) + '</span></span>'
+          ? '<span class="qb-zone-chip"><span class="qb-badge qb-' + b.status + '">' + esc(b.badge || st.label) + '</span></span>'
           : '') + '</button>';
     }).join('');
     var chips = state.buildings.map(function (b) {
@@ -1026,7 +1220,7 @@
       '" id="qBuildingsCard" data-qb-spec-current="' + esc(state.specialty) +
       '" aria-label="' + esc(prof.title) + '">' + head +
       '<div class="qb-complex" role="group" aria-label="أقسام ' + esc(prof.title) + ' وحالتها">' +
-      complexSVG(state) + zones + '</div>' +
+      complexSVG(state, full ? 'f' : 'h') + zones + '</div>' +
       '<div class="qb-chips" role="group" aria-label="اختيار قسم من المبنى">' + chips + '</div>' +
       '<div class="qb-legend" aria-label="دليل الحالات">' + legend + '</div>' +
       '<div class="qb-inspector" aria-live="polite"><h3>' + esc(sel.name) +

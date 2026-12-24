@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = __dirname;
-const BUILD = 'beta-20261224-a31d';
+const BUILD = 'beta-20261224-a31f';
 let pass = 0, fail = 0;
 function ok(cond, label) {
   if (cond) { pass++; console.log('  ok - ' + label); }
@@ -36,7 +36,7 @@ ok(missing.length === 0, 'كل refs الـindex موجودة على القرص' 
 ok(index.includes('js__edition.js'), 'وسم edition موجود (التعديلات المشتركة توصل للعائلة)');
 ok(index.includes('js__manual-pay.js'), 'manual-pay موجود');
 ok(index.includes('js__lazy-groups.js') && index.includes('js__lazy-xlsx.js'), 'lazy groups + lazy xlsx موجودين');
-ok(!/src="js__(account|persist)\.js/.test(index) && /src="js__scope\.js\?v=beta-20261224-a31d"/.test(index), 'account/persist مرفوضان وscope فقط مربوط ببصمة بيتا');
+ok(!/src="js__(account|persist)\.js/.test(index) && /src="js__scope\.js\?v=beta-20261224-a31f"/.test(index), 'account/persist مرفوضان وscope فقط مربوط ببصمة بيتا');
 ok(index.indexOf('js__store.js') < index.indexOf('js__scope.js') && index.indexOf('js__scope.js') < index.indexOf('js__write.js') && index.indexOf('js__scope.js') < index.indexOf('js__security.js'), 'scope بعد store وقبل write/security');
 for (const id of ['bootSplash', 'saveChip', 'spaceChip', 'offChip', 'syncChip', 'authMode']) {
   ok(index.includes('id="' + id + '"'), 'حالة واجهة موجودة: ' + id);

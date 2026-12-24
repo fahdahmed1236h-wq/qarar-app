@@ -207,24 +207,62 @@
       return a + x.lines.reduce(function (b, l) { return b + num(l.qty) * unitPayable(rc, l); }, 0);
     }, 0);
   }
-  /* المستحقات: رصيد افتتاحي + استلامات − مرتجعات − دفعات (الدفعات بتتخصم من الأقدم أول) */
+  /* مصدر رصيد واحد للمورد عبر دفتر CRM وPurchases Pro:
+     الافتتاحي وتسويات/استلام أوامر الدفتر من CRM مرة واحدة، واستلامات
+     Pro مرة واحدة، والدفعات من باب supplierPay في CRM مرة واحدة.
+     دفعات Pro التاريخية بلا crmId فقط تُضاف لأنها لم تدخل الدفتر؛
+     أما الدفعة الجديدة فلها crmId فلا تُحسب مرتين. هكذا افتتاحي أو
+     مقدمة اتسجلوا في الدفتر يظهروا هنا، واستلام Pro لا يختفي لمجرد
+     أن ملف CRM موجود. لو نفس الشراء اتسجل يدويًا في نظامين كدينين
+     منفصلين فده إدخال مكرر يحتاج مراجعة، ولا نجمع رقمًا ثالثًا فوقه. */
+  function crmSupplier(sid, s) {
+    try {
+      if (!window.QCRM) return null;
+      var hit = window.QCRM.supplier ? window.QCRM.supplier(sid) : null;
+      if (!hit && s && window.QCRM.suppliers) {
+        var name = String(s.name || '').trim();
+        hit = window.QCRM.suppliers({}).filter(function (x) {
+          return String(x.name || '').trim() === name;
+        })[0] || null;
+      }
+      return hit || null;
+    } catch (e) { return null; }
+  }
   function dues(sid) {
-    var p = load(), s = supOf(sid), rows = [];
-    var opening = s ? num(s.balance) : 0;
+    var p = load(), s = supOf(sid), rows = [], credit = 0;
+    var crm = crmSupplier(sid, s);
+    var opening = crm ? num(crm.opening) : (s ? num(s.balance) : 0);
     if (opening > 0.005) rows.push({ kind: 'opening', ref: 'رصيد افتتاحي', date: null, due: today(), amount: r2(opening) });
+    else if (opening < -0.005) credit += -opening;
+    if (crm && num(crm.receivedTotal) > 0.005) rows.push({ kind: 'ledger-received',
+      ref: 'استلام أوامر دفتر المورد', date: null, due: today(), amount: r2(crm.receivedTotal) });
+    if (crm && num(crm.charges) > 0.005) rows.push({ kind: 'ledger-charge',
+      ref: 'مستحقات دفتر المورد', date: null, due: today(), amount: r2(crm.charges) });
     p.receipts.filter(function (r) { return r.supplierId === sid; }).forEach(function (r) {
       var amt = r2(receiptPayable(r) - returnsCredit(r));
       if (amt > 0.005) rows.push({ kind: 'receipt', id: r.id, no: r.no, ref: 'استلام ' + r.no, date: r.date,
         due: addDays(r.date, creditDays(sid)), amount: amt });
+      else if (amt < -0.005) credit += -amt;
     });
     rows.sort(function (a, b) { return String(a.due).localeCompare(String(b.due)); });
-    var paid = p.pays.filter(function (x) { return x.supplierId === sid; })
-      .reduce(function (a, x) { return a + num(x.amount); }, 0) + (opening < 0 ? -opening : 0);
+    var proPays = p.pays.filter(function (x) { return x.supplierId === sid; });
+    var paid = credit + (crm
+      ? num(crm.payments) + proPays.filter(function (x) { return !x.crmId; })
+          .reduce(function (a, x) { return a + num(x.amount); }, 0)
+      : proPays.reduce(function (a, x) { return a + num(x.amount); }, 0));
     rows.forEach(function (row) {
       var take = Math.min(paid, row.amount);
       row.paid = r2(take); row.open = r2(row.amount - take); paid = r2(paid - take);
     });
-    return { rows: rows, advance: r2(Math.max(0, paid)) };
+    var open = r2(rows.reduce(function (a, r) { return a + r.open; }, 0));
+    var advance = r2(Math.max(0, paid));
+    return { rows: rows, advance: advance, opening: r2(opening),
+      net: r2(open - advance), crmBalance: crm ? r2(crm.balance) : null };
+  }
+  function netOf(sid) { return dues(sid).net; }
+  function advanceOf(sid) { return dues(sid).advance; }
+  function totalAdvance() {
+    return r2(doc().suppliers.reduce(function (a, s) { return a + advanceOf(s.id); }, 0));
   }
   function payableOf(sid) { return r2(dues(sid).rows.reduce(function (a, r) { return a + r.open; }, 0)); }
   function overdueOf(sid) {
@@ -1040,7 +1078,7 @@
   function kpisHTML(p, D, al) {
     var low = lowItems().length;
     return '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(172px,1fr))">' +
-      kpi('مستحق للموردين', money(totalPayable()), 'من الاستلامات والأرصدة الافتتاحية', 'red') +
+      kpi('مستحق للموردين', money(totalPayable()), 'موحّد مع دفتر المورد والاستلامات', 'red') +
       kpi('متأخر عن الاستحقاق', money(totalOverdue()), 'عدّى تاريخ استحقاقه', totalOverdue() > 0 ? 'orange' : 'green') +
       kpi('أوامر مفتوحة', fmt(openPOs().length), money(openPOValue()) + ' لسه ما استلمتش', 'gold') +
       kpi('أصناف تحت حد الطلب', fmt(low), low ? 'محتاجة طلب' : 'كله فوق الحد', low ? 'orange' : 'green') +
@@ -1255,8 +1293,8 @@
   /* ================= 5) المستحقات والأعمار ================= */
   function payablesView(p, D) {
     var rows = D.suppliers.map(function (s) {
-      var d = dues(s.id), pay = payableOf(s.id), od = overdueOf(s.id), old = oldestLate(s.id);
-      var opening = num(s.balance);
+      var d = dues(s.id), pay = r2(Math.max(0, d.net)), od = overdueOf(s.id), old = oldestLate(s.id);
+      var opening = d.opening;
       return [{ h: '<b>' + esc(s.name) + '</b><div class="pp-k">ائتمان ' + fmt(creditDays(s.id)) + ' يوم</div>', l: 'المورد' },
         { h: money(opening), n: true, l: 'رصيد افتتاحي' },
         { h: money(pay), n: true, l: 'الصافي المستحق' },
@@ -1294,42 +1332,63 @@
       '<div style="margin-top:14px">' + panel('آخر الدفعات',
         tbl([{ t: 'التاريخ' }, { t: 'المورد' }, { t: 'المبلغ', n: true }, { t: 'الطريقة' }, { t: 'ملاحظة' }],
           payRows, 'مفيش دفعات مسجلة.'), btn('تسجيل دفعة', 'pay', null, 'primary')) + '</div>' +
-      '<div style="margin-top:14px">' + note('الاستحقاق = تاريخ الاستلام + مدة الائتمان (30 يوم افتراضي، بتتغير من كشف حساب المورد). الدفعات بتتخصم من الأقدم أول (FIFO)، ورصيد أول المدة المسجل في ملف المورد بيتحسب مستحق الآن.') + '</div>';
+      '<div style="margin-top:14px">' + note('الرصيد هنا موحّد مع دفتر المورد: الافتتاحي والتسويات والدفعات من الدفتر مرة واحدة، واستلامات Purchases Pro مرة واحدة، والدفعات بتتخصم من الأقدم أول (FIFO). الاستحقاق = تاريخ الاستلام + مدة الائتمان.') + '</div>';
   }
   function supplierStatement(p, s) {
-    var d = dues(s.id), rows = [], bal = 0;
-    var opening = num(s.balance);
-    if (opening) {
-      bal += opening;
-      rows.push([{ h: '—', l: 'التاريخ' }, { h: 'رصيد افتتاحي', l: 'المستند' }, { h: 'رصيد أول المدة من ملف المورد', l: 'البيان' },
-        { h: '—', n: true, l: 'مدين' }, { h: money(opening), n: true, l: 'دائن' }, { h: money(bal), n: true, l: 'الرصيد' }]);
+    var d = dues(s.id), rows = [], bal = 0, events = [];
+    var crm = crmSupplier(s.id, s), crmLines = null;
+    try {
+      if (crm && window.QCRM && window.QCRM.statement) {
+        var st = window.QCRM.statement('supplier', crm.id);
+        if (st && st.ok && Array.isArray(st.lines)) crmLines = st.lines;
+      }
+    } catch (e) {}
+    if (crmLines) {
+      /* كشف الدفتر هو الأساس: افتتاحي + استلام أوامر CRM + تسويات +
+         كل الدفعات من باب واحد. نضيف فوقه مستندات Pro فقط، ودفعات
+         Pro الجديدة موجودة أصلًا في الدفتر بـcrmId فلا تتكرر. */
+      crmLines.forEach(function (l) {
+        if (num(l.plus) || num(l.minus)) events.push({ date: l.date || today(),
+          label: l.kind + (l.ref ? ' ' + l.ref : ''), desc: l.desc || '',
+          debit: num(l.minus), credit: num(l.plus) });
+      });
+    } else if (d.opening) {
+      events.push({ date: today(), label: 'رصيد افتتاحي',
+        desc: 'رصيد أول المدة من ملف المورد',
+        debit: d.opening < 0 ? -d.opening : 0,
+        credit: d.opening > 0 ? d.opening : 0 });
     }
-    var events = [];
     p.receipts.filter(function (r) { return r.supplierId === s.id; }).forEach(function (r) {
-      events.push({ date: r.date, kind: 'receipt', label: 'استلام ' + r.no, desc: r.lines.map(function (l) { return l.name + ' × ' + qty(l.qty); }).join('، '),
+      events.push({ date: r.date, label: 'استلام ' + r.no,
+        desc: r.lines.map(function (l) { return l.name + ' × ' + qty(l.qty); }).join('، '),
         debit: 0, credit: receiptPayable(r) });
     });
     p.returns.filter(function (r) { return r.supplierId === s.id; }).forEach(function (r) {
-      events.push({ date: r.date, kind: 'return', label: 'مرتجع ' + r.no, desc: r.reason, debit: r.amount, credit: 0 });
+      events.push({ date: r.date, label: 'مرتجع ' + r.no, desc: r.reason,
+        debit: r.amount, credit: 0 });
     });
-    p.pays.filter(function (x) { return x.supplierId === s.id; }).forEach(function (x) {
-      events.push({ date: x.date, kind: 'pay', label: 'دفعة', desc: x.method + (x.note ? ' — ' + x.note : ''), debit: x.amount, credit: 0 });
-    });
+    p.pays.filter(function (x) { return x.supplierId === s.id && (!crmLines || !x.crmId); })
+      .forEach(function (x) {
+        events.push({ date: x.date, label: 'دفعة',
+          desc: x.method + (x.note ? ' — ' + x.note : ''),
+          debit: x.amount, credit: 0 });
+      });
     events.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
     events.forEach(function (e) {
       bal = r2(bal + e.credit - e.debit);
-      rows.push([esc(arD(e.date)), esc(e.label), { h: esc(e.desc), l: 'البيان', cls: 'pp-wrap' },
+      rows.push([esc(arD(e.date)), esc(e.label),
+        { h: esc(e.desc), l: 'البيان', cls: 'pp-wrap' },
         { h: e.debit ? money(e.debit) : '—', n: true, l: 'مدين' },
         { h: e.credit ? money(e.credit) : '—', n: true, l: 'دائن' },
         { h: money(bal), n: true, l: 'الرصيد' }]);
     });
     return head('كشف حساب · ' + s.name,
-      'كل حركة على المورد بالترتيب، والرصيد بعد كل حركة.',
+      'حركة موحّدة من دفتر المورد ومستندات Purchases Pro، والرصيد الأخير يطابق الصافي فوق.',
       btn('رجوع', 'backstmt', null, 'ghost') + ' ' + btn('دفعة', 'pay', { id: s.id }, 'primary') + ' ' + btn('مرتجع', 'newreturn', { sup: s.id }, 'ghost')) +
       panel('ملخص', '<div style="padding:14px 16px;display:flex;gap:22px;flex-wrap:wrap;font-size:12.5px">' +
         '<div>مدة الائتمان: <b>' + fmt(creditDays(s.id)) + ' يوم</b></div>' +
-        '<div>رصيد افتتاحي: <b>' + money(num(s.balance)) + '</b></div>' +
-        '<div>الصافي المستحق: <b>' + money(payableOf(s.id)) + '</b></div>' +
+        '<div>رصيد افتتاحي: <b>' + money(d.opening) + '</b></div>' +
+        '<div>الصافي المستحق: <b>' + money(Math.max(0, d.net)) + '</b></div>' +
         '<div>منه متأخر: <b>' + money(overdueOf(s.id)) + '</b></div>' +
         '<div>دفعة مقدمة: <b>' + money(d.advance) + '</b></div></div>') +
       '<div style="margin-top:14px">' + panel('حركة الحساب',
@@ -1949,7 +2008,8 @@
     pendingStockDocs: pendingStockDocs, resumePendingStockDoc: resumePendingStockDoc,
     setMin: setMin, setCredit: setCredit, addItem: addItem, addSupplier: addSupplier,
     poTotals: poTotals, poProgress: poProgress, poLines: poLines, receiptPayable: receiptPayable,
-    returnedQty: returnedQty, dues: dues, payableOf: payableOf, overdueOf: overdueOf,
+    returnedQty: returnedQty, dues: dues, payableOf: payableOf, netOf: netOf, advanceOf: advanceOf,
+    totalAdvance: totalAdvance, overdueOf: overdueOf,
     agingOf: agingOf, agingAll: agingAll, priceBoard: priceBoard, alerts: alerts,
     lateSuppliers: lateSuppliers, lowItems: lowItems, itemMoves: itemMoves, minOf: minOf,
     lastSupplierOf: lastSupplierOf, totalPayable: totalPayable, totalOverdue: totalOverdue,

@@ -1115,12 +1115,10 @@
     if (r && r.ok) { r.supplierId = s.id; r.balanceAfter = (supplierById(s.id) || {}).balance; }
     return r;
   }
-  /* مطابقة مورد عبر الوحدات من غير ازدواج: رصيد دفتر CRM (مستلم أوامره +
-     تسويات − دفعات الباب الواحد) جنب مفتوح فواتير المشتريات ومستحق
-     Purchases Pro لو الوحدات محملة. الأرقام دي مصادر متوازية تاريخيًا،
-     فبنعرضها منفصلة مع تحذير لو فيه مستحق في أكتر من مصدر بدل جمعها
-     الأعمى اللي ممكن يضاعف نفس الدين. الدفعات الجديدة كلها من باب
-     supplierPay فالخزنة والدفتر ما بيتضاعفوش مهما كانت الشاشة. */
+  /* مطابقة مورد عبر الوحدات من غير ازدواج: دفتر CRM وPurchases Pro
+     بيقروا نفس المكونات مرة واحدة (Pro يضيف استلاماته فقط)، فالصافي
+     الموحّد واحد. فواتير المشتريات التاريخية تفضل منفصلة بتحذير لأنها
+     قد تمثل نفس دين مسجل في الدفتر/Pro، فلا تُجمع فوقه تلقائيًا. */
   function supplierReconcile(idOrName) {
     var s = supplierById(idOrName) ||
       allSuppliers({}).filter(function (x) { return String(x.name || '').trim() === String(idOrName || '').trim(); })[0] || null;
@@ -1132,14 +1130,21 @@
     try {
       if (window.QPurchasePro && window.QPurchasePro.payableOf) proOpen = window.QPurchasePro.payableOf(s.id);
     } catch (e2) {}
-    var sources = [];
-    if (num(s.balance) > 0.004) sources.push('دفتر المورد');
-    if (purchOpen != null && num(purchOpen) > 0.004) sources.push('فواتير المشتريات');
-    if (proOpen != null && num(proOpen) > 0.004) sources.push('Purchases Pro');
+    var proNet = null, proAdvance = null;
+    try {
+      if (window.QPurchasePro && window.QPurchasePro.netOf) proNet = window.QPurchasePro.netOf(s.id);
+      if (window.QPurchasePro && window.QPurchasePro.advanceOf) proAdvance = window.QPurchasePro.advanceOf(s.id);
+    } catch (e3) {}
+    /* Purchases Pro بقى يقرأ مكونات الدفتر مرة واحدة + استلاماته، فهو
+       مش مصدرًا موازيًا للدفتر. التحذير الباقي لفواتير المشتريات
+       التاريخية فقط، لأن فاتورتها قد تمثل نفس دين مسجل في مكان آخر. */
+    var unifiedNet = proNet != null ? num(proNet) : num(s.balance);
     return { supplierId: s.id, name: s.name, crmBalance: num(s.balance),
-      advance: Math.max(0, -num(s.balance)), purchasingOpen: purchOpen, proOpen: proOpen,
-      parallelWarning: sources.length > 1
-        ? 'فيه مستحق ظاهر في أكتر من مصدر (' + sources.join(' + ') + ') — دي أنظمة متوازية تاريخيًا، راجع قبل الجمع عشان نفس الدين ما يتحسبش مرتين. الدفعات الجديدة بتتسجل من باب واحد وبتخصم من الخزنة مرة واحدة.'
+      unifiedNet: unifiedNet,
+      advance: proAdvance != null ? num(proAdvance) : Math.max(0, -num(s.balance)),
+      purchasingOpen: purchOpen, proOpen: proOpen, proNet: proNet,
+      parallelWarning: purchOpen != null && num(purchOpen) > 0.004
+        ? 'فيه فواتير مشتريات مفتوحة (' + money(purchOpen) + ') جنب الرصيد الموحّد — راجع قبل الجمع عشان نفس الدين ما يتحسبش مرتين. الدفعات الجديدة بتتسجل من باب واحد وبتخصم من الخزنة مرة واحدة.'
         : '' };
   }
   function addCharge(o) { o = o || {}; o.kind = 'charge'; return addMove(o); }

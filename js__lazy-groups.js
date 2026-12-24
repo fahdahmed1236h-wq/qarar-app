@@ -40,7 +40,7 @@
     },
     reports: {
       css: [],
-      js: ['js__reports-center.js?v=beta-20261224-reconciled'],
+      js: ['js__reports-center.js?v=beta-20261224-a31f'],
       globals: ['QReportsCenter'],
       routes: [
         { id: 'reports-center', label: 'مركز التقارير', group: 'القرار', icon: 'analytics', perm: 'export' }

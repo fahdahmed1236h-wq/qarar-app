@@ -43,8 +43,8 @@ function makeEnv() {
     createElement: elStub, createTextNode: t => ({ textContent: t }),
     head: { appendChild() {} }, body: { appendChild() {}, classList: { add() {}, remove() {} } } };
   const ctx = vm.createContext({ window, document, localStorage, console, setTimeout, clearTimeout,
-    Date, Math, JSON, Intl, navigator: {}, location: { hash: '' }, alert: () => {}, confirm: () => true });
-  for (const f of ['js__cashbox.js', 'js__crm.js', 'js__purchasing.js', 'js__purchase-pro.js', 'js__retail.js', 'js__specialty.js', 'js__building-catalog.js', 'js__buildings.js'])
+    Date, Math, JSON, Intl, performance, navigator: {}, location: { hash: '' }, alert: () => {}, confirm: () => true });
+  for (const f of ['js__cashbox.js', 'js__crm.js', 'js__purchasing.js', 'js__purchase-pro.js', 'js__retail.js', 'js__specialty.js', 'js__building-catalog.js', 'js__buildings.js', 'js__plan.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx, { filename: f });
   const W = window;
   return { W, store,
@@ -184,6 +184,83 @@ function makeSupplier(e, name, opening) {
   ok(rec && rec.crmBalance === -400, '5) مطابقة: دفتر CRM شايف دفعات 400 مقدمة قدام فواتير وحدة تانية (تحذير مصادر متوازية)');
 }
 
+/* ===== 5ب) توحيد دفتر CRM × Purchases Pro (عيب a33: 400 قدام 0) ===== */
+{
+  const e = makeEnv(), W = e.W;
+  seedDrawer(e, 1000);
+  const sid = makeSupplier(e, 'مورد موحّد تجريبي', 400);
+  eq(W.QCRM.supplier(sid).balance, 400, '5ب) دفتر CRM مستحق 400');
+  eq(W.QPurchasePro.payableOf(sid), 400, '5ب) Purchases Pro شايف نفس 400 لا صفر');
+  eq(W.QPurchasePro.advanceOf(sid), 0, '5ب) مقدمة Pro صفر قبل الدفع');
+  eq(W.QPurchasePro.netOf(sid), 400, '5ب) صافي Pro الموحّد 400');
+  let r = W.QCRM.supplierPay({ partyId: sid, amount: 200, method: 'كاش', idemKey: 'uni-1' });
+  ok(r.ok, '5ب) قسط أول 200 من الدفتر');
+  eq(W.QCRM.supplier(sid).balance, 200, '5ب) دفتر 200 بعد القسط الأول');
+  eq(W.QPurchasePro.payableOf(sid), 200, '5ب) Pro 200 بعد دفع الدفتر');
+  eq(e.drawer(), 800, '5ب) درج 800');
+  r = W.QPurchasePro.addPayment({ supplierId: sid, amount: 200, method: 'نقدي', idemKey: 'uni-2' });
+  ok(r.ok, '5ب) قسط تانٍ مساوٍ 200 من Pro');
+  eq(W.QCRM.supplier(sid).balance, 0, '5ب) دفتر 0 بعد القسطين');
+  eq(W.QPurchasePro.payableOf(sid), 0, '5ب) Pro مستحق 0');
+  eq(W.QPurchasePro.advanceOf(sid), 0, '5ب) Pro مقدمة 0 لا شرطة مضللة');
+  eq(W.QPurchasePro.netOf(sid), 0, '5ب) صافي موحّد 0');
+  eq(e.drawer(), 600, '5ب) درج 1000←600');
+  eq(e.supMoves().length, 2, '5ب) حركتا دفع مورد فقط');
+  const rec = W.QCRM.supplierReconcile(sid);
+  ok(rec && rec.crmBalance === 0 && rec.proOpen === 0 && rec.unifiedNet === 0 && rec.advance === 0,
+    '5ب) مطابقة CRM/Pro كلها صفر');
+  const st = W.QBuildings.collect();
+  const supply = st.buildings.filter(b => b.detail.join(' ').includes('مستحق الموردين الموحّد'))[0];
+  ok(supply && supply.detail.join(' ').includes('0') && !supply.badge.includes('400'),
+    '5ب) مبنى التوريد/الرئيسية لا يعرض 400 قديمة');
+}
+{
+  const e = makeEnv(), W = e.W;
+  seedDrawer(e, 1000);
+  const sid = makeSupplier(e, 'مورد مقدمة موحّدة', 0);
+  let r = W.QCRM.supplierPay({ partyId: sid, amount: 50, method: 'كاش', idemKey: 'uni-adv-1' });
+  ok(r.ok, '5ب) مقدمة 50 من الدفتر');
+  eq(W.QCRM.supplier(sid).balance, -50, '5ب) دفتر −50 مقدمة');
+  eq(W.QPurchasePro.payableOf(sid), 0, '5ب) Pro مستحق 0 مع المقدمة');
+  eq(W.QPurchasePro.advanceOf(sid), 50, '5ب) Pro شايف مقدمة 50 لا شرطة');
+  eq(W.QPurchasePro.netOf(sid), -50, '5ب) صافي Pro −50');
+  r = W.QCRM.addCharge({ party: 'supplier', partyId: sid, amount: 80, note: 'مستحق تجريبي' });
+  ok(r.ok, '5ب) مستحق دفتر 80 بعد المقدمة');
+  eq(W.QCRM.supplier(sid).balance, 30, '5ب) دفتر 30 بعد استهلاك المقدمة');
+  eq(W.QPurchasePro.payableOf(sid), 30, '5ب) Pro 30 بعد تسوية الدفتر');
+  eq(W.QPurchasePro.advanceOf(sid), 0, '5ب) مقدمة Pro استُهلكت');
+  eq(e.drawer(), 950, '5ب) درج تحرك بالمقدمة فقط');
+}
+{
+  const e = makeEnv(), W = e.W;
+  seedDrawer(e, 1000);
+  const item = W.QPurchasePro.addItem({ name: 'صنف استلام موحّد', stock: 0, cost: 100, price: 150 });
+  ok(item.ok, '5ب) صنف لاستلام Pro');
+  const sup = W.QPurchasePro.addSupplier({ name: 'مورد استلام Pro', opening: 0 });
+  const sid = sup.supplier.id;
+  const po = W.QPurchasePro.createPO({ supplierId: sid,
+    lines: [{ itemId: item.item.id, qty: 4, cost: 100 }] });
+  ok(po.ok, '5ب) أمر شراء Pro 400');
+  const rc = W.QPurchasePro.receivePO(po.po.id,
+    { lines: [{ itemId: item.item.id, qty: 4 }], opKey: 'uni-rc-1' });
+  ok(rc.ok, '5ب) استلام Pro 400');
+  eq(W.QCRM.supplier(sid).balance, 0, '5ب) دفتر CRM وحده صفر قبل أي تسوية');
+  eq(W.QPurchasePro.payableOf(sid), 400, '5ب) استلام Pro لا يختفي: مستحق 400');
+  eq(W.QPurchasePro.netOf(sid), 400, '5ب) صافي موحّد يشمل استلام Pro');
+  const rec = W.QCRM.supplierReconcile(sid);
+  ok(rec && rec.unifiedNet === 400 && rec.proOpen === 400,
+    '5ب) مطابقة تعرض الصافي الموحّد 400');
+  let r = W.QCRM.supplierPay({ partyId: sid, amount: 200, method: 'كاش', idemKey: 'uni-rc-pay-1' });
+  ok(r.ok, '5ب) دفع 200 من الدفتر قدام استلام Pro');
+  eq(W.QPurchasePro.payableOf(sid), 200, '5ب) Pro ينقص لدفع الدفتر: 200');
+  r = W.QPurchasePro.addPayment({ supplierId: sid, amount: 200, method: 'نقدي', idemKey: 'uni-rc-pay-2' });
+  ok(r.ok, '5ب) دفع 200 تانٍ من Pro');
+  eq(W.QPurchasePro.payableOf(sid), 0, '5ب) استلام Pro مسدد بالكامل');
+  eq(W.QPurchasePro.advanceOf(sid), 0, '5ب) لا مقدمة وهمية بعد سداد الاستلام');
+  eq(e.drawer(), 600, '5ب) درج 600 بعد سداد الاستلام');
+  eq(e.supMoves().length, 2, '5ب) حركتا خزنة فقط لسداد الاستلام');
+}
+
 /* ===== 6) مباني: فارغة صادقة، طبيعية، تنبيه، اختيار وتفاصيل ===== */
 {
   const e = makeEnv(), W = e.W;
@@ -289,6 +366,31 @@ function makeSupplier(e, name, opening) {
   const zero = Cat.search('clinic', 'شاش معقم', '', 5, 0).items[0];
   const add0 = W.QBuildings.addFromCatalog(zero.key, 0);
   ok(add0.ok && add0.item.stock === 0, '7) إضافة بكمية صفر لا تصنع مخزونًا وهميًا');
+}
+
+/* ===== 8) DIOS الذهبي الدائم: 20 / 32→18 / 180 / 320 ===== */
+{
+  const e = makeEnv(), W = e.W;
+  ok(!!(W.QPlan && W.QPlan.analyze), '8) QPlan.analyze محمّل');
+  const res = W.QPlan.analyze([
+    { name: 'صنف ذهبي تجريبي', stock: 2, sold: 60, lead: 3, expiryDays: 10,
+      cost: 10, price: 15, supplier: 'مورد ذهبي تجريبي' }
+  ], 500, 30);
+  const row = res.plan && res.plan[0];
+  ok(!!row, '8) خطة DIOS فيها بند');
+  eq(row && row.reorderPoint, 20, '8) نقطة إعادة الطلب 20');
+  eq(row && row.needBeforeCaps, 32, '8) الاحتياج قبل سقف الصلاحية 32');
+  eq(row && row.expiryCap, 18, '8) سقف الصلاحية 18');
+  eq(row && row.qty, 18, '8) الكمية المقترحة 18');
+  eq(row && row.cost, 180, '8) تكلفة الشراء 180');
+  eq(res.totalCost, 180, '8) إجمالي الخطة 180');
+  eq(res.cashLeft, 320, '8) المتبقي من 500 هو 320');
+  eq(row && row.coverBefore, 1, '8) التغطية قبل الشراء يوم');
+  eq(row && row.coverAfter, 10, '8) التغطية بعد الشراء 10 أيام');
+  ok(row && row.cappedByExpiry && row.reason.includes('سقف الصلاحية') &&
+     row.reason.includes('32') && row.reason.includes('18') &&
+     row.reason.includes('بعد 3 يوم'),
+     '8) السبب يشرح سقف الصلاحية والوصول بعد 3 أيام');
 }
 
 console.log('\nbeta-supplier-buildings: ' + pass + ' pass, ' + fail + ' fail');
