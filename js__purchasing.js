@@ -857,7 +857,9 @@
         '<td class="num">' + money(s.opening) + '</td>' +
         '<td class="num" style="color:' + (d > 0 ? 'var(--danger-text)' : 'var(--text-2)') + '">' + money(d) + '</td>' +
         '<td class="num" style="color:' + (a > 0 ? 'var(--success-text)' : 'var(--text-3)') + '">' + money(a) + '</td>' +
-        '<td class="num" style="font-weight:700">' + money(d - a) + '</td>' +
+        /* الصافي ما ينفعش يطلع سالب: لو الدفعة المقدمة أكبر من المستحق، المستحق صفر
+           والمقدمة بتتعرض في عمودها وفي الكارت فوق. */
+        '<td class="num" style="font-weight:700">' + money(Math.max(0, Math.round((d - a) * 100) / 100)) + '</td>' +
         '<td style="white-space:nowrap"><button class="btn sm" data-stmt="' + esc(s.id) + '">كشف حساب</button> ' +
         '<button class="btn sm" data-pay="' + esc(s.id) + '">دفعة</button> ' +
         '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">مرتجع</button></td></tr>';

@@ -842,10 +842,19 @@
       st.supplier = null;
     }
     var body;
-    if (!D.items.length) {
+    /* تبويبات الشراء والاستلام بتشتغل على أصناف المخزون — حالة «مفيش أصناف» بتخصها هي بس.
+       المستحقات والأعمار مالهاش علاقة بالمخزون: مورد عليه فلوس لازم يشوفها ويسجل دفعة
+       حتى لو لسه مفيش صنف واحد. */
+    var needItems = (st.tab === 'orders' || st.tab === 'receive' || st.tab === 'returns' ||
+      st.tab === 'prices' || st.tab === 'ledger');
+    if (needItems && !D.items.length) {
       body = emptyBox('مفيش أصناف في المخزون',
         'المشتريات بتشتغل على أصناف المخزون عشان الاستلام يزوّد الرصيد بمتوسط التكلفة. ضيف صنف واحد على الأقل وابدأ.',
         btn('صنف جديد', 'newitem', null, 'primary'));
+    } else if (st.tab === 'payables' && !D.suppliers.length) {
+      body = emptyBox('مفيش مستحقات',
+        'المستحقات بتظهر هنا أول ما تضيف مورد وتستلم منه، أو لما تسجل فاتورة مورد من دفتر الموردين.',
+        btn('مورد جديد', 'newsupplier', null, 'primary'));
     } else if (!D.suppliers.length) {
       body = emptyBox('مفيش موردين',
         'أمر الشراء بيتسجل على مورد، والمستحقات والأعمار بتتحسب لكل مورد لوحده. ضيف مورد الأول.',
