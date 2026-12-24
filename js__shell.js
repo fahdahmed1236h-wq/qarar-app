@@ -1,4 +1,104 @@
 !(function () {
+  /* معدل البيع الحقيقي لكل صنف (من الفواتير والطلبات) ومهلة التوريد (من ملف المورد).
+     المجهول بيفضل null — مش صفر — عشان الشاشة تقول «محتاج بيانات» بدل «تمام». */
+  /* توزيع ميزانية الشراء بالأولوية + سبب مكتوب لكل سطر مؤجل */
+  window.__qBuyAlloc = function (budget) {
+    var rows = window.__qBuyRows || [];
+    var box = document.getElementById('qBuyAlloc');
+    if (!box) return;
+    var b = Math.max(0, Number(String(budget).replace(/[^\d.-]/g, '')) || 0);
+    if (!rows.length) {
+      box.innerHTML = '<div style="font-size:12.5px;color:var(--muted)">مفيش صنف محتاج طلب دلوقتي — كل الأصناف مغطّاة.</div>';
+      return;
+    }
+    if (!b) {
+      box.innerHTML = '<div style="font-size:12.5px;color:var(--muted)">اكتب الميزانية عشان التوزيع يتحسب.</div>';
+      return;
+    }
+    var order = rows.slice().sort(function (a, c) {
+      var pa = a.stock <= 0 ? 0 : 1, pc = c.stock <= 0 ? 0 : 1;
+      if (pa !== pc) return pa - pc;
+      var da = a.daily > 0 ? a.stock / a.daily : 1e9, dc = c.daily > 0 ? c.stock / c.daily : 1e9;
+      if (da !== dc) return da - dc;
+      return (c.margin / (c.cost || 1)) - (a.margin / (a.cost || 1));
+    });
+    var left = b, spent = 0, out = [];
+    order.forEach(function (r) {
+      var q = r.cost > 0 ? Math.min(r.need, Math.floor(left / r.cost)) : 0;
+      var cost = q * r.cost;
+      if (q > 0) { left -= cost; spent += cost; }
+      var why;
+      if (q >= r.need) why = 'مغطى بالكامل';
+      else if (q > 0) why = 'مغطى جزئيًا — ناقص ' + (r.need - q) + ' وحدة (الميزانية خلصت)';
+      else why = r.cost > b ? 'مؤجل: سعر الوحدة (' + Math.round(r.cost) + ' ج) أكبر من الميزانية كلها'
+        : 'مؤجل: الميزانية اتصرفت على أصناف أولوية (أسرع نفادًا)';
+      out.push({ r: r, q: q, cost: cost, why: why });
+    });
+    var body = out.map(function (x) {
+      return '<tr><td>' + String(x.r.name) + '</td><td class="num">' + x.r.need + '</td><td class="num"><b>' + x.q + '</b></td>' +
+        '<td class="num">' + Math.round(x.cost).toLocaleString('en-US') + ' ج</td><td style="font-size:11.5px;color:var(--muted)">' + x.why + '</td></tr>';
+    }).join('');
+    box.innerHTML = '<div style="font-size:12.5px;margin-bottom:8px">الإجمالي <b>' + Math.round(spent).toLocaleString('en-US') + ' ج</b> من ' +
+      Math.round(b).toLocaleString('en-US') + ' ج · الباقي ' + Math.round(b - spent).toLocaleString('en-US') + ' ج · ' +
+      out.filter(function (x) { return x.q > 0; }).length + ' صنف اتغطى من ' + out.length + '</div>' +
+      '<div class="tbl-wrap" style="max-height:320px"><table><thead><tr><th>الصنف</th><th>الاحتياج</th><th>الكمية</th><th>التكلفة</th><th>السبب</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+  };
+
+  function qSalesIndex(D) {
+    var WIN = 30, now = Date.now(), start = now - WIN * 864e5;
+    var byName = {}, byId = {};
+    function stamp(o) {
+      var t = o && (o.at || o.date);
+      if (!t) return NaN;
+      var ms = Date.parse(String(t).length <= 10 ? String(t) + 'T00:00:00' : String(t));
+      return isFinite(ms) ? ms : NaN;
+    }
+    function eat(o) {
+      if (!o || o.cancel) return;
+      var ts = stamp(o);
+      if (!isFinite(ts) || ts < start) return;
+      var lines = Array.isArray(o.lines) ? o.lines : (Array.isArray(o.items) ? o.items : []);
+      if (!lines.length && (o.item || o.itemId)) lines = [{ name: o.item, sku: o.itemId, qty: o.qty }];
+      lines.forEach(function (l) {
+        var q = Number(l && l.qty);
+        if (!(q > 0)) return;
+        if (l.sku) byId[String(l.sku)] = (byId[String(l.sku)] || 0) + q;
+        var nm = String(l.name || '').trim();
+        if (nm) byName[nm] = (byName[nm] || 0) + q;
+      });
+    }
+    (D.orders || []).forEach(eat);
+    try {
+      var inv = window.QStore && window.QStore.kv ? window.QStore.kv('invoices.v1') : null;
+      ((inv && inv.items) || []).forEach(eat);
+    } catch (e) {}
+    return { byName: byName, byId: byId, days: WIN };
+  }
+
+  function qNormItems(D) {
+    var idx = qSalesIndex(D), sup = {};
+    (D.suppliers || []).forEach(function (x) { if (x && x.name) sup[String(x.name).trim()] = x; });
+    return (D.items || []).map(function (it) {
+      var x = {};
+      for (var k in it) if (Object.prototype.hasOwnProperty.call(it, k)) x[k] = it[k];
+      var sold = idx.byId[String(it.id || '')] || idx.byName[String(it.name || '').trim()] || 0;
+      var rate = sold > 0 ? sold / idx.days
+        : (typeof it.daily === 'number' && isFinite(it.daily) && it.daily > 0 ? it.daily : null);
+      x.sold30 = sold; x.daily = rate; x.rateKnown = rate !== null;
+      var sp = it.supplier ? sup[String(it.supplier).trim()] : null;
+      var lead = sp && Number(sp.lead) > 0 ? Number(sp.lead)
+        : (typeof it.lead === 'number' && isFinite(it.lead) && it.lead > 0 ? Number(it.lead) : null);
+      x.lead = lead; x.leadKnown = lead !== null; x.leadSrc = sp && Number(sp.lead) > 0 ? sp.name : '';
+      x.stock = Number(it.stock) || 0;
+      x.days = (rate && rate > 0) ? Math.round((x.stock / rate) * 10) / 10 : null;
+      var ex = it.expiry, exDays = null;
+      if (typeof ex === 'number' && isFinite(ex)) exDays = ex;
+      else if (ex) { var ms = Date.parse(String(ex)); if (isFinite(ms)) exDays = Math.ceil((ms - Date.now()) / 864e5); }
+      x.expiryDays = exDays;
+      return x;
+    });
+  }
+
   var t,
     i,
     n = { role: "manager", kind: "user" },
@@ -2671,7 +2771,7 @@
           o((i && i.name) || "—") +
           '</b></div><div class="row"><span>البريد</span><b class="mono" style="letter-spacing:0">' +
           o((i && i.email) || "—") +
-          '</b></div><div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div><div class="row"><span>مكان التخزين</span><b>على الجهاز ده بس</b></div><div class="row"><span>مزامنة بين موبايلات</span><b style="color:var(--orange)">قريب — محتاج سيرفر</b></div><div class="row"><span>مزامنة حية مع جوجل شيت / السحابة</span><b style="color:var(--orange)">قريب — محتاج سيرفر</b></div><div class="row"><span>تطبيق أندرويد</span><b style="color:var(--muted)">بيتثبت من المتصفح</b></div><div class="row"><span>فهم الكلام</span><b style="color:var(--muted)">بالاحصاء من بيانات محلك — مش موديل متدرب</b></div><div class="row"><span>المحل</span><b>' +
+          '</b></div><div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div><div class="row"><span>مكان التخزين</span><b>على جهازك — ومزامنة سحابية لو فعّلتها</b></div><div class="row"><span>مزامنة بين موبايلات</span><b style="color:var(--orange)">متاحة — من شاشة «المزامنة»</b></div><div class="row"><span>مزامنة حية مع جوجل شيت / السحابة</span><b style="color:var(--orange)">جوجل شيت: تصدير/استيراد — المزامنة الحية لسه مش متاحة</b></div><div class="row"><span>تطبيق أندرويد</span><b style="color:var(--muted)">بيتثبت من المتصفح</b></div><div class="row"><span>فهم الكلام</span><b style="color:var(--muted)">بالاحصاء من بيانات محلك — مش موديل متدرب</b></div><div class="row"><span>المحل</span><b>' +
           o((t.profile && t.profile.shop) || "مش متسجل") +
           '</b></div><div class="row"><span>النشاط</span><b>' +
           o((t.profile && t.profile.activity) || ((window.QD && window.QD.load && (window.QD.load() || {}).profile) || {}).activity || "—") +
@@ -3162,8 +3262,8 @@
           p,
           u,
           v,
-          w = t.items.slice().sort(function (t, i) {
-            return t.days - i.days;
+          w = qNormItems(t).sort(function (t, i) {
+            return (t.days == null ? 1e9 : t.days) - (i.days == null ? 1e9 : i.days);
           });
         return (
           L(
@@ -3225,11 +3325,11 @@
                 '<span style="font-size:10px;color:var(--dim)"> ' +
                 o(t.unit || "") +
                 '</span></td><td class="num">' +
-                t.daily +
+                (t.daily == null ? "—" : Math.round(t.daily * 10) / 10) +
                 '</td><td class="num"><span class="tag ' +
                 n +
                 '">' +
-                (t.days > 200 ? "—" : t.days + " يوم") +
+                (t.days == null || t.days > 200 ? "—" : t.days + " يوم") +
                 '</span></td><td><div class="bar' +
                 (t.days < 7 ? " gold" : "") +
                 '"><i style="width:' +
@@ -3245,30 +3345,43 @@
             })
             .join("") +
           "</tbody></table></div></div>" +
-          ((p = t.items
+          ((p = w
             .map(function (t) {
-              var i = Math.round(t.daily * t.lead + 7 * t.daily),
-                n = Math.max(0, Math.round(t.daily * (t.lead + 14)) - t.stock),
-                e =
-                  t.stock <= t.daily * t.lead
-                    ? "اطلب دلوقتي"
-                    : t.stock <= i
-                      ? "قرب يخلص"
-                      : "تمام";
+              /* المجهول مايتقريش «تمام»: معدل البيع أو المهلة لو مش معروفين الحالة «محتاج بيانات» */
+              var known = t.rateKnown && t.leadKnown && t.daily > 0,
+                i = known ? Math.round(t.daily * (t.lead + 7)) : null,
+                n = known ? Math.max(0, Math.round(t.daily * (t.lead + 14)) - t.stock) : null,
+                e = !known
+                  ? "محتاج بيانات"
+                  : t.stock <= 0
+                    ? "خلص من المخزون"
+                    : t.stock <= t.daily * t.lead
+                      ? "اطلب دلوقتي"
+                      : t.stock <= i
+                        ? "قرب يخلص"
+                        : "تمام";
               return {
                 i: t,
                 point: i,
                 orderQty: n,
-                cost: n * t.cost,
+                cost: n == null ? null : n * t.cost,
                 state: e,
               };
             })
             .sort(function (t, i) {
-              return t.i.stock - t.point - (i.i.stock - i.point);
+              var a = t.point == null ? 1e9 : t.i.stock - t.point,
+                b = i.point == null ? 1e9 : i.i.stock - i.point;
+              return a - b;
             })),
           (u = p.filter(function (t) {
-            return "اطلب دلوقتي" === t.state;
+            return "اطلب دلوقتي" === t.state || "خلص من المخزون" === t.state;
           })),
+          (window.__qBuyRows = p
+            .filter(function (t) { return t.orderQty > 0; })
+            .map(function (t) {
+              return { name: t.i.name, need: t.orderQty, cost: t.i.cost, stock: t.i.stock,
+                daily: t.i.daily, margin: Math.max(0, (t.i.price || 0) - (t.i.cost || 0)), state: t.state };
+            })),
           (v = u.reduce(function (t, i) {
             return t + i.cost;
           }, 0)),
@@ -3282,9 +3395,9 @@
             p
               .map(function (t) {
                 var i =
-                  "اطلب دلوقتي" === t.state
+                  "اطلب دلوقتي" === t.state || "خلص من المخزون" === t.state
                     ? "bad"
-                    : "قرب يخلص" === t.state
+                    : "قرب يخلص" === t.state || "محتاج بيانات" === t.state
                       ? "warn"
                       : "ok";
                 return (
@@ -3293,11 +3406,11 @@
                   '</td><td class="num">' +
                   s(t.i.stock) +
                   '</td><td class="num">' +
-                  t.i.daily +
+                  (t.i.daily == null ? "—" : Math.round(t.i.daily * 10) / 10) +
                   '</td><td class="num">' +
-                  (t.i.lead == null || t.i.lead === "" ? "—" : t.i.lead + " يوم") +
+                  (t.i.leadKnown ? t.i.lead + " يوم" : '<span style="color:var(--dim)">اختار مورد</span>') +
                   '</td><td class="num">' +
-                  s(t.point) +
+                  (t.point == null ? "—" : s(t.point)) +
                   '</td><td class="num"><b>' +
                   (t.orderQty ? s(t.orderQty) : "—") +
                   '</b></td><td class="num">' +
@@ -3310,18 +3423,23 @@
                 );
               })
               .join("") +
-            '</tbody></table></div><div style="padding:0 14px 14px;color:var(--dim);font-size:11.5px">نقطة إعادة الطلب = (بيع/يوم × مدة التوريد) + مخزون أمان 7 أيام. الكمية المقترحة تغطي مدة التوريد + 14 يوم.</div></div>') +
-          ((n = t.items
+            '</tbody></table></div><div style="padding:0 14px 14px;color:var(--dim);font-size:11.5px">نقطة إعادة الطلب = (بيع/يوم × مدة التوريد) + مخزون أمان 7 أيام. الكمية المقترحة تغطي مدة التوريد + 14 يوم. اللي مكتوب جنبه «محتاج بيانات» ناقصه معدل بيع أو مورد بمهلة — مش «تمام».</div>' +
+            '<div style="padding:0 14px 16px"><div class="fl">ميزانية الشراء (ج)</div>' +
+            '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+            '<input class="input" id="qBuyBudget" type="number" min="0" step="100" value="" placeholder="اكتب الميزانية" style="width:190px" oninput="window.__qBuyAlloc&&window.__qBuyAlloc(this.value)">' +
+            '<span style="font-size:11.5px;color:var(--dim)">التوزيع بالأولوية: اللي خلص من المخزون الأول، وبعده الأسرع نفادًا</span></div>' +
+            '<div id="qBuyAlloc" style="margin-top:10px"></div></div></div>') +
+          ((n = w
             .filter(function (t) {
-              return "number" == typeof t.expiry && t.expiry <= 14;
+              return t.expiryDays != null && t.expiryDays <= 14;
             })
             .sort(function (t, i) {
-              return t.expiry - i.expiry;
+              return t.expiryDays - i.expiryDays;
             })),
           (e = n.map(function (t) {
-            var i = Math.min(t.stock, Math.round(t.daily * t.expiry)),
+            var i = Math.min(t.stock, Math.round((t.daily || 0) * t.expiryDays)),
               n = Math.max(0, t.stock - i),
-              e = t.expiry <= 3 ? 0.3 : t.expiry <= 7 ? 0.2 : 0.1;
+              e = t.expiryDays <= 3 ? 0.3 : t.expiryDays <= 7 ? 0.2 : 0.1;
             return {
               i: t,
               stuck: n,
@@ -3339,7 +3457,7 @@
           (c = e.reduce(function (t, i) {
             return t + i.stuck;
           }, 0)),
-          (l = t.items.filter(function (t) {
+          (l = w.filter(function (t) {
             return t.price < t.cost;
           })),
           '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>خصم ذكي قبل انتهاء الصلاحية</h2><div class="spacer"></div><span class="chip">' +
@@ -5040,6 +5158,9 @@
               })
               .join("") +
             "</datalist></label></div>" +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><label><div class="fl">تاريخ الصلاحية (اختياري)</div><input class="input" id="niExp" type="date" value="' +
+            o(d && d.ex ? d.ex : "") +
+            '"></label><div style="font-size:11.5px;color:var(--dim);align-self:end;padding-bottom:8px">بيستخدم في «قرب ينتهي» وفي منع شراء اللي هيخلص قبل ما يتباع.</div></div>' +
             (function () {
               var t = null;
               try {
@@ -5138,6 +5259,10 @@
                 cost: d,
                 price: o,
                 supplier: String(n.querySelector("#niSup").value || "").trim(),
+                expiry: (function () {
+                  var v = String((n.querySelector("#niExp") || {}).value || "").trim();
+                  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+                })(),
                 sku: "IT-" + l,
                 barcode: "",
                 unit: String((n.querySelector("#niUnit") || {}).value || V()),
@@ -5518,6 +5643,9 @@
       go: function (t) {
         et(t);
       },
+      /* هل الدور الحالي مسموح له يفتح الشاشة دي؟ (نفس جدول صلاحيات المسارات) */
+      canOpen: function (t) { return permOK(t); },
+      routePerms: ROUTE_PERM,
       registerScreen: function (id, opt) {
         opt = opt || {};
         if (!id) return false;
