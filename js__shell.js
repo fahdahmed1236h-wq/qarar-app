@@ -8,7 +8,9 @@
     if (!box) return;
     var b = Math.max(0, Number(String(budget).replace(/[^\d.-]/g, '')) || 0);
     if (!rows.length) {
-      box.innerHTML = '<div style="font-size:12.5px;color:var(--muted)">مفيش صنف محتاج طلب دلوقتي — كل الأصناف مغطّاة.</div>';
+      box.innerHTML = window.__qBuyNoRowsWhy === 'missing'
+        ? '<div style="font-size:12.5px;color:var(--muted)">مش قادر أحسب الكميات — ناقص معدل بيع (أو مورد بمهلة) لصنف محتاج. سجّل مبيعات أو اربط الصنف بمورد، وبعدها التوزيع هيشتغل.</div>'
+        : '<div style="font-size:12.5px;color:var(--muted)">مفيش صنف محتاج طلب دلوقتي — كل الأصناف مغطّاة.</div>';
       return;
     }
     if (!b) {
@@ -44,35 +46,94 @@
       '<div class="tbl-wrap" style="max-height:320px"><table><thead><tr><th>الصنف</th><th>الاحتياج</th><th>الكمية</th><th>التكلفة</th><th>السبب</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   };
 
+  function qNormName(v) {
+    return String(v == null ? '' : v).toLowerCase()
+      .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+      .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  /* معدل البيع الحقيقي: بيقرا كل مصادر البيع الموجودة في التطبيق
+     (retail.invoices · retail.tx · invoices.v1 · orders) وبيطابق بالكود أو الاسم،
+     وبيطبع تشخيص في الكونسول: كل مصدر رجّع كام سطر ودخل منهم كام. */
   function qSalesIndex(D) {
     var WIN = 30, now = Date.now(), start = now - WIN * 864e5;
-    var byName = {}, byId = {};
+    var bySku = {}, byName = {}, diag = [], seenKeys = {}, seenInv = {};
     function stamp(o) {
-      var t = o && (o.at || o.date);
+      var t = o && (o.at || o.date || o.time || o.createdAt || o.ts);
       if (!t) return NaN;
-      var ms = Date.parse(String(t).length <= 10 ? String(t) + 'T00:00:00' : String(t));
+      if (typeof t === 'number') return t > 1e11 ? t : t * 1000;
+      var x = String(t).trim();
+      var ms = Date.parse(x.length <= 10 ? x + 'T00:00:00' : x);
       return isFinite(ms) ? ms : NaN;
     }
-    function eat(o) {
-      if (!o || o.cancel) return;
+    function bump(o, src) {
+      if (!o || o.cancel || o.cancelled || o.void) return 0;
       var ts = stamp(o);
-      if (!isFinite(ts) || ts < start) return;
+      if (!isFinite(ts) || ts < start) return 0;
+      /* مرايا: نفس الفاتورة متسجلة في retail.invoices وretail.tx — بتتحسب مرة واحدة */
+      var invNo = String(o.invoice || o.no || o.id || '');
+      if (invNo && seenInv[src + '|' + invNo]) return 0;
       var lines = Array.isArray(o.lines) ? o.lines : (Array.isArray(o.items) ? o.items : []);
       if (!lines.length && (o.item || o.itemId)) lines = [{ name: o.item, sku: o.itemId, qty: o.qty }];
+      var hit = 0;
       lines.forEach(function (l) {
-        var q = Number(l && l.qty);
+        var q = Number(l && (l.qty != null ? l.qty : l.quantity));
         if (!(q > 0)) return;
-        if (l.sku) byId[String(l.sku)] = (byId[String(l.sku)] || 0) + q;
-        var nm = String(l.name || '').trim();
-        if (nm) byName[nm] = (byName[nm] || 0) + q;
+        var sku = l.sku || l.itemId || l.id || '';
+        var nm = qNormName(l.label || l.name || l.item || '');
+        if (sku) { bySku[String(sku)] = (bySku[String(sku)] || 0) + q; hit++; }
+        else if (nm) { byName[nm] = (byName[nm] || 0) + q; hit++; }
       });
+      if (hit && invNo) seenInv[src + '|' + invNo] = 1;
+      return hit ? 1 : 0;
     }
-    (D.orders || []).forEach(eat);
+    function readKey(key, label) {
+      if (seenKeys[key]) return;
+      seenKeys[key] = 1;
+      var raw = null;
+      try { raw = window.QStore && window.QStore.kv ? window.QStore.kv(key) : null; } catch (e) {}
+      var rows = raw ? (Array.isArray(raw) ? raw : (raw.items || raw.rows || raw.list || [])) : [];
+      if (!Array.isArray(rows)) rows = [];
+      /* سجّل أرقام الفواتير من المصدر الأساسي قبل ما نقرا مراياه */
+      if (label === 'retail.invoices') rows.forEach(function (o) { if (o && (o.no || o.id)) seenInv['retail.tx|' + String(o.no || o.id)] = 1; });
+      var ok = 0;
+      rows.forEach(function (o) { ok += bump(o, label); });
+      diag.push(label + ': ' + rows.length + ' سطر · ' + ok + ' داخل آخر 30 يوم');
+    }
+    readKey('retail.invoices', 'retail.invoices');
+    readKey('retail.tx', 'retail.tx');
+    readKey('invoices.v1', 'invoices.v1');
+    readKey('pos.invoices', 'pos.invoices');
+    readKey('sales.v1', 'sales.v1');
+    /* أي مفتاح تاني في التخزين اسمه بيوحي بمبيعات — يتقرا كمان (من غير ما نكرر) */
     try {
-      var inv = window.QStore && window.QStore.kv ? window.QStore.kv('invoices.v1') : null;
-      ((inv && inv.items) || []).forEach(eat);
+      var LS = window.localStorage;
+      if (LS && LS.length) {
+        var extra = [];
+        for (var i = 0; i < LS.length; i++) {
+          var k = String(LS.key(i) || '');
+          if (k.indexOf('qarar2.kv.') !== 0) continue;
+          var short = k.slice(10);
+          if (seenKeys[short]) continue;
+          if (!/invoice|sale|pos|order|tx|receipt/i.test(short)) continue;
+          if (/items|catalog|settings|config|queue|outbox/i.test(short)) continue;
+          extra.push(short);
+        }
+        extra.slice(0, 8).forEach(function (k2) { readKey(k2, k2); });
+      }
     } catch (e) {}
-    return { byName: byName, byId: byId, days: WIN };
+    (D.orders || []).forEach(function (o) { bump(o, 'orders'); });
+    diag.push('orders (ملف المحل): ' + (D.orders || []).length + ' سطر');
+    var cash = 0, cashN = 0;
+    try {
+      var cb = window.QStore.kv('cashbox');
+      var mv = (cb && (cb.moves || cb.items || cb.movements)) || [];
+      mv.forEach(function (m) { if (m && m.type === 'مبيعات كاش') { var t = stamp(m); if (isFinite(t) && t >= start) { cash += Number(m.amount) || 0; cashN++; } } });
+    } catch (e) {}
+    diag.push('cashbox «مبيعات كاش»: ' + cashN + ' حركة · ' + Math.round(cash) + ' ج (من غير أصناف)');
+    try { if (window.console && console.info) console.info('[قرار] مصادر المبيعات — ' + diag.join(' · ')); } catch (e) {}
+    return { bySku: bySku, byName: byName, days: WIN, diag: diag };
   }
 
   function qNormItems(D) {
@@ -81,7 +142,8 @@
     return (D.items || []).map(function (it) {
       var x = {};
       for (var k in it) if (Object.prototype.hasOwnProperty.call(it, k)) x[k] = it[k];
-      var sold = idx.byId[String(it.id || '')] || idx.byName[String(it.name || '').trim()] || 0;
+      var sku = String(it.sku || it.id || '');
+      var sold = (idx.bySku[sku] || 0) + (idx.byName[qNormName(it.name)] || 0);
       var rate = sold > 0 ? sold / idx.days
         : (typeof it.daily === 'number' && isFinite(it.daily) && it.daily > 0 ? it.daily : null);
       x.sold30 = sold; x.daily = rate; x.rateKnown = rate !== null;
@@ -98,6 +160,7 @@
       return x;
     });
   }
+
 
   var t,
     i,
@@ -3376,6 +3439,7 @@
           (u = p.filter(function (t) {
             return "اطلب دلوقتي" === t.state || "خلص من المخزون" === t.state;
           })),
+          (window.__qBuyNoRowsWhy = p.filter(function (t) { return t.state === "محتاج بيانات"; }).length ? "missing" : "covered"),
           (window.__qBuyRows = p
             .filter(function (t) { return t.orderQty > 0; })
             .map(function (t) {
@@ -4130,7 +4194,7 @@
           (t.team.length
             ? ""
             : '<tr><td colspan="6" style="color:var(--muted);font-size:12.5px">مفيش أعضاء مسجلين. أضف أعضاء المحل وأدوارهم من هنا.</td></tr>') +
-          '</tbody></table></div></div><div class="panel" style="margin-top:14px"><div class="panel-head"><h2>المزامنة</h2></div><div style="padding:14px;color:var(--muted);font-size:12.5px">الحسابات والبيانات على الجهاز ده بس. مزامنة بين أجهزة مختلفة محتاجة سيرفر — مش مفعّلة ومش مقدّمة على إنها شغالة.</div></div>'
+          '</tbody></table></div></div><div class="panel" style="margin-top:14px"><div class="panel-head"><h2>المزامنة</h2></div><div style="padding:14px;color:var(--muted);font-size:12.5px">الحسابات والبيانات على جهازك. فعّل المزامنة عشان تشتغل على أكتر من جهاز — ولو مش فعّلتها، مفيش حاجة بتطلع من الجهاز.</div></div>'
         );
       },
       analytics: function () {
