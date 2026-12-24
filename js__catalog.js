@@ -577,9 +577,12 @@
         s.oninput = function () { q = this.value.trim(); paint(); };
         h.querySelector('#qcCustomAdd').onclick = function () {
           var nm = (h.querySelector('#qcCustom').value || '').trim();
-          if (!nm) return;
+          if (!nm) { api.msg('اكتب اسم الصنف الأول — الاسم الفارغ مش هيتضاف', true); h.querySelector('#qcCustom').focus(); return; }
           var pr = Number((h.querySelector('#qcCustomPrice').value || '').replace(/[^\d.]/g, '')) || 0;
-          all.push({ n: nm, c: cat === 'الكل' ? 'أصنافك' : cat, p: pr, co: 0, u: 'قطعة' });
+          var targetCat = cat === 'الكل' ? 'أصنافك' : cat;
+          var dup = all.filter(function (x) { return x.n.trim() === nm && x.c === targetCat; })[0];
+          if (dup) { sel[dup.n + '|' + dup.c] = 1; api.msg('«' + nm + '» موجود أصلًا في القايمة — علّمنا عليه من غير تكرار'); h.querySelector('#qcCustom').value = ''; paint(); return; }
+          all.push({ n: nm, c: targetCat, p: pr, co: 0, u: 'قطعة' });
           if (cats.indexOf(cat === 'الكل' ? 'أصنافك' : cat) < 0) cats.push(cat === 'الكل' ? 'أصنافك' : cat);
           sel[nm + '|' + (cat === 'الكل' ? 'أصنافك' : cat)] = 1;
           h.querySelector('#qcCustom').value = '';

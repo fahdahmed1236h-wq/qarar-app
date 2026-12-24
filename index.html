@@ -4,19 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>قرار — منصة تشغيل وقرار</title>
-<link rel="manifest" href="manifest.json?v=df8adcf9">
+<link rel="manifest" href="manifest.json?v=beta-20261224-reconciled">
 <link rel="icon" href="icon-192.png?v=49ea7e44">
-<meta name="theme-color" content="#EA580C">
+<meta name="theme-color" content="#12233F">
 <link rel="apple-touch-icon" href="icon-180.png?v=4ba6c72c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="قرار">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="description" content="قرار: بيع ومخزون ومصروفات وقرارات الشهر — كل البيانات محفوظة على جهازك.">
+<meta name="description" content="قرار (بيتا): بيع ومخزون ومصروفات وقرارات الشهر — البيانات على جهازك، والمزامنة اختيارية (بيتا).">
 <!-- منع كاش قديم للصفحة: الصفحة بتتجاب من الشبكة كل مرة، وكل الأصول عليها ?v=<hash> -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-      <link rel="stylesheet" href="qarar-a26.css?v=e601234e">
+<script defer src="js__version.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__sync.js?v=beta-20261224-reconciled"></script>
+<link rel="stylesheet" href="css__fonts.css?v=f93297e3">
+  <link rel="stylesheet" href="css__app.css?v=4598dcb6">
+  <link rel="stylesheet" href="css__themes.css?v=wave4-20261223">
+  <link rel="stylesheet" href="css__b.css?v=beta-20261224-reconciled">
+<link rel="stylesheet" href="css__tokens.css?v=37ff52de">
+<link rel="stylesheet" href="css__mobile.css?v=fixwave-20261223">
+<link rel="stylesheet" href="css__design.css?v=wave5-20261224">
+<link rel="stylesheet" href="css__staff.css?v=staff1-20261223">
+<link rel="stylesheet" href="css__specialty.css?v=audit-motion-20261223">
+<link rel="stylesheet" href="css__wave4.css?v=wave5-20261224">
 </head>
 <body>
 
@@ -34,12 +45,12 @@
     <h1>قرارات التشغيل<br><span>بتتحسب</span>، مش بتتخمّن.</h1>
     <p class="lead">منصة تشغيل واحدة: طلبات، مخزون، فلوس، مشاريع، فريق — وطبقة قرار بتقولك تعمل إيه الشهر ده بالأرقام والسبب.</p>
     <div class="telemetry">
-      <div class="row"><span>الإصدار</span><b>2.0</b></div>
-      <div class="row"><span>التخزين</span><b>على جهازك · ومزامنة اختيارية بين أجهزتك</b></div>
+      <div class="row"><span>الإصدار</span><b>2.0 بيتا · <span dir="ltr">beta-20261224-reconciled</span></b></div>
+      <div class="row"><span>التخزين</span><b>على جهازك · ومزامنة اختيارية (بيتا)</b></div>
       <div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div>
-      <div class="row"><span>حالة السيرفر</span><b style="color:#D8B778">مش متصل — نسخة محلية</b></div>
+      <div class="row"><span>حالة السيرفر</span><b id="authMode" style="color:#D8B778">نسخة بيتا · محلية، والمزامنة اختيارية بعد الدخول</b></div>
     </div>
-    <div class="auth-foot"><span>© 2026 قرار</span><span id="authMode">نسخة محلية · مزامنة اختيارية</span></div>
+    <div class="auth-foot"><span>© 2026 قرار · بيتا</span><span>بياناتك على جهازك · المزامنة اختيارية (بيتا)</span></div>
   </div>
 
   <div class="auth-form-wrap">
@@ -48,17 +59,17 @@
       <div id="pane-login">
         <h2>تسجيل الدخول</h2>
         <p class="sub">ادخل بحسابك على الجهاز ده.</p>
-        <form id="formLogin" autocomplete="on" novalidate>
+        <form id="formLogin" novalidate autocomplete="on">
           <div class="field"><label for="liEmail">البريد الإلكتروني</label><input class="input" id="liEmail" type="email" placeholder="اكتب بريدك" autocomplete="username" required></div>
           <div class="field"><label for="liPass">كلمة السر</label><input class="input" id="liPass" type="password" placeholder="••••••••" autocomplete="current-password" required></div>
           <div class="err" id="liErr"></div>
           <button class="btn primary wide" type="submit" id="liBtn">دخول</button>
         </form>
         <div class="auth-alt">
-          <a id="goSignup">إنشاء حساب جديد</a>
-          <a id="goReset">نسيت كلمة السر؟</a>
+          <a href="#signup" id="goSignup">إنشاء حساب جديد</a>
+          <a href="#reset" id="goReset">نسيت كلمة السر؟</a>
         </div>
-        <div class="note"><span>ⓘ</span><div>الحساب محلي على الجهاز ده وكلمة السر متشفرة — مفيش سيرفر ولا مزامنة بين الأجهزة لحد ما يتبني السيرفر. لو مسحت بيانات المتصفح، الحساب بيتمسح معاها.</div></div>
+        <div class="note"><span>ⓘ</span><div>الحساب محلي على الجهاز ده وكلمة السر متشفرة. المزامنة بين الأجهزة اختيارية وبتتفعّل من الإعدادات بعد الدخول — من غيرها، لو مسحت بيانات المتصفح الحساب بيتمسح معاها.</div></div>
       </div>
 
       <!-- signup -->
@@ -68,8 +79,8 @@
         <form id="formSignup" novalidate>
           <div class="field"><label for="suName">الاسم</label><input class="input" id="suName" type="text" placeholder="فهد أحمد" autocomplete="name" required></div>
           <div class="field">
-            <label>نوع النشاط <span style="color:var(--red)">*</span></label>
-            <button type="button" class="input" id="suActBtn" style="text-align:right;cursor:pointer">اختار نشاطك… (بقالة، صيدلية، مطعم، كافيه، ملابس…)</button>
+            <label id="suActLabel">نوع النشاط <span style="color:var(--red)">*</span></label>
+            <button type="button" class="input" id="suActBtn" aria-labelledby="suActLabel suActBtn" aria-describedby="suActHint" aria-haspopup="listbox" aria-expanded="false" style="text-align:right;cursor:pointer">اختار نشاطك… (بقالة، صيدلية، مطعم، كافيه، ملابس…)</button>
             <div id="suActHint" style="font-size:11.5px;color:var(--dim);margin-top:5px">التطبيق كله بيتبني على النشاط: الشاشات، الأصناف، الوحدات، والأسعار.</div>
             <div id="suActHost" class="hidden" style="margin-top:8px"></div>
           </div>
@@ -77,23 +88,19 @@
           <div class="field"><label for="suPass">كلمة السر (8 حروف على الأقل)</label><input class="input" id="suPass" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
           <div class="field"><label for="suPass2">تأكيد كلمة السر</label><input class="input" id="suPass2" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
           <div class="err" id="suErr"></div>
-          <label id="suTerms" style="display:none;align-items:flex-start;gap:8px;font-size:12px;color:var(--text-2);margin:4px 0 10px;cursor:pointer">
-            <input type="checkbox" id="suAgree" style="margin-top:3px">
-            <span>أوافق على <a href="#" data-legal="terms">شروط الاستخدام</a> و<a href="#" data-legal="privacy">سياسة الخصوصية</a>.</span>
-          </label>
           <button class="btn primary wide" type="submit" id="suBtn">إنشاء الحساب</button>
         </form>
-        <div class="auth-alt"><a id="goLogin">رجوع لتسجيل الدخول</a><span></span></div>
+        <div class="auth-alt"><a href="#login" id="goLogin">رجوع لتسجيل الدخول</a><span></span></div>
       </div>
 
       <!-- recovery code shown once -->
       <div id="pane-code" class="hidden">
         <h2>حسابك جاهز</h2>
-        <p class="sub">ده كود الاسترجاع — بيتعرض مرة واحدة بس. انسخه واحفظه قبل ما تدخل.</p>
+        <p class="sub">ده كود الاسترجاع — بيتعرض مرة واحدة بس. احفظه في مكان آمن، بيه بتغيّر كلمة السر لو نسيتها.</p>
         <div class="recovery" id="codeBox">—</div>
-        <button class="btn wide" type="button" id="codeCopy" style="margin-bottom:8px">انسخ الكود</button>
+        <button class="btn wide" type="button" id="codeCopy">انسخ الكود</button>
         <button class="btn primary wide" id="codeDone">حفظته — يلا ندخل</button>
-        <div class="note qm-note bad" style="margin-top:14px"><span>⚠</span><div><b>الكود ده هو الطريقة الوحيدة لاسترجاع الحساب.</b> مفيش استرجاع بالإيميل ومفيش استرجاع من السيرفر — لو الكود ضاع ونسيت كلمة السر، الحساب مش هيتفتح تاني.</div></div>
+        <div class="note"><span>ⓘ</span><div>مفيش إيميل استرجاع. الكود ده هو الطريقة الوحيدة لاسترجاع الحساب على الجهاز ده — ما تشاركهوش مع حد، واحفظه بره الجهاز ده نفسه (ورقة أو مدير كلمات سر).</div></div>
       </div>
 
       <!-- reset -->
@@ -107,7 +114,7 @@
           <div class="err" id="reErr"></div>
           <button class="btn primary wide" type="submit" id="reBtn">تغيير كلمة السر</button>
         </form>
-        <div class="auth-alt"><a id="goLogin2">رجوع لتسجيل الدخول</a><span></span></div>
+        <div class="auth-alt"><a href="#login" id="goLogin2">رجوع لتسجيل الدخول</a><span></span></div>
       </div>
     </div>
   </div>
@@ -117,7 +124,7 @@
 <div id="app" class="app hidden">
   <aside class="sidebar" id="sidebar">
     <div class="side-head">
-      <div class="mark">ق</div><b>قرار</b><span class="ver">2.0</span>
+      <div class="mark">ق</div><b>قرار</b><span class="ver">2.0 بيتا</span>
       <button class="icon-btn side-close" id="sideClose" title="اقفل القائمة" aria-label="اقفل القائمة">✕</button>
     </div>
     <div class="side-scroll">
@@ -137,15 +144,15 @@
   <div class="side-backdrop" id="sideBackdrop"></div>
   <div class="main">
     <header class="topbar">
-      <button class="icon-btn" id="btnMenu" style="display:none" title="القائمة">☰</button>
+      <button class="icon-btn" id="btnMenu" style="display:none" title="القائمة" aria-label="فتح القائمة">☰</button>
       <div class="crumb" id="crumb"><span>قرار</span> / <b>نظرة عامة</b></div>
       <div class="spacer"></div>
       <div id="branchHost" style="display:flex;align-items:center;gap:6px"></div>
-      <div class="cmdbox"><input id="q" placeholder="اكتب أمر… أو دوّر على صنف أو عميل"><button class="mic" id="cmdMic" title="ميكروفون">🎙</button></div>
+      <div class="cmdbox"><input id="q" aria-label="اكتب أمر أو ابحث عن صنف أو عميل" placeholder="اكتب أمر… أو دوّر على صنف أو عميل"><button class="mic" id="cmdMic" title="ميكروفون" aria-label="إدخال صوتي">🎙</button></div>
       <button class="btn" id="btnBrief" style="height:30px;font-size:12px;padding:0 10px">الموجز الصباحي</button>
       <div class="theme-switch" id="themeSwitch"></div>
-      <span class="chip" id="demoChip" style="display:none;background:#CA8A04;color:#1a1200;font-weight:700;cursor:pointer" title="التطبيق فيه بيانات تجريبية — امسحها من الإعدادات">بيانات تجريبية</span>
-      <span class="chip gold" id="trialChip">نسخة تجريبية</span>
+      <span class="chip" id="demoChip" style="display:none;background:#FDEEE6;border:1px solid #E4572E;color:#12233F;font-weight:800;cursor:pointer" title="التطبيق فيه بيانات تجريبية — امسحها من الإعدادات">بيانات تجريبية</span>
+      <span class="chip gold" id="trialChip" title="إصدار beta-20261224-reconciled — بيتا للتجربة — اعمل نسخة احتياطية قبل الاعتماد عليه في شغل حقيقي">بيتا</span>
       <span class="chip" id="saveChip" style="display:none;background:#B91C1C;color:#fff;font-weight:700;cursor:pointer" title="آخر محاولة حفظ فشلت — دوس تفتح النسخة الاحتياطية">الحفظ فاشل</span>
       <span class="chip" id="spaceChip" style="display:none;background:#B45309;color:#fff;font-weight:700;cursor:pointer" title="مساحة الجهاز — دوس تفتح النسخة الاحتياطية">المساحة</span>
       <span class="chip" id="pwaChip" style="display:none;background:#0284C7;color:#fff;font-weight:700" title="تثبيت التطبيق على الجهاز">تثبيت التطبيق</span>
@@ -157,131 +164,140 @@
   </div>
 </div>
 
-    <script defer src="qarar-a26-core.js?v=b2ed298d"></script>
-<script>
-/* QARAR 2 — بوابة التحميل: النواة بتوصل الأول، وباقي الشاشات بتتحمّل بعد أول رسم.
-   أي تنقّل قبل ما الباقي يوصل بيتأجل لحد ما يوصل — الشاشة ما بتتفتحش ناقصة. */
-(function () {
-  var SRC = 'qarar-a26-more.js?v=8d6eb8a8';
-  var FONTS = 'qarar-a26-fonts.css?v=6ddadb12';
-  var ready = false, waiting = [], el = null, loading = false, fails = 0;
-
-  function pill(text) {
-    try {
-      if (!el) {
-        el = document.createElement('div');
-        el.id = 'qLoadPill';
-        el.style.cssText = 'position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#0F172A;color:#fff;' +
-          'font:600 13px/1.6 Cairo,system-ui,sans-serif;padding:9px 16px;border-radius:999px;z-index:99998;' +
-          'box-shadow:0 10px 30px rgba(15,23,42,.35);direction:rtl;opacity:0;transition:opacity .2s';
-        document.body.appendChild(el);
-      }
-      el.textContent = text;
-      el.style.opacity = '1';
-    } catch (e) {}
-  }
-  function hidePill() {
-    try { if (el) { el.style.opacity = '0'; var x = el; el = null; setTimeout(function () { try { x.remove(); } catch (e) {} }, 250); } } catch (e) {}
-  }
-
-  function lateFonts() {
-    try {
-      var l = document.createElement('link');
-      l.rel = 'stylesheet'; l.href = FONTS;
-      document.head.appendChild(l);
-    } catch (e) {}
-  }
-
-  function finish() {
-    if (ready) return;
-    ready = true; window.__qMoreReady = true; hidePill();
-    try { if (window.QShellRefresh) window.QShellRefresh(); } catch (e) {}
-    var jobs = waiting; waiting = [];
-    jobs.forEach(function (f) { try { f(); } catch (e) {} });
-  }
-
-  function load() {
-    if (loading || ready) return;
-    loading = true;
-    lateFonts();
-    var s = document.createElement('script');
-    s.src = SRC; s.async = true;
-    s.onload = function () { loading = false; finish(); };
-    s.onerror = function () {
-      loading = false; fails++;
-      if (fails < 3) { setTimeout(load, 1200 * fails); pill('الشبكة بطيئة — بنحاول تاني…'); }
-      else pill('باقي الشاشات مش بتحمّل — اتأكد من النت وافتح التطبيق تاني');
-    };
-    document.head.appendChild(s);
-  }
-
-  window.__qMore = function (fn) { if (ready) { try { fn(); } catch (e) {} return; } waiting.push(fn); pill('بنجهّز الشاشة…'); };
-  window.__qMoreReady = function () { return ready; };
-
-  /* النواة بتوصل بعد البوابة (defer)، فـQShell مش موجود وقت التحميل —
-     بنلفّ go أول ما يظهر، وإلا التنقّل بيعدي على شاشات لسه مش متحمّلة. */
-  function wrapGo() {
-    if (!window.QShell || !window.QShell.go || window.QShell.__qWrapped) return;
-    var go = window.QShell.go;
-    window.QShell.__qWrapped = true;
-    window.QShell.go = function (route) {
-      if (ready) return go.call(window.QShell, route);
-      waiting.push(function () { go.call(window.QShell, route); });
-      pill('بنجهّز الشاشة…');
-      load();
-      return undefined;
-    };
-  }
-  wrapGo();
-  document.addEventListener('DOMContentLoaded', wrapGo);
-  setTimeout(wrapGo, 0); setTimeout(wrapGo, 200); setTimeout(wrapGo, 800);
-
-  document.addEventListener('click', function (e) {
-    if (ready) return;
-    var t = e.target;
-    if (!t || !t.closest) return;
-    var n = t.closest('[data-go]') || t.closest('#suActBtn') || t.closest('#btnBrief');
-    if (!n) return;
-    e.preventDefault(); e.stopPropagation();
-    waiting.push(function () { try { if (n.isConnected) n.click(); } catch (x) {} });
-    pill('بنجهّز…');
-    load();
-  }, true);
-
-  /* مفيش تحميل تلقائي لباقي الشاشات: الملف (423 كيلو مضغوط) بيتحمل أول تنقّل أو أول ضغطة،
-     والداشبورد والكاشير شغالين من النواة. */
-  window.__qMoreLoad = load;
-})();
-
-</script>
-<script>
-/* كلام واحد لحالة السيرفر: سطر «حالة السيرفر» وسطر الفوتر ما يتناقضوش أبدًا */
-(function () {
-  function sync() {
-    try {
-      var out = document.getElementById('authMode');
-      if (!out) return;
-      var rows = document.querySelectorAll('.telemetry .row'), txt = '';
-      for (var i = 0; i < rows.length; i++) {
-        var lab = rows[i].querySelector('span');
-        if (lab && /حالة السيرفر/.test(lab.textContent)) {
-          var b = rows[i].querySelector('b');
-          if (b && b.textContent.trim()) txt = b.textContent.trim();
-        }
-      }
-      if (txt && out.textContent.trim() !== txt) out.textContent = txt;
-    } catch (e) {}
-  }
-  function hook() {
-    sync();
-    try {
-      var tel = document.querySelector('.telemetry');
-      if (tel && window.MutationObserver) new MutationObserver(sync).observe(tel, { childList: true, subtree: true, characterData: true });
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hook); else hook();
-  setTimeout(sync, 900); setTimeout(sync, 2600); setTimeout(sync, 6000);
-})();
-</script>
+<script defer src="js__theme.js?v=20b18297"></script>
+<script defer src="js__edition.js?v=caf3cd57"></script>
+<!-- مصالحة Origin: account/persist مرفوضان كنظام عزل ثانٍ؛ سلوكياتهما
+     الصحيحة اتكيفت داخل auth. scope فقط مربوط بعد store وقبل write/security.
+     وسم edition اللي فوق يفضل زي ما هو عشان التعديلات المشتركة توصل للعائلة. -->
+<script defer src="js__ns.js?v=b6831129"></script>
+<script defer src="js__quickstart.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__store.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__scope.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__write.js?v=0e80b996"></script>
+<script defer src="js__migrate.js?v=a3968c89"></script>
+<script defer src="js__migrate1.js?v=509deb3f"></script>
+<script defer src="js__registry.js?v=ed8f3f69"></script>
+<script defer src="js__rental.js?v=4a37620d"></script>
+<script defer src="js__batch-guard.js?v=power110-20261223"></script>
+<script defer src="js__stock.js?v=5c2d1835"></script>
+<script defer src="js__retail.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__reports.js?v=70869770"></script>
+<script defer src="js__food.js?v=e963f10e"></script>
+<script defer src="js__engine.js?v=fdce162a"></script>
+<script defer src="js__media.js?v=b0294054"></script>
+<script defer src="js__safe-math.js?v=audit-motion4-20261223"></script>
+<script defer src="js__types.js?v=e5163407"></script>
+<script defer src="js__gtype.js?v=polish-20261224-4"></script>
+<script defer src="js__data.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__data-gate.js?v=datagate1-20261223"></script>
+<script defer src="js__auth.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__lazy-xlsx.js?v=wave5-20261224"></script>
+<script defer src="js__coach.js?v=22f9a528"></script>
+<script defer src="js__plan.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__nlu.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__ids.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__brief.js?v=wave3-20261224"></script>
+<script defer src="js__setup.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__data-io.js?v=audit-motion-20261223"></script>
+<script defer src="js__verticals.js?v=p1-20261223"></script>
+<script defer src="js__methods.js?v=wave5-20261224"></script>
+<script defer src="js__moneyguard.js?v=62955357"></script>
+<script defer src="js__cashbox.js?v=wave5-20261224"></script>
+<script defer src="js__ui.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__plan-loop.js?v=ninewave2-20261224"></script>
+<script defer src="js__crm.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__security.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__backup.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__backup-pro.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__period.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__mydata.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__hadada.js?v=692b37ce"></script>
+<script defer src="js__mokawalat.js?v=1878a861"></script>
+<script defer src="js__sebaka.js?v=b9809091"></script>
+<script defer src="js__electric.js?v=0b301e67"></script>
+<script defer src="js__purchasing.js?v=wave3-20261224"></script>
+<script defer src="js__drugs.js?v=953a92db"></script>
+<script defer src="js__ops.js?v=wave3-20261224"></script>
+<script defer src="js__docs.js?v=wave3-20261224"></script>
+<script defer src="js__panels.js?v=wave4-20261224"></script>
+<script defer src="js__onboard.js?v=wave3-20261224"></script>
+<script defer src="js__license.js?v=6e793c8f"></script>
+<script defer src="js__school.js?v=9ddd73d2"></script>
+<script defer src="js__quick.js?v=wave5-20261224"></script>
+<script defer src="js__pos-pro.js?v=polish-20261224-4"></script>
+<script defer src="js__org.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__command.js?v=wave3-20261224"></script>
+<script defer src="js__brain.js?v=bdc6ee3c"></script>
+<script defer src="js__decision.js?v=wave5-20261224"></script>
+<!-- QSolver: زر «تحسين في الخلفية (Worker)» في شاشة العقل بينده objectivePlanAsync
+     بتقدم وإلغاء، والنتيجة بتتحط في كاش الخطة قبل إعادة الرسم. العرض الأول لسه
+     متزامن عشان الشاشة تفتح فورًا. وحدات ops/تكامل/مزامنة تحت محاكاة موسومة. -->
+<script defer src="js__solver-client.js?v=wave5-20261224"></script>
+<script defer src="js__ops-plan.js?v=wave3-20261223"></script>
+<script defer src="js__integrations-mock.js?v=wave3-20261223"></script>
+<script defer src="js__sync-sim.js?v=wave3-20261223"></script>
+<script defer src="js__brainmath.js?v=wave5-20261224"></script>
+<script defer src="js__payroll.js?v=cd339313"></script>
+<script defer src="js__branches.js?v=audit-motion-20261223"></script>
+<script defer src="js__clinic.js?v=9cc319a8"></script>
+<script defer src="js__clinic-ui.js?v=43ef345d"></script>
+<script defer src="js__testdata.js?v=wave3-20261224"></script>
+<script defer src="js__expenses.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__invoices.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__growth.js?v=wave3-20261224"></script>
+<script defer src="js__services.js?v=2475d47b"></script>
+<script defer src="js__pharmacy.js?v=cb8cfc55"></script>
+<script defer src="js__restaurant.js?v=2348a9e6"></script>
+<script defer src="js__wear.js?v=b48541c9"></script>
+<script defer src="js__workshop.js?v=84621cf3"></script>
+<script defer src="js__mobile.js?v=makkookwave1-20261223"></script>
+<script defer src="js__ui2.js?v=63a9c31d"></script>
+  <script defer src="js__devices.js?v=wave3-20261224"></script>
+  <script defer src="js__carpentry.js?v=225169a3"></script>
+<script defer src="js__sub.js?v=p1-20261223"></script>
+<script defer src="js__manual-pay.js?v=wave5-20261224"></script>
+<script defer src="js__guard.js?v=978340ab"></script>
+<script defer src="js__extras.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__tax.js?v=wave3-20261224"></script>
+<script defer src="js__fixdigits.js?v=0b371216"></script>
+<script defer src="js__suggest.js?v=743286b1"></script>
+<script defer src="js__catalog-index.js?v=da0da6c6"></script>
+<script defer src="js__catalog.js?v=wave5-20261224"></script>
+<script defer src="js__team.js?v=2256cfa3"></script>
+<script defer src="js__acts.js?v=wave3-20261224"></script>
+<script defer src="js__kb.js?v=wave5-20261224"></script>
+<script defer src="js__echo.js?v=audit-motion-20261223"></script>
+<script defer src="js__advisor.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__assistant.js?v=9452d10f"></script>
+<script defer src="js__shell.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__pricing.js?v=ninewave2-20261224"></script>
+<script defer src="js__purchase-pro.js?v=wave3-20261224"></script>
+<script defer src="js__payments-pro.js?v=polish-20261224-4"></script>
+<script defer src="js__items-pro.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__payroll-pro.js?v=wave3-20261224"></script>
+<script defer src="js__recurring.js?v=wave3-20261224"></script>
+<script defer src="js__plans.js?v=f68c966a"></script>
+<script defer src="js__search-pro.js?v=77307717"></script>
+<script defer src="js__tax-pro.js?v=wave3-20261224"></script>
+<script defer src="js__branches-pro.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__loyalty.js?v=wave3-20261224"></script>
+<script defer src="js__stock-pro.js?v=wave3-20261224"></script>
+<script defer src="js__notify-pro.js?v=da223c2b"></script>
+<script defer src="js__nav-tidy.js?v=b8936835"></script>
+<script defer src="js__render-guard.js?v=73378bbf"></script>
+<script defer src="js__pwa.js?v=designmotion1-20261223"></script>
+<script defer src="js__owner-dash.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__i18n.js?v=wave4-20261223"></script>
+<script defer src="js__fake-banner.js?v=wave3-20261224"></script>
+<script defer src="js__staff.js?v=wave3-20261224"></script>
+<script defer src="js__ai-cmd.js?v=staff1-20261223"></script>
+<script defer src="js__staff-ui.js?v=wave3-20261224"></script>
+<script defer src="js__specialty.js?v=polish-20261224-4"></script>
+<!-- مجموعات كسولة: power (6 شاشات + CSS) ومركز التقارير ما بيتحمّلوش مع الإقلاع؛
+     js__lazy-groups.js بيسجّل شاشات مؤقتة بنفس الأسماء وبيحمّل الملفات بترتيبها
+     الأصلي أول ما شاشة منها تتفتح. الملفات داخلة في precache الـPWA للأوفلاين. -->
+<script defer src="js__lazy-groups.js?v=beta-20261224-reconciled"></script>
+<script defer src="js__motion.js?v=wave5-20261224"></script>
+<script defer src="js__motion-adapters.js?v=wave5-20261224"></script>
 </body>
 </html>

@@ -709,6 +709,7 @@
     var view = $('view');
     if (!view) return;
     __active = true;
+    window.__lastRoute = ROUTE; /* الشاشة بترندر نفسها بره et، فتعلن routeها بنفسها */
     view.innerHTML = viewHtml();
     var crumb = $('crumb');
     if (crumb) crumb.innerHTML = '<span>قرار</span> / <b>' + TITLE + '</b>';
@@ -813,7 +814,7 @@
     if (!window.QShell || window.QShell.__qpPatched) return;
     var orig = window.QShell.go;
     window.QShell.go = function (r) {
-      if (r === ROUTE) { mount(); return; }
+      if (r === ROUTE) { window.__lastRoute = ROUTE; mount(); return; }
       __active = false;
       return orig.apply(window.QShell, arguments);
     };
@@ -826,6 +827,7 @@
     if (el.getAttribute('data-go') !== ROUTE) { __active = false; return; }
     ev.preventDefault();
     ev.stopPropagation();
+    window.__lastRoute = ROUTE;
     mount();
     try { if (window.__sideClose) window.__sideClose(true); } catch (e) {}
   }, true);

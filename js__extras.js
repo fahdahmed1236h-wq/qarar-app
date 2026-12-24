@@ -50,6 +50,42 @@
     setTimeout(function () { d.remove(); }, 2200);
   }
 
+  /* بوابة تصدير/نسخ/طباعة المستندات المالية والموجهة لطرف تالت (موجة 3):
+     بيانات وهمية/تجريبية أو تالفة = قفل فعلي جوه المعالج نفسه، فالنقر القسري
+     البرمجي أو إزالة disabled ما يتجاوزهوش، وصفر Blob/clipboard/print.
+     الإشارات: علم demo/corrupt على مستند QD (نفس ما QDataGate بيقراه:
+     isDemo=D.demo===true وisCorrupt=D.corrupt===true) + أصناف موسومة demo
+     بلا علم داتاست + QTestData.active() إن توفر (سجلات اختبار متتبعة وبذرة
+     quickstart) + بذرة quickstart.demo احتياطيًا لو QTestData مش محمّل.
+     مفيش قفل بسبب «بيانات ناقصة للقرار» (canJudge): المستحقات وملخص
+     المحاسب سجلات فعلية مسجلة، مش توصية. الاستثناء الموثق: lo-copy توصية
+     شراء مقترحة فعلًا (الكمية = الحد الأدنى×2 − المتاح)، ومدخلاتها مخزون
+     وحد أدنى مسجلين على الصنف نفسه لا كفاية مبيعات/كاش، فبتتقفل وهمي/تالف
+     بس ومش canJudge — والحد الأدنى الافتراضي 5 عند غيابه سلوك قائم ما اتغيرش.
+     مساران مش مقفولين عمدًا: bk-dl نسخة احتياطية من بيانات المستخدم نفسه
+     (قفلها يمنع الإنقاذ/الاسترجاع)، وau-dl سجل تعديلات حقيقي الأحداث حتى
+     أثناء التجريبي — لا أرقام مالية وهمية فيه. */
+  function exportBlockReason(what) {
+    var d = {};
+    try { d = (window.QD && window.QD.load) ? (window.QD.load() || {}) : {}; } catch (e) { d = {}; }
+    var corrupt = !!(d && d.corrupt === true);
+    var demo = !!(d && (d.demo === true ||
+      (Array.isArray(d.items) && d.items.some(function (x) { return x && x.demo === true; }))));
+    if (!demo) {
+      try { demo = !!(window.QTestData && window.QTestData.active && window.QTestData.active()); } catch (e) {}
+    }
+    if (!demo) {
+      try {
+        var made = (window.QStore && window.QStore.kv) ? window.QStore.kv('quickstart.demo') : null;
+        demo = !!(made && Array.isArray(made.items) && made.items.length);
+      } catch (e) {}
+    }
+    var label = what || 'التصدير';
+    if (corrupt) return label + ' مقفول: بيانات المحل تالفة ومش مقروءة سليم — صلّح البيانات أو استرجع نسخة احتياطية الأول، عشان ما يطلعش مستند مالي ناقص أو غلط لطرف تاني.';
+    if (demo) return label + ' مقفول: دي بيانات وهمية/تجريبية مش أرقام محلك الحقيقي — امسح التجريبي من الإعدادات ودخّل أرقامك الأول، عشان ما يطلعش مستند مالي بأرقام وهمية لطرف تاني.';
+    return '';
+  }
+
   /* ===== 1) نسخ احتياطي تلقائي ===== */
   var BK_MAX = 4;
 
@@ -399,16 +435,33 @@
     rows.push(['الإجمالي', '', '', 'المبيعات', a.sales, a.cost, '']);
     rows.push(['', '', '', 'المصروفات', a.exp, '', '']);
     rows.push(['', '', '', 'الصافي', a.net, '', '']);
-    return '\ufeff' + rows.map(function (r) { return r.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+    return '\ufeff' + rows.map(function (r) { return r.map(function (c) { var s = String(c == null ? '' : c); if (typeof c !== 'number' && (/^[ \t\r\n]*[=+\-@]/.test(s) || /^[\t\r]/.test(s))) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
   }
 
   /* ===== 6) سجل التعديلات ===== */
+  /* حفظ السجل نفسه بيروح localStorage مباشرة، مش عبر QStore.setKv: هوك الأمان
+     بيسجل كل setKv «حفظ <مفتاح>»، فكل سطر audit كان بيولّد سطر «حفظ extras.audit»
+     في سجل الأمان لحد ما بقى 793 من 800 سطر ضوضاء. المزامنة أصلًا مستثنية
+     extras/audit من النقل، فالمباشر هنا مش بيغيّر أي سلوك تاني. */
+  function saveAudit(list) {
+    try { localStorage.setItem('qarar2.kv.extras.audit', JSON.stringify(list)); return true; }
+    catch (e) { try { kv('extras.audit', list); return true; } catch (e2) { return false; } }
+  }
   function log(entry) {
     try {
       var l = kv('extras.audit') || [];
-      l.unshift(entry);
-      if (l.length > AUDIT_MAX) l = l.slice(0, AUDIT_MAX);
-      kv('extras.audit', l);
+      var head = l[0];
+      /* تجميع آمن: نفس النوع والتفاصيل في أقل من دقيقة = سطر واحد بعدّاد،
+         مش عشرات السطور المتطابقة بتزحم السجل وتطرد التعديلات الحقيقية. */
+      if (head && head.kind === entry.kind && head.detail === entry.detail &&
+          (Date.now() - new Date(head.ts).getTime()) < 60000) {
+        head.n = (head.n || 1) + 1;
+        head.ts = entry.ts;
+      } else {
+        l.unshift(entry);
+        if (l.length > AUDIT_MAX) l = l.slice(0, AUDIT_MAX);
+      }
+      saveAudit(l);
     } catch (e) {}
   }
 
@@ -442,7 +495,11 @@
         var before = null;
         try { before = S.read(); } catch (e) {}
         var r = ow.apply(S, arguments);
-        if (r !== false) {
+        /* حفظ بلا تغيير مش تعديل: QD.load بيكتب نفس المستند في كل قراءة،
+           فتسجيله كان بيملأ السجل بضوضاء على كل فتح شاشة. */
+        var unchanged = false;
+        try { unchanged = JSON.stringify(before || null) === JSON.stringify(doc || null); } catch (e) {}
+        if (r !== false && !unchanged) {
           var bo = before || {}, an = doc || {};
           var parts = [];
           ['orders', 'items', 'customers', 'expenses', 'suppliers'].forEach(function (t) {
@@ -454,8 +511,12 @@
         return r;
       };
       S.setKv = function (k, v) {
+        var old = null;
+        try { old = S.kv(k); } catch (e) {}
         var r = okv.apply(S, arguments);
-        if (r !== false && !noise(k)) log({ ts: nowISO(), kind: 'إعداد', detail: k + ' = ' + shape(v), ok: true });
+        var unchanged = false;
+        try { unchanged = JSON.stringify(old || null) === JSON.stringify(v || null); } catch (e) {}
+        if (r !== false && !unchanged && !noise(k)) log({ ts: nowISO(), kind: 'إعداد', detail: k + ' = ' + shape(v), ok: true });
         return r;
       };
       S.__xaudit = 1;
@@ -480,7 +541,7 @@
       l.slice(0, 40).forEach(function (e) {
         h += '<tr><td style="padding:8px 14px;border-bottom:1px solid #F1F5F9;white-space:nowrap">' + dt(e.ts) + '</td>' +
           '<td style="padding:8px 14px;border-bottom:1px solid #F1F5F9">' + esc(e.kind) + '</td>' +
-          '<td style="padding:8px 14px;border-bottom:1px solid #F1F5F9">' + esc(e.detail) + '</td>' +
+          '<td style="padding:8px 14px;border-bottom:1px solid #F1F5F9">' + esc(e.detail) + (e.n > 1 ? ' (×' + e.n + ')' : '') + '</td>' +
           '<td style="padding:8px 14px;border-bottom:1px solid #F1F5F9;color:var(--text-2)">' + esc(e.who || 'الجهاز') + '</td></tr>';
       });
     }
@@ -559,6 +620,22 @@
   }
 
   function act(a, n) {
+    /* بوابة الوهمي/التالف جوه المعالج: كل مسار بيطلع مستند مالي أو نص
+       لطرف تالت (عميل مستحقات/محاسب/مورد/ملصق سعر على رف) بيعدي هنا الأول.
+       bk-dl وau-dl بره القايمة عمدًا — التعليل عند exportBlockReason. */
+    var GATED = {
+      'du-copyall': 'نسخ رسالة تذكير المستحقات',
+      'du-one': 'نسخ رسالة تذكير المستحقات',
+      'du-dl': 'تنزيل قائمة المستحقات CSV',
+      'lb-print': 'طباعة ملصقات الباركود',
+      'lo-copy': 'نسخ أمر الشراء المقترح',
+      'ac-csv': 'تصدير ملف المحاسب',
+      'ac-print': 'طباعة ملخص المحاسب'
+    };
+    if (GATED[a]) {
+      var blocked = exportBlockReason(GATED[a]);
+      if (blocked) { toast(blocked); return; }
+    }
     if (a === 'go-sub') { try { window.QShell.go('subscription'); } catch (e) {} return; }
     if (a === 'tab') { TAB = n.getAttribute('data-k'); var v = document.getElementById('view'); if (v) v.innerHTML = render(); bind(); return; }
     if (a === 'bk-now') { var s = takeBackup('يدوي'); toast(s ? 'اتحفظت نسخة (' + (s.bytes / 1024).toFixed(0) + ' كيلوبايت)' : 'مقدرتش أحفظ'); rerender(); return; }
@@ -595,7 +672,7 @@
     if (a === 'du-dl') {
       var rows = [['العميل', 'الهاتف', 'المستحق', 'طلبات مفتوحة']];
       duesList().forEach(function (x) { rows.push([x.name, x.phone, x.due, x.orders]); });
-      download('qarar-dues-' + stamp(nowISO()) + '.csv', '\ufeff' + rows.map(function (r) { return r.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n'), 'text/csv');
+      download('qarar-dues-' + stamp(nowISO()) + '.csv', '\ufeff' + rows.map(function (r) { return r.map(function (v) { var s = String(v == null ? '' : v); if (typeof v !== 'number' && (/^[ \t\r\n]*[=+\-@]/.test(s) || /^[\t\r]/.test(s))) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n'), 'text/csv');
       return;
     }
     if (a === 'lb-print') { window.print(); return; }
@@ -625,18 +702,18 @@
       var L = kv('extras.audit') || [];
       var rws = [['الوقت', 'النوع', 'التفاصيل', 'المستخدم']];
       L.forEach(function (e) { rws.push([e.ts, e.kind, e.detail, e.who || 'الجهاز']); });
-      download('qarar-audit-' + stamp(nowISO()) + '.csv', '\ufeff' + rws.map(function (r) { return r.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n'), 'text/csv');
+      download('qarar-audit-' + stamp(nowISO()) + '.csv', '\ufeff' + rws.map(function (r) { return r.map(function (v) { var s = String(v == null ? '' : v); if (typeof v !== 'number' && (/^[ \t\r\n]*[=+\-@]/.test(s) || /^[\t\r]/.test(s))) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n'), 'text/csv');
       return;
     }
     if (a === 'au-clear') {
-      /* مسح السجل صلاحية خاصة، والمسح نفسه بيتسجل */
+      /* مسح السجل صلاحية إعدادات، والمسح نفسه بيتسجل في سجل الأمان (origin) */
       if (window.QSec && window.QSec.can && !window.QSec.can('settings')) {
         toast('مسح السجل محتاج صلاحية الإعدادات — كلّم المالك', true);
         return;
       }
       var _n = (kv('extras.audit') || []).length;
       var clr = function () {
-        kv('extras.audit', []);
+        saveAudit([]);
         try { if (window.QSec && window.QSec.audit) window.QSec.audit('مسح سجل التعديلات — ' + _n + ' سطر اتشالوا', { module: 'audit' }); } catch (e) {}
         toast('اتمسح السجل'); rerender();
       };
@@ -646,11 +723,12 @@
     }
   }
 
-  window.QExtras = { render: render, bind: bind, autoBackup: autoBackup, takeBackup: takeBackup, installAudit: installAudit, tab: function (k) { TAB = k || TAB; return TAB; }, barcode: barcodeSVG, c39ok: c39ok };
+  window.QExtras = { render: render, bind: bind, autoBackup: autoBackup, takeBackup: takeBackup, installAudit: installAudit, tab: function (k) { TAB = k || TAB; return TAB; }, barcode: barcodeSVG, c39ok: c39ok, exportBlockReason: exportBlockReason };
 
   function boot() {
     try {
-      if (kv('extras.audit.v') !== 2) { kv('extras.audit', []); kv('extras.audit.v', 2); }
+      if (kv('extras.audit.v') !== 2) { saveAudit([]);
+        try { localStorage.setItem('qarar2.kv.extras.audit.v', '2'); } catch (e) { kv('extras.audit.v', 2); } }
     } catch (e) {}
     installAudit();
     setTimeout(installAudit, 1200);

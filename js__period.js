@@ -5,6 +5,21 @@
   function fmt(n) { return (Math.round(n) || 0).toLocaleString('en-US'); }
   function money(n) { var v = Math.round(n || 0); return '\u2066' + (v < 0 ? '-' : '') + fmt(Math.abs(v)) + '\u2069 ج'; }
   function today() { return window.QDay.iso(); }
+  /* يوم محلي بتوقيت الجهاز (Origin QDay.local): تاريخ-بس يفضل زي ما هو،
+     وtimestamp بيتحوّل ليوم الجهاز — بيع 12:30 بالليل ما يتحسبش على امبارح UTC.
+     مساعد محلي لأن QDay.local مش موجودة في store المرشح الحالي. */
+  function dayLocal(v) {
+    if (v == null || v === '') return '';
+    try { if (window.QDay && window.QDay.local) return window.QDay.local(v) || ''; } catch (e) {}
+    var s = String(v).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    var d = new Date(v);
+    if (!isFinite(d.getTime())) return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : '';
+    try { return window.QDay.iso(d); } catch (e2) {
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    }
+  }
+
   function monthKey(iso) { return String(iso || today()).slice(0, 7); }
   function monthLabel(m) {
     var parts = String(m).split('-'), M = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -46,7 +61,7 @@
       cash: 0, invoices: 0, payments: 0, invoicesValue: 0, paymentsValue: 0, orders: 0, sales: 0, payable: 0 };
     try {
       var cb = window.QCashbox && window.QCashbox.load();
-      if (cb) out.cash = (cb.moves || []).filter(function (x) { var d = window.QDay.local(x.ts); return d >= r.from && d <= r.to; }).length;
+      if (cb) out.cash = (cb.moves || []).filter(function (x) { var d = dayLocal(x.ts); return d >= r.from && d <= r.to; }).length;
     } catch (e) {}
     try {
       var p = window.QPurchasing && window.QPurchasing.load();
@@ -54,7 +69,7 @@
         var inv = p.invoices.filter(function (x) { return x.issued >= r.from && x.issued <= r.to && !x.cancelled; });
         out.invoices = inv.length;
         out.invoicesValue = inv.reduce(function (a, x) { return a + x.amount; }, 0);
-        var pay = p.payments.filter(function (y) { var d = window.QDay.local(y.ts); return d >= r.from && d <= r.to && !y.cancelled; });
+        var pay = p.payments.filter(function (y) { var d = dayLocal(y.ts); return d >= r.from && d <= r.to && !y.cancelled; });
         out.payments = pay.length;
         out.paymentsValue = pay.reduce(function (a, y) { return a + y.amount; }, 0);
         out.payable = p.suppliers.reduce(function (a, s) { return a + window.QPurchasing.debtOf(p, s.id); }, 0);
@@ -63,7 +78,7 @@
     try {
       var D = window.QD && window.QD.load();
       if (D) {
-        var ords = (D.orders || []).filter(function (o) { var d = window.QDay.local(o.date || o.at || ''); return d >= r.from && d <= r.to; });
+        var ords = (D.orders || []).filter(function (o) { var d = dayLocal(o.date || o.at || ''); return d >= r.from && d <= r.to; });
         out.orders = ords.length;
         out.sales = ords.reduce(function (a, o) { return a + (o.total || 0); }, 0);
       }
@@ -133,7 +148,7 @@
       '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl"><thead><tr>' +
       '<th style="width:20%">الشهر</th><th style="width:12%">الحالة</th><th style="width:10%">فواتير</th><th style="width:16%">قيمة الفواتير</th><th style="width:10%">حركات خزنة</th><th style="width:16%">مبيعات</th><th style="width:16%"></th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<div style="padding:12px 18px;border-top:1px solid var(--border);font-size:0.71875rem;color:var(--text-2)">' +
+      '<div style="padding:12px 18px;border-top:1px solid var(--border);font-size:11.5px;color:var(--text-2)">' +
       'قفل الفترة محتاج تأكيد بالـ PIN. فتح فترة مقفولة بيتسجل في سجل التعديلات بالسبب.</div>' +
       (suspectDocs() ? '<div style="padding:0 18px 14px"><div class="qm-note bad">في ' + fmt(suspectDocs()) + ' مستند اتسجل وساعة الجهاز راجعة لورا — المستند محفوظ بوقت إدخاله الفعلي.</div></div>' : '') + '</div>' +
       (openList.length ? '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>لقطات الفترات المقفولة</h2></div>' +

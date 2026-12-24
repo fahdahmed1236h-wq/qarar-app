@@ -36,31 +36,24 @@
     }
     return -1;
   }
-  function toDate(v) {
+  /* صلاحية من ملف: رقم صغير = أيام فاضلة، رقم كبير = تاريخ إكسل، نص = تاريخ (Origin) */
+  function expiryDaysLeft(v) {
     if (v == null || v === '') return null;
-    if (v instanceof Date) return isNaN(v) ? null : v;
-    if (typeof v === 'number') {
-      if (v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
-      return null;
+    if (v instanceof Date) {
+      if (isNaN(v.getTime())) return null;
+      var t0 = new Date(new Date().toDateString());
+      return Math.floor((new Date(v.getFullYear(), v.getMonth(), v.getDate()) - t0) / 86400000);
     }
-    var s = String(v).trim();
-    if (!s) return null;
-    var m = s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
-    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
-    m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
-    if (m) { var y = +m[3]; if (y < 100) y += 2000; return new Date(y, +m[2] - 1, +m[1]); }
-    var t = Date.parse(s);
-    return isFinite(t) ? new Date(t) : null;
-  }
-  /* عدد الأيام الفاضلة للصلاحية: رقم صغير = أيام فاضلة، رقم كبير = تاريخ إكسل، نص = تاريخ */
-  function daysLeft(v, today) {
-    if (v == null || v === '') return null;
     var n = Number(v);
-    if (typeof v === 'number' || (String(v).trim() !== '' && isFinite(n) && n < 20000)) return Math.floor(n);
-    var d = toDate(v);
-    if (!d) return null;
-    var t0 = today ? new Date(today.getFullYear(), today.getMonth(), today.getDate()) : new Date(new Date().toDateString());
-    return Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - t0) / 86400000);
+    if (typeof v === 'number' && n > 20000 && n < 80000) {
+      return expiryDaysLeft(new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000));
+    }
+    if (isFinite(n) && String(v).trim() !== '' && n < 20000) return Math.floor(n);
+    var s = String(v).trim(), m, d = null;
+    if ((m = s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/))) d = new Date(+m[1], +m[2] - 1, +m[3]);
+    else if ((m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/))) { var y = +m[3]; if (y < 100) y += 2000; d = new Date(y, +m[2] - 1, +m[1]); }
+    else { var t = Date.parse(s); if (isFinite(t)) d = new Date(t); }
+    return d ? expiryDaysLeft(d) : null;
   }
   function num(v) {
     if (typeof v === 'number') return v;
@@ -99,9 +92,13 @@
         stock: idx.stock > -1 ? num(row[idx.stock]) : 0,
         cost: idx.cost > -1 ? num(row[idx.cost]) : 0,
         price: idx.price > -1 ? num(row[idx.price]) : 0,
-        lead: idx.lead > -1 ? Math.max(1, num(row[idx.lead])) : 7,
+        lead: idx.lead > -1 && String(row[idx.lead] == null ? '' : row[idx.lead]).trim() !== ''
+          ? Math.max(0, num(row[idx.lead])) : null,
+        leadSource: idx.lead > -1 && String(row[idx.lead] == null ? '' : row[idx.lead]).trim() !== ''
+          ? 'من عمود المهلة في الملف' : '',
         supplier: idx.supplier > -1 ? String(row[idx.supplier] || '') : '',
-        expiry: idx.expiry > -1 ? row[idx.expiry] : null
+        expiry: idx.expiry > -1 ? row[idx.expiry] : null,
+        expiryDays: idx.expiry > -1 ? expiryDaysLeft(row[idx.expiry]) : null
       });
     }
     return { headers: headers, idx: idx, rows: rows };
@@ -122,14 +119,7 @@
         rd.onerror = function () { rej(new Error('مش قادر أقرا الملف.')); };
         rd.readAsText(file, 'utf-8');
       } else {
-        if (typeof XLSX === 'undefined') {
-          if (window.QNeedXLSX) {
-            window.QNeedXLSX().then(function () { parseFile(file).then(res, rej); })
-              .catch(function () { rej(new Error('مكتبة إكسل مش محمّلة — ارفع CSV أو جرّب تاني.')); });
-            return;
-          }
-          rej(new Error('مكتبة xlsx مش محمّلة. ارفع CSV أو أعد تحميل الصفحة.')); return;
-        }
+        if (typeof XLSX === 'undefined') { window.QEnsureXLSX().then(function () { parseFile(file).then(res, rej); }, function () { rej(new Error('مقدرناش نحمّل مكتبة xlsx. ارفع CSV أو اتأكد من النت أول مرة.')); }); return; }
         rd.onload = function () {
           try {
             var wb = XLSX.read(new Uint8Array(rd.result), { type: 'array' });
@@ -147,43 +137,97 @@
   var HORIZON = 30, SAFETY = 14;
 
   function analyze(rows, budget, periodDays, opts) {
-    var t0 = performance.now();
     opts = opts || {};
-    var today = opts.today ? new Date(opts.today) : new Date();
+    var capacity = Math.max(0, Math.floor(Number(opts.capacity) || 0)); /* سعة رف/مخزن بالوحدة، 0 = بلا سقف */
+    budget = Math.max(0, num(budget));
+    var t0 = performance.now();
     var days = periodDays > 0 ? periodDays : 30;
-    var capacity = Math.max(0, Math.floor(Number(opts.capacity) || 0));
-    var skipped = [], items = [];
-    rows.forEach(function (r) {
-      var daily = r.sold > 0 ? r.sold / days : 0;
-      var cover = daily > 0 ? r.stock / daily : (r.stock > 0 ? 999 : 0);
-      var target = (r.lead + SAFETY) * daily;
-      var need = Math.max(0, Math.ceil(target - r.stock));
+    rows = rows || [];
+    var mapped = rows.map(function (r) {
+      /* a15: lead غير موجودة كانت NaN تقفل كل الأصناف، وdaily المخزنة صفر
+         لأصناف الكاشير. هنا: مدة من الصنف/المورد/افتراضي معلّم، ومبيعات
+         من sold المحسوبة من dailyCalc في shopRows، وناقص بالاسم. */
+      var leadMissing = !(r.lead != null && r.lead !== '' && isFinite(Number(r.lead)));
+      var lead = leadMissing ? 7 : Math.max(0, Number(r.lead));
+      var leadSource = r.leadSource || (leadMissing
+        ? 'افتراضي معلّم 7 يوم (مفيش مدة على الصنف ولا المورد) — سجّل مدة المورد لتصحيحها'
+        : 'من الصنف/الملف');
+      var sold = Math.max(0, num(r.sold)), stock = Math.max(0, num(r.stock));
+      var daily = sold > 0 ? sold / days : 0;
+      var cover = daily > 0 ? stock / daily : 999;
+      var target = (lead + SAFETY) * daily;
+      var needBeforeCaps = Math.max(0, Math.ceil(target - stock));
+      var expiryDays = r.expiryDays != null && isFinite(Number(r.expiryDays)) ? Math.max(0, Number(r.expiryDays))
+        : r.expiryDaysCalc != null && isFinite(Number(r.expiryDaysCalc)) ? Math.max(0, Number(r.expiryDaysCalc))
+        : r.expiry != null ? (function () { var e = expiryDaysLeft(r.expiry); return e == null ? null : Math.max(0, e); })() : null;
+      /* سقف DIOS الموحد: يتباع في نافذة الصلاحية ناقص مخزون.
+         خصم lead مرة تانية (exp-lead) خالف الذهبي 18 وحاسبة إعادة الطلب. */
+      var expiryCap = expiryDays == null ? null
+        : Math.max(0, Math.floor(daily * expiryDays) - stock);
+      var need = expiryCap == null ? needBeforeCaps : Math.min(needBeforeCaps, expiryCap);
+      var priceAssumed = !(num(r.price) > 0) && num(r.cost) > 0;
       var margin = Math.max(0, (r.price || r.cost * 1.25) - r.cost);
-      var exp = daysLeft(r.expiry, today);
-      var it = { name: r.name, sold: r.sold, stock: r.stock, cost: r.cost, price: r.price, lead: r.lead,
-        supplier: r.supplier, daily: daily, cover: cover, need: need, margin: margin,
-        value: need * margin, buyCost: need * r.cost, exp: exp };
-      var skip = function (status, reason) {
-        it.status = status; it.reason = reason; it.qty = 0; it.cost = 0; it.margin = 0;
-        it.coverBefore = cover; it.coverAfter = cover;
-        skipped.push(it);
-      };
-      if (exp !== null) {
-        /* الصلاحية: اللي بيخلص قبل ما يتباع ماينفعش يتشرا منه — المخزون الحالي يتصرف الأول */
-        var sellable = daily > 0 ? Math.max(0, Math.floor(daily * (exp - r.lead))) : 0;
-        if (sellable < 1) return skip('expiring', 'قرب ينتهي — ابيعه الأول: فاضل ' + exp + ' يوم للصلاحية' +
-          (daily > 0 ? '، والمخزون الحالي بيكفي ' + Math.round(cover) + ' يوم' : '، ومفيش مبيعات مسجلة') +
-          '، ومهلة التوريد ' + r.lead + ' يوم — أي شراء جديد بيوصل بعد الانتهاء.');
-        if (sellable < need) { it.need = sellable; it.expiryCapped = true; it.value = sellable * margin; it.buyCost = sellable * r.cost; }
-      }
-      if (!(it.cost > 0)) return skip('nocost', 'مفيش تكلفة شراء مسجلة للصنف — مش داخل حساب الميزانية. سجّل سعر الشراء عشان يخش الخطة.');
-      if (!(it.margin > 0)) return skip('nomargin', 'سعر البيع ' + money(r.price || 0) + ' مش أعلى من التكلفة ' + money(r.cost) + ' — الشراء مش هيكسب، راجع السعر الأول.');
-      if (it.stock <= 0 && it.daily <= 0) return skip('outofstock', 'خلص من المخزون — ومفيش مبيعات مسجلة في الفترة، فمش قادر أحسب احتياجه. سجّل مبيعاته أو اشتري كمية صغيرة تجربه.');
-      if (it.need <= 0) return skip('enough', 'مخزونك يكفي ' + (cover > 200 ? 'فترة طويلة' : Math.round(cover) + ' يوم') + ' — أكتر من ' + (r.lead + SAFETY) + ' يوم (مهلة التوريد + الأمان)، مفيش شراء مطلوب.');
-      items.push(it);
+      var missing = [];
+      if (!(num(r.cost) > 0)) missing.push({ key: 'cost', label: 'تكلفة الشراء', step: 'اكتب تكلفة شراء الوحدة على الصنف من شاشة المخزون' });
+      if (!(sold > 0)) missing.push({ key: 'sales', label: 'مبيعات الفترة أو معدل بيع/يوم', step: 'سجّل فواتير بيع للصنف أو اكتب معدل بيع/يوم عليه' });
+      if (r.stock == null || r.stock === '') missing.push({ key: 'stock', label: 'المخزون الحالي', step: 'اكتب رصيد الصنف من شاشة المخزون/الجرد' });
+      if (!(num(r.price) > 0)) missing.push({ key: 'price', label: 'سعر البيع', step: 'اكتب سعر بيع الوحدة — من غيره الهامش افتراضي معلّم مش حقيقي' });
+      var rop = daily * lead + 7 * daily;
+      /* معادلة الاحتياج بوحدتها: طلب الفترة + أمان − مخزون = احتياج.
+         شكل بيانات الملف ما فيهوش وارد/أوامر مفتوحة، فمفيش بند وارد مخترع. */
+      var periodDemand = daily * lead, safetyUnits = daily * SAFETY;
+      var r1 = function (v) { return Math.round(v * 10) / 10; };
+      return { name: r.name, id: r.id || null, sold: sold, stock: stock, cost: num(r.cost), price: num(r.price), lead: lead,
+        leadSource: leadSource, leadIsDefault: leadMissing,
+        supplier: r.supplier || '', daily: daily, dailyUnit: 'وحدة/يوم', cover: cover, need: need,
+        needBeforeCaps: needBeforeCaps, expiryDays: expiryDays, expiryCap: expiryCap,
+        cappedByExpiry: expiryCap != null && need < needBeforeCaps,
+        reorderPoint: Math.round(rop * 100) / 100, missing: missing, priceAssumed: priceAssumed,
+        margin: margin,
+        periodDemand: periodDemand, safetyUnits: safetyUnits,
+        needEquation: { unit: 'وحدة', dailyUnit: 'وحدة/يوم', daily: daily, periodDays: lead,
+          safetyDays: SAFETY, periodDemand: periodDemand, safetyStock: safetyUnits,
+          stock: stock, onOrder: 0, need: need,
+          text: 'طلب الفترة ' + r1(periodDemand) + ' وحدة (' + r1(daily) + ' وحدة/يوم × ' + lead +
+            ' يوم مهلة) + أمان ' + r1(safetyUnits) + ' وحدة (' + SAFETY + ' يوم) − مخزون ' +
+            r1(stock) + ' وحدة = احتياج ' + needBeforeCaps + ' وحدة' +
+            (expiryCap != null && need < needBeforeCaps ? '، وسقف الصلاحية (' + expiryDays + ' يوم) نزّله لـ' + need + ' وحدة' : '') },
+        value: need * margin, buyCost: need * r.cost };
     });
+    /* تشخيص صريح لحالات الفراغ الثلاث: لا أصناف أصلًا / أصناف ببيانات ناقصة
+       أو بلا احتياج / ميزانية أقل من أرخص احتياج فعلي. من غيره كانت الرسالة
+       تقول «أرخص صنف 0ج» عند صفر أصناف. */
+    var diag = { totalRows: rows.length, eligible: 0, noCost: 0, noNeed: 0, noMargin: 0,
+      missingPrice: 0, noSales: 0, covered: 0, leadDefault: 0, expiryCapped: 0, expiryFull: 0 };
+    mapped.forEach(function (i) {
+      if (!(i.price > 0)) diag.missingPrice++;
+      if (i.leadIsDefault) diag.leadDefault++;
+      if (i.cappedByExpiry) diag.expiryCapped++;
+      if (!(i.cost > 0)) diag.noCost++;
+      else if (!(i.sold > 0)) { diag.noSales++; diag.noNeed++; }
+      else if (!(i.need > 0)) {
+        diag.noNeed++;
+        if (i.expiryCap === 0 && i.needBeforeCaps > 0) diag.expiryFull++; else diag.covered++;
+      }
+      else if (!(i.margin > 0)) diag.noMargin++;
+      else diag.eligible++;
+    });
+    var excludedRows = mapped.filter(function (i) {
+      return !(i.cost > 0 && i.need > 0 && i.margin > 0);
+    }).map(function (i) {
+      var why = !(i.cost > 0) ? 'محتاج بيانات: تكلفة الشراء — اكتبها على الصنف من شاشة المخزون'
+        : !(i.sold > 0) ? 'محتاج بيانات: مبيعات الفترة أو معدل بيع/يوم — سجّل فاتورة بيع أو اكتب المعدل على الصنف'
+        : i.expiryCap === 0 && i.needBeforeCaps > 0
+          ? 'مفيش شراء سليم: المخزون عند/فوق سقف الصلاحية (' + i.expiryDays + ' يوم) — أي شراء الآن هالك متوقع'
+        : !(i.need > 0) ? 'مخزونه يغطي مهلة التوريد + 14 يوم أفق تغطية بمعدل بيعه الحالي — مفيش شراء مطلوب'
+        : 'هامشه صفر أو سالب بسعر البيع الحالي — ارفع السعر أو قلّل التكلفة قبل الشراء';
+      return { name: i.name, id: i.id, stock: i.stock, sold: i.sold, daily: i.daily,
+        lead: i.lead, leadSource: i.leadSource, supplier: i.supplier, need: i.need,
+        needBeforeCaps: i.needBeforeCaps, expiryCap: i.expiryCap, missing: i.missing, why: why };
+    });
+    var items = mapped.filter(function (i) { return i.cost > 0 && i.need > 0 && i.margin > 0; });
 
-    /* ترتيب ثابت: التكلفة ثم الاسم — التعادل بين صنفين متطابقين بيتحل بيه مش بترتيب الملف */
+    /* ترتيب ثابت بالتكلفة ثم الاسم: التعادل ما يتحلش بترتيب الملف (Origin) */
     items.sort(function (a, b) {
       if (a.cost !== b.cost) return a.cost - b.cost;
       return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
@@ -192,8 +236,8 @@
     items.forEach(function (i) { spaceLog += Math.log10(i.need + 1); });
 
     /* bounded knapsack (binary splitting) — أقصى ربح تحت الميزانية.
-       الخانات محدودة بـ14 ألف عشان المحرك يفضل سريع على الموبايل: خطوة الخانة بتكبر مع الميزانية،
-       وتقريب التكلفة لفوق فالسعة المحسوبة أكبر من الحقيقية، يعني الخطة عمرها ما تتعدى الميزانية. */
+       الخانات محدودة عشان موبايل ضعيف: خطوة الخانة بتكبر مع الميزانية وعدد
+       الأصناف، وتقريب التكلفة لفوق فالخطة عمرها ما تتعدى الميزانية (Origin). */
     var maxBuckets = Math.max(1500, Math.min(14000, Math.floor(25000000 / Math.max(1, items.length * 7))));
     var step = Math.max(1, Math.round(budget / 60000));
     if (Math.floor(budget / step) > maxBuckets) step = Math.max(1, Math.ceil(budget / maxBuckets));
@@ -209,7 +253,7 @@
         q -= tk; k *= 2;
       }
     });
-    /* قرارات الـDP محفوظة كبت واحد لكل (قطعة، خانة) — 1/8 الذاكرة القديمة */
+    /* قرارات DP بت واحد لكل (قطعة، خانة) — 1/8 ذاكرة مصفوفة لكل قطعة (Origin) */
     var stride = cap + 1;
     var bits = new Uint8Array(((chunks.length * stride) + 7) >> 3);
     var dp = new Float64Array(stride);
@@ -231,92 +275,89 @@
       if (bits[pj >> 3] & (1 << (pj & 7))) { qty[chunks[cj].i] += chunks[cj].t; bb -= chunks[cj].w; }
     }
 
-    /* السعة التخزينية: كمية الشراء الكلية تتقيد بالرف/المخزن */
-    var capHit = false, needUnits = 0;
-    items.forEach(function (it) { needUnits += it.need; });
-    if (capacity > 0) {
-      var units0 = qty.reduce(function (a, q) { return a + q; }, 0);
-      if (units0 > capacity) {
-        capHit = true;
-        var order = items.map(function (it, ix) { return ix; }).sort(function (a, b) {
-          var ra = items[a].margin / items[a].cost, rb = items[b].margin / items[b].cost;
-          if (Math.abs(rb - ra) > 1e-12) return rb - ra;
-          if (items[a].cost !== items[b].cost) return items[a].cost - items[b].cost;
-          return items[a].name < items[b].name ? -1 : (items[a].name > items[b].name ? 1 : 0);
-        });
-        var leftU = capacity, leftB = budget, nq = new Array(items.length).fill(0);
-        order.forEach(function (ix) {
-          if (leftU <= 0) return;
-          var it2 = items[ix], q2 = Math.min(qty[ix], leftU);
-          if (it2.cost > 0) q2 = Math.min(q2, Math.floor(leftB / it2.cost));
-          if (q2 <= 0) return;
-          nq[ix] = q2; leftU -= q2; leftB -= q2 * it2.cost;
-        });
-        qty = nq;
-      }
+    /* سعة تخزينية + ملء باقي الميزانية بوحدات حقيقية بالأولوية (ربح/جنيه،
+       تعادل بالتكلفة ثم الاسم) — الخانات الخشنة ما تسيبش فلوس نايمة (Origin) */
+    var needUnits = items.reduce(function (a, it) { return a + it.need; }, 0);
+    var capHit = false;
+    var prio = items.map(function (it, ix) { return ix; }).sort(function (a, b) {
+      var ra = items[a].margin / items[a].cost, rb = items[b].margin / items[b].cost;
+      if (Math.abs(rb - ra) > 1e-12) return rb - ra;
+      if (items[a].cost !== items[b].cost) return items[a].cost - items[b].cost;
+      return items[a].name < items[b].name ? -1 : (items[a].name > items[b].name ? 1 : 0);
+    });
+    if (capacity > 0 && qty.reduce(function (a, q) { return a + q; }, 0) > capacity) {
+      capHit = true;
+      var leftU = capacity, leftB = budget, nq = new Array(items.length).fill(0);
+      prio.forEach(function (ix) {
+        if (leftU <= 0) return;
+        var it2 = items[ix], q2 = Math.min(qty[ix], leftU, Math.floor(leftB / it2.cost));
+        if (q2 <= 0) return;
+        nq[ix] = q2; leftU -= q2; leftB -= q2 * it2.cost;
+      });
+      qty = nq;
     }
-
-    /* ملء الباقي: فلوس فاضلة بعد الخانات الخشنة تتستخدم بوحدات حقيقية بالأولوية (ربح/جنيه) */
     var spentExact = 0, unitsExact = 0;
     items.forEach(function (it, ix) { spentExact += qty[ix] * it.cost; unitsExact += qty[ix]; });
-    var leftB2 = budget - spentExact;
-    if (leftB2 > 0 && items.length) {
-      var prio = items.map(function (it, ix) { return ix; }).sort(function (a, b) {
-        var ra = items[a].margin / items[a].cost, rb = items[b].margin / items[b].cost;
-        if (Math.abs(rb - ra) > 1e-12) return rb - ra;
-        if (items[a].cost !== items[b].cost) return items[a].cost - items[b].cost;
-        return items[a].name < items[b].name ? -1 : (items[a].name > items[b].name ? 1 : 0);
-      });
-      var pass = 0, changed = true;
-      while (changed && pass++ < 20) {
-        changed = false;
-        for (var pi = 0; pi < prio.length; pi++) {
-          var ix2 = prio[pi], it3 = items[ix2];
-          if (qty[ix2] >= it3.need) continue;
-          if (capacity > 0 && unitsExact >= capacity) break;
-          if (it3.cost > leftB2) continue;
-          var add = Math.min(it3.need - qty[ix2], Math.floor(leftB2 / it3.cost));
-          if (capacity > 0) add = Math.min(add, capacity - unitsExact);
-          if (add > 0) { qty[ix2] += add; leftB2 -= add * it3.cost; unitsExact += add; changed = true; }
-        }
+    var leftB2 = budget - spentExact, pass = 0, changed = true;
+    while (changed && pass++ < 20 && leftB2 > 0) {
+      changed = false;
+      for (var pi = 0; pi < prio.length; pi++) {
+        var ix2 = prio[pi], it3 = items[ix2];
+        if (qty[ix2] >= it3.need || it3.cost > leftB2) continue;
+        if (capacity > 0 && unitsExact >= capacity) break;
+        var add = Math.min(it3.need - qty[ix2], Math.floor(leftB2 / it3.cost));
+        if (capacity > 0) add = Math.min(add, capacity - unitsExact);
+        if (add > 0) { qty[ix2] += add; leftB2 -= add * it3.cost; unitsExact += add; changed = true; }
       }
     }
-
-    var spent = 0, unitsUsed = 0;
-    items.forEach(function (it, ix) { spent += qty[ix] * it.cost; unitsUsed += qty[ix]; });
     var plan = items.map(function (it, ix) {
       var q = qty[ix], cost = q * it.cost;
+      /* تغطية «بعد» بتشمل الشراء المقترح فعلًا: (مخزون + شراء) ÷ معدل يومي.
+         «مغطى/كامل» بس لما الشراء >= الاحتياج؛ أي شراء موجب أقل من
+         الاحتياج جزئي صراحة بنسبة ومتبقي وسبب، مش «مدرج/اتغطى». */
       var after = it.daily > 0 ? (it.stock + q) / it.daily : 999;
-      var reason, status;
-      if (q === 0) {
-        status = 'excluded';
-        if (it.cost > budget) reason = 'مستبعد: سعر الوحدة (' + money(it.cost) + ') أكبر من الميزانية كلها (' + money(budget) + ') — محتاج ميزانية أكبر من كده عشان يخش.';
-        else if (capHit && capacity > 0 && unitsUsed >= capacity) reason = 'مستبعد: السعة التخزينية (' + fmt(capacity) + ' وحدة) اتملّت — محتاج ' + fmt(it.need) + ' وحدة زيادة.';
-        else reason = 'مستبعد: مردوده المحتمل ' + money(it.value) + ' والميزانية اتصرفت على أصناف ربحها لكل جنيه أعلى (اتصرف ' + money(spent) + ' من ' + money(budget) + ').';
-      } else {
-        status = q >= it.need ? 'full' : 'partial';
-        /* لازم نفرّق بين «الاحتياج» (كل اللي محتاجه الصنف) و«الكمية» (اللي الميزانية غطّته) */
-        var head = 'تغطية ' + (it.cover > 200 ? '—' : Math.round(it.cover) + ' يوم') + ' أقل من ' + it.lead + ' يوم توريد + ' + SAFETY + ' أمان';
-        if (capHit && q < it.need) head += ' — والسعة التخزينية (' + fmt(capacity) + ' وحدة) حدّت الكمية';
-        if (it.expiryCapped) head += ' — والصلاحية بتسمح ببيع ' + fmt(it.need) + ' وحدة بس قبل الانتهاء';
-        reason = q >= it.need
-          ? head + ' — الاحتياج ' + fmt(it.need) + ' وحدة والخطة غطّته بالكامل، فتغطية بعد الشراء ' + Math.round(after) + ' يوم'
-          : head + ' — الاحتياج ' + fmt(it.need) + ' وحدة والميزانية غطّت ' + fmt(q) + ' وحدة بس، فتغطية بعد الشراء ' + Math.round(after) + ' يوم';
-      }
-      return { name: it.name, need: it.need, qty: q, cost: cost, coverBefore: it.cover, coverAfter: after, reason: reason, margin: q * it.margin, status: status };
-    });
-    skipped.forEach(function (it) {
-      plan.push({ name: it.name, need: it.need, qty: 0, cost: 0, coverBefore: it.cover, coverAfter: it.cover,
-        reason: it.reason, margin: 0, status: it.status });
+      var pct = it.need > 0 ? Math.round(q / it.need * 100) : null;
+      var shortfall = Math.max(0, it.need - q);
+      var status = q >= it.need && it.need > 0 ? 'full' : (q > 0 ? 'partial' : 'none');
+      var label = status === 'full' ? 'مغطى بالكامل' : (status === 'partial' ? 'جزئي' : 'مستبعد');
+      var coverTxt = 'تغطية بعد الشراء (مخزون ' + fmt(it.stock) + ' + شراء مقترح ' + fmt(q) +
+        ') ÷ ' + (Math.round(it.daily * 100) / 100) + ' وحدة/يوم = ' +
+        (after > 200 ? '—' : Math.round(after) + ' يوم') + ' (قبل الشراء ' +
+        (it.cover > 200 ? '—' : Math.round(it.cover) + ' يوم') + ')';
+      var reason = status === 'full'
+        ? 'مغطى بالكامل: شراء ' + fmt(q) + ' من احتياج ' + fmt(it.need) + ' وحدة (' + pct +
+          '٪)، متبقي 0 — الاحتياج من مهلة ' + it.lead + ' يوم + ' + SAFETY + ' يوم أفق تغطية (غير أمان نقطة إعادة الطلب 7 أيام) ناقص المخزون؛ ' + coverTxt
+        : status === 'partial'
+        ? 'جزئي مش مغطى بالكامل: شراء ' + fmt(q) + ' من احتياج ' + fmt(it.need) + ' وحدة (' + pct +
+          '٪)، متبقي ' + fmt(shortfall) + ' وحدة — السبب: الميزانية الحالية وأولوية المردود بين الأصناف ما كفّوش الاحتياج كله؛ ' + coverTxt
+        : 'مستبعد: شراء 0 من احتياج ' + fmt(it.need) + ' وحدة (0٪)، متبقي ' + fmt(shortfall) +
+          ' وحدة — السبب: مردوده ' + money(it.value) + ' مش أعلى أولوية تحت الميزانية الحالية؛ ' + coverTxt;
+      reason += ' · اطلب النهاردة من ' + (it.supplier ? '«' + it.supplier + '»' : 'مورد غير مربوط (اربطه قبل أمر الشراء)') +
+        ' والوصول المتوقع بعد ' + it.lead + ' يوم (' + it.leadSource + ')' +
+        (it.cappedByExpiry ? ' · سقف الصلاحية ' + it.expiryDays + ' يوم نزّل الاحتياج من ' + it.needBeforeCaps + ' لـ' + it.need : '') +
+        (it.priceAssumed ? ' · سعر البيع ناقص فالهامش افتراضي معلّم (تكلفة×1.25) مش حقيقي' : '');
+      return { name: it.name, id: it.id, need: it.need, needBeforeCaps: it.needBeforeCaps,
+        expiryCap: it.expiryCap, expiryDays: it.expiryDays, cappedByExpiry: it.cappedByExpiry,
+        reorderPoint: it.reorderPoint, lead: it.lead, leadSource: it.leadSource,
+        leadIsDefault: it.leadIsDefault, supplier: it.supplier, missing: it.missing,
+        priceAssumed: it.priceAssumed,
+        qty: q, cost: cost, stock: it.stock,
+        coverBefore: it.cover, coverAfter: after, reason: reason, margin: q * it.margin,
+        daily: it.daily, dailyUnit: it.dailyUnit, needEquation: it.needEquation,
+        coverageStatus: status, coverageLabel: label,
+        quantityCoveragePct: pct, quantityShortfall: shortfall };
     });
     var totalCost = plan.reduce(function (a, p) { return a + p.cost; }, 0);
     var totalMargin = plan.reduce(function (a, p) { return a + p.margin; }, 0);
-    var covered = plan.filter(function (p) { return p.qty > 0 && p.qty >= p.need; }).length;
-    var partial = plan.filter(function (p) { return p.qty > 0 && p.qty < p.need; }).length;
+    /* covered = مغطى بالكامل بس (شراء >= احتياج)؛ الجزئي والمستبعد منفصلين */
+    var covered = plan.filter(function (p) { return p.coverageStatus === 'full'; }).length;
+    var partialCovered = plan.filter(function (p) { return p.coverageStatus === 'partial'; }).length;
+    var excluded = plan.filter(function (p) { return p.coverageStatus === 'none'; }).length;
+    var included = plan.filter(function (p) { return p.qty > 0; }).length;
     var ms = performance.now() - t0;
 
     // real beat %: random feasible plans
-    var N = Math.max(500, Math.min(10000, Math.floor(3000000 / Math.max(1, items.length)))), better = 0, rnd = (function (s) { return function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; })(42);
+    var N = 10000, better = 0, rnd = (function (s) { return function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; })(42);
     for (var t = 0; t < N; t++) {
       var tot = 0, val = 0;
       for (var z = 0; z < items.length; z++) {
@@ -330,20 +371,76 @@
     }
     var beat = Math.round((better / N) * 1000) / 10;
     var minCost = items.length ? Math.min.apply(null, items.map(function (i) { return i.cost; })) : 0;
-    var minFullCost = items.length ? Math.min.apply(null, items.map(function (i) { return i.buyCost; })) : 0;
-    var noReason = plan.filter(function (p) { return !p.reason; }).length;
-    var counts = {};
-    plan.forEach(function (p) { counts[p.status] = (counts[p.status] || 0) + 1; });
-    return { rows: rows.length, counts: counts, items: items.length, expiring: skipped.filter(function (i) { return i.status === 'expiring'; }).length,
-      minCost: minCost, minFullCost: minFullCost, noReason: noReason,
-      capacity: capacity, capacityHit: capHit, needUnits: needUnits,
+    return { items: items.length, totalRows: rows.length, diag: diag, excludedRows: excludedRows,
+      cashLeft: Math.round((num(budget) - totalCost) * 100) / 100,
+      minCost: minCost, plan: plan.sort(function (a, b) { return b.cost !== a.cost ? b.cost - a.cost : (a.name < b.name ? -1 : (a.name > b.name ? 1 : 0)); }), totalCost: totalCost,
+      totalMargin: totalMargin, covered: covered, fullCovered: covered, partialCovered: partialCovered,
+      excluded: excluded, included: included, capacity: capacity, capacityHit: capHit, needUnits: needUnits,
       planUnits: plan.reduce(function (a, p) { return a + p.qty; }, 0),
-      plan: plan.sort(function (a, b) { return b.cost !== a.cost ? b.cost - a.cost : (a.name < b.name ? -1 : (a.name > b.name ? 1 : 0)); }), totalCost: totalCost,
-      totalMargin: totalMargin, covered: covered, partial: partial, ms: ms, spaceLog: spaceLog, beat: beat, samples: N, step: step };
+      ms: ms, spaceLog: spaceLog, beat: beat, samples: N, step: step };
+  }
+
+  /* صفوف بيانات المحل بمصادرها الحقيقية — a15 كان هنا: sold من i.daily
+     المخزنة (صفر لأصناف الكاشير) وlead من i.lead الخام (غير موجودة = NaN)
+     فكل الأصناف «محتاج بيانات» وكمية «—» رغم مبيعات. الصح: QD.metrics
+     بيحسب dailyCalc (مبيعات 30 يوم صافي مرتجع ÷30) وleadCalc (صنف/مورد)
+     وexpiryDaysCalc، وبنقراهم هنا مع بدائل مسماة وافتراضي معلّم في analyze. */
+  function shopRows(D) {
+    D = D || {};
+    try { if (window.QD && window.QD.metrics) window.QD.metrics(D); } catch (e) {}
+    var supLead = {};
+    (D.suppliers || []).forEach(function (sp) {
+      if (sp && sp.lead != null && sp.lead !== '' && isFinite(Number(sp.lead))) {
+        if (sp.id != null) supLead[String(sp.id)] = Number(sp.lead);
+        if (sp.name != null) supLead[String(sp.name)] = Number(sp.lead);
+      }
+    });
+    return (D.items || []).map(function (i) {
+      var daily = i.dailyCalc != null && isFinite(Number(i.dailyCalc)) ? Number(i.dailyCalc)
+        : num(i.daily);
+      var lead = null, leadSource = '';
+      if (i.lead != null && i.lead !== '' && isFinite(Number(i.lead))) {
+        lead = Number(i.lead); leadSource = 'من الصنف نفسه';
+      } else if (i.leadCalc != null && isFinite(Number(i.leadCalc))) {
+        lead = Number(i.leadCalc); leadSource = i.leadSource || 'محسوبة من الصنف/المورد';
+      } else if (supLead[String(i.supplier)] != null) {
+        lead = supLead[String(i.supplier)]; leadSource = 'من المورد «' + i.supplier + '»';
+      } else if (supLead[String(i.supplierId)] != null) {
+        lead = supLead[String(i.supplierId)]; leadSource = 'من المورد';
+      } else {
+        var links = Array.isArray(i.supplierLinks) ? i.supplierLinks : [];
+        for (var k = 0; k < links.length; k++) {
+          if (links[k] && links[k].lead != null && isFinite(Number(links[k].lead))) {
+            lead = Number(links[k].lead);
+            leadSource = 'من رابط المورد' + (links[k].name ? ' «' + links[k].name + '»' : '');
+            if (links[k].primary) break;
+          }
+        }
+      }
+      return { id: i.id, name: i.name, sold: Math.round(daily * 30 * 100) / 100,
+        stock: i.stock, cost: i.cost, price: i.price, lead: lead, leadSource: leadSource,
+        supplier: i.supplier || i.supplierId || '',
+        expiryDays: i.expiryDaysCalc != null ? i.expiryDaysCalc
+          : i.expiryDays != null ? i.expiryDays
+          : typeof i.expiry === 'number' ? i.expiry : null };
+    });
+  }
+  function excludedHtml(res) {
+    var ex = (res && res.excludedRows) || [];
+    if (!ex.length) return '';
+    return '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>أصناف بره الخطة — ليه بالاسم</h2>' +
+      '<div class="spacer"></div><span class="chip">' + fmt(ex.length) + ' صنف</span></div>' +
+      '<div style="padding:12px 14px;font-size:12.5px;line-height:1.9">' +
+      ex.slice(0, 12).map(function (r) {
+        return '<div><b>' + esc(r.name) + '</b> — ' + esc(r.why) +
+          ' <span style="color:var(--dim)">(مخزون ' + fmt(r.stock) + ' · مبيعات فترة ' + fmt(r.sold) +
+          ' · توريد ' + fmt(r.lead) + ' يوم: ' + esc(r.leadSource) + ')</span></div>';
+      }).join('') +
+      (ex.length > 12 ? '<div style="color:var(--dim)">و' + fmt(ex.length - 12) + ' صنف تاني بنفس التشخيص في البيانات.</div>' : '') +
+      '</div></div>';
   }
 
   function renderImport() {
-    /* الشاشة لازم تفتح حتى لو مفيش جلسة/بيانات محمّلة — كانت بترمي خطأ في فحص المسارات */
     var D = (window.QD && window.QD.load && window.QD.load()) || {};
     var M = (window.QD && window.QD.metrics ? window.QD.metrics(D) : {}) || {};
     return '<div class="panel"><div class="panel-head"><h2>1) ارفع ملف الشهر</h2><div class="spacer"></div><span class="chip">xlsx · csv</span></div>' +
@@ -351,14 +448,14 @@
       '<div id="drop" style="border:1px dashed var(--line2);border-radius:10px;padding:26px;text-align:center;cursor:pointer;transition:.15s">' +
       '<div class="mono" style="margin-bottom:8px">اسحب الملف هنا</div>' +
       '<div style="font-size:14px;margin-bottom:4px">اسحب ملف الشهر هنا أو اضغط للاختيار</div>' +
-      '<div class="tiny" style="color:var(--dim);font-size:11.5px">الأعمدة المفهومة: اسم الصنف، الكمية المباعة، المخزون، التكلفة، سعر البيع، المهلة، المورد</div>' +
+      '<div class="tiny" style="color:var(--dim);font-size:11.5px">الأعمدة المفهومة: اسم الصنف، الكمية المباعة، المخزون، التكلفة، سعر البيع، المهلة، المورد، تاريخ الصلاحية</div>' +
       '<input type="file" id="file" accept=".xlsx,.xls,.csv" style="display:none">' +
       '</div>' +
       '<div id="fileState" style="margin-top:12px;color:var(--muted);font-size:12.5px">مفيش ملف مرفوع. تقدر تجرب على بيانات المحل الحالية كأنها ملف.</div>' +
       '<div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;align-items:flex-end">' +
-      '<div class="field" style="margin:0"><label>ميزانية الشهر (ج)</label><input class="input" id="budget" type="number" value="' + Math.round(Math.max(20000, M.cash)) + '" style="width:180px"></div>' +
+      '<div class="field" style="margin:0"><label>ميزانية الشهر (ج)</label><input class="input" id="budget" type="number" value="' + Math.round(Math.max(20000, num(M.cash))) + '" style="width:180px"></div>' +
       '<div class="field" style="margin:0"><label>أيام الفترة في الملف</label><input class="input" id="period" type="number" value="30" style="width:140px"></div>' +
-      '<div class="field" style="margin:0"><label>سعة الرف/المخزن (وحدة)</label><input class="input" id="shelf" type="number" min="0" value="0" style="width:170px"></div>' +
+      '<div class="field" style="margin:0"><label>سعة الرف/المخزن (وحدة، 0 = بلا سقف)</label><input class="input" id="shelf" type="number" min="0" value="0" style="width:190px"></div>' +
       '<button class="btn primary" id="btnPlan">احسب أحسن خطة</button>' +
       '<button class="btn" id="btnDemo">استخدم بيانات المحل</button>' +
       '</div></div></div>' +
@@ -367,18 +464,28 @@
 
   function planTable(res, budget) {
     var rows = res.plan.map(function (p) {
-      var cls = p.qty > 0 ? 'ok' : '';
+      var status = p.coverageStatus || (p.qty >= p.need && p.need > 0 ? 'full' : (p.qty > 0 ? 'partial' : 'none'));
+      var pct = p.quantityCoveragePct != null ? p.quantityCoveragePct : (p.need > 0 ? Math.round(p.qty / p.need * 100) : 0);
+      var shortfall = p.quantityShortfall != null ? p.quantityShortfall : Math.max(0, p.need - p.qty);
+      var cls = status === 'full' ? 'ok' : (status === 'partial' ? 'warn' : '');
+      var tag = status === 'full'
+        ? 'مغطى بالكامل ' + fmt(p.qty) + '/' + fmt(p.need) + ' (' + pct + '٪)'
+        : status === 'partial'
+        ? 'جزئي ' + fmt(p.qty) + '/' + fmt(p.need) + ' (' + pct + '٪) · متبقي ' + fmt(shortfall)
+        : 'مستبعد 0/' + fmt(p.need) + ' (0٪) · متبقي ' + fmt(shortfall);
       return '<tr><td>' + esc(p.name) + '</td><td class="num">' + fmt(p.need) + '</td><td class="num"><b>' + fmt(p.qty) + '</b></td>' +
         '<td class="num">' + money(p.cost) + '</td>' +
         '<td class="num">' + (p.coverBefore > 200 ? '—' : Math.round(p.coverBefore) + ' يوم') + '</td>' +
         '<td class="num">' + (p.coverAfter > 200 ? '—' : Math.round(p.coverAfter) + ' يوم') + '</td>' +
         '<td class="num">' + money(p.margin) + '</td>' +
         '<td style="white-space:normal;color:var(--muted);font-size:11.5px;min-width:260px">' + esc(p.reason) + '</td>' +
-        '<td><span class="tag ' + ({ full: 'ok', partial: 'warn', expiring: 'warn', outofstock: 'bad', nocost: 'warn', nomargin: 'warn', enough: '' }[p.status] || '') + '">' +
-        ({ full: 'مغطى', partial: 'مغطى جزئيًا', excluded: 'مستبعد', expiring: 'قرب ينتهي', outofstock: 'خلص من المخزون', nocost: 'ناقص تكلفة', nomargin: 'هامش ضعيف', enough: 'مخزون كافي' }[p.status] || (p.qty > 0 ? 'مغطى' : 'مستبعد')) + '</span></td></tr>';
+        '<td><span class="tag ' + cls + '">' + tag + '</span></td></tr>';
     }).join('');
     return '<div class="panel" style="margin-top:16px"><div class="panel-head"><h2>3) الخطة</h2><div class="spacer"></div>' +
-      '<span class="chip gold">' + fmt(res.covered) + ' صنف مدرج</span><span class="chip">' + fmt(res.plan.length) + ' صنف في الملف</span></div>' +
+      '<span class="chip gold">' + fmt(res.covered) + ' مغطى بالكامل</span>' +
+      '<span class="chip">' + fmt(res.partialCovered || 0) + ' جزئي</span>' +
+      '<span class="chip">' + fmt(res.excluded || 0) + ' مستبعد</span>' +
+      '<span class="chip">' + fmt(res.plan.length) + ' صنف في الملف</span></div>' +
       '<div class="tbl-wrap" style="max-height:none"><table><thead><tr><th>الصنف</th><th>الاحتياج</th><th>الكمية</th><th>التكلفة</th><th>تغطية قبل</th><th>تغطية بعد</th><th>ربح متوقع</th><th>السبب</th><th>الحالة</th></tr></thead><tbody>' + rows + '</tbody>' +
       '<tfoot><tr><td colspan="3">الإجمالي</td><td class="num">' + money(res.totalCost) + '</td><td colspan="2">من ميزانية ' + money(budget) + '</td><td class="num">' + money(res.totalMargin) + '</td><td colspan="2"></td></tr></tfoot></table></div></div>';
   }
@@ -386,44 +493,46 @@
   function renderResult(res, budget) {
     var spaceTxt = res.spaceLog > 6 ? '<span dir="ltr">10^' + Math.round(res.spaceLog) + '</span>' : fmt(Math.pow(10, res.spaceLog));
     if (!res.plan || !res.plan.filter(function (p) { return p.qty > 0; }).length) {
-      var why, title = 'مفيش خطة جائزة', budgetLine = '';
-      if (!res.rows) {
-        /* 1) المتجر فاضي — مفيش كلام عن الميزانية */
-        title = 'مفيش أصناف';
-        why = 'مفيش أصناف في المتجر — ضيف أصناف الأول. من غير أصناف مفيش خطة شراء تتحسب.';
-      } else if (!res.items) {
-        /* 2) فيه أصناف بس مفيش حاجة محتاجة شراء */
-        title = 'كل الأصناف مغطّاة';
-        var cc = res.counts || {}, bits = [];
-        if (cc.enough) bits.push(fmt(cc.enough) + ' مخزونهم كافي');
-        if (cc.expiring) bits.push(fmt(cc.expiring) + ' قرب ينتهي — ابيعهم الأول');
-        if (cc.outofstock) bits.push(fmt(cc.outofstock) + ' خلص من المخزون ومفيش مبيعات مسجلة');
-        if (cc.nocost) bits.push(fmt(cc.nocost) + ' ناقص تكلفة');
-        if (cc.nomargin) bits.push(fmt(cc.nomargin) + ' هامش ضعيف');
-        why = 'كل الأصناف مغطّاة — مفيش حاجة محتاجة شراء دلوقتي.' + (bits.length ? '<br>التفصيل: ' + bits.join(' · ') + '.' : '');
-      } else if (budget <= 0) {
-        why = 'الميزانية صفر — اكتب المبلغ اللي مخصصه للشراء.';
-      } else if (budget < (res.minCost || 0)) {
-        /* 3) ميزانية أقل من أرخص احتياج حقيقي */
-        why = 'الميزانية ' + money(budget) + ' أقل من تكلفة أرخص وحدة في الملف (' + money(res.minCost) + ') — مش ممكن تشتري ولا وحدة بيها. محتاج ' + money(res.minCost) + ' على الأقل لوحدة واحدة.';
-        budgetLine = 'مفيش خطة جائزة بالميزانية دي (' + money(budget) + ').<br>';
+      var d = res.diag || { totalRows: res.totalRows || 0, eligible: res.items || 0, noCost: 0, noNeed: 0, noMargin: 0, missingPrice: 0 };
+      var head, body, tag;
+      if (!d.totalRows) {
+        tag = 'لا توجد أصناف'; head = 'لا توجد أصناف أصلًا';
+        body = 'مفيش ولا صنف مسجل، فمفيش احتياج يتحسب ولا خطة تتكون — وده مش موضوع ميزانية.<br>' +
+          '<b>الخطوة الجاية:</b> ضيف أول صنف بسعره وتكلفته وكميته من شاشة المخزون، أو ارفع ملف فيه أصناف، وبعدها احسب الخطة.' +
+          '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" onclick="window.QShell&&window.QShell.go(\'stock\')">ضيف أول صنف من المخزون</button></div>';
+      } else if (!d.eligible) {
+        tag = 'بيانات ناقصة'; head = 'فيه أصناف، بس مفيش احتياج قابل للحساب';
+        var parts = [];
+        if (d.noCost) parts.push(fmt(d.noCost) + ' صنف من غير تكلفة شراء — محتاج بيانات: تكلفة الشراء (اكتبها على الصنف من شاشة المخزون)');
+        if (d.noSales) parts.push(fmt(d.noSales) + ' صنف محتاج بيانات: مبيعات الفترة أو معدل بيع/يوم (سجّل فاتورة بيع أو اكتب المعدل على الصنف)');
+        if (d.expiryFull) parts.push(fmt(d.expiryFull) + ' صنف مخزونه عند/فوق سقف الصلاحية — مفيش شراء سليم دلوقتي');
+        if (d.covered) parts.push(fmt(d.covered) + ' صنف مخزونه يغطي مهلة التوريد + 14 يوم أفق تغطية — مفيش شراء مطلوب، دي مش بيانات ناقصة');
+        if (d.noMargin) parts.push(fmt(d.noMargin) + ' صنف هامشه صفر أو سالب (سعر البيع لا يزيد عن التكلفة)');
+        if (d.missingPrice) parts.push(fmt(d.missingPrice) + ' صنف من غير سعر بيع (الهامش افتراضي معلّم لحد ما تكتبه)');
+        if (d.leadDefault) parts.push(fmt(d.leadDefault) + ' صنف مدة توريده افتراضية معلّمة 7 يوم — سجّل مدة مورده لتصحيحها');
+        body = 'عندك ' + fmt(d.totalRows) + ' صنف مسجل، لكن ولا واحد دخل الحساب: ' + parts.join(' · ') + '.<br>' +
+          '<b>الخطوة الجاية:</b> كمّل تكلفة وسعر بيع الأصناف الناقصة من شاشة المخزون وسجّل مبيعاتها، وبعدها احسب الخطة. مش هنخترع تكلفة أو احتياج مكانك.' +
+          '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" onclick="window.QShell&&window.QShell.go(\'stock\')">كمّل بيانات الأصناف</button></div>';
       } else {
-        why = 'الميزانية ' + money(budget) + ' أقل من تكلفة تغطية احتياج أرخص صنف (' + money(res.minFullCost || 0) + '). زوّد الميزانية شوية أو قلّل أيام الفترة.';
-        budgetLine = 'مفيش خطة جائزة بالميزانية دي (' + money(budget) + ').<br>';
+        tag = 'الميزانية أقل من أرخص احتياج'; head = 'مفيش خطة جائزة بالميزانية دي';
+        body = 'الميزانية ' + money(budget) + ' أقل من أرخص وحدة محتاجة شراء فعلًا: ' + money(res.minCost || 0) + ' للوحدة' +
+          (res.minCost > budget ? ' — ناقص ' + money(res.minCost - budget) + ' عشان تشتري وحدة واحدة من أرخص احتياج' : '') + '.<br>' +
+          '<b>الخطوة الجاية:</b> زوّد الميزانية لحد أرخص احتياج على الأقل، أو قلّل أيام الفترة، وبعدها احسب تاني.';
       }
-      return '<div class="panel" style="margin-top:16px;border-color:rgba(244,113,127,.35)"><div class="panel-head"><h2>2) نتيجة الحساب</h2><div class="spacer"></div><span class="tag bad">' + title + '</span></div>' +
-        '<div style="padding:18px;font-size:13.5px;line-height:1.8">' + budgetLine + why + '</div></div>';
+      return '<div class="panel" style="margin-top:16px"><div class="panel-head"><h2>2) نتيجة الحساب — ' + head + '</h2><div class="spacer"></div><span class="tag warn">' + tag + '</span></div>' +
+        '<div style="padding:18px;font-size:13.5px;line-height:1.8">' + body + '</div></div>' +
+        (res.plan && res.plan.length ? planTable(res, budget) : '') + excludedHtml(res);
     }
     var budgetUse = budget > 0 ? Math.round((res.totalCost / budget) * 100) : 0;
     return '<div class="panel" style="margin-top:16px"><div class="panel-head"><h2>2) نتيجة الحساب</h2><div class="spacer"></div><span class="chip teal">محسوب من ملفك</span></div>' +
       '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:14px">' +
       '<div class="kpi" style="margin:0"><div class="k"><span class="mono">تكلفة الخطة</span></div><div class="v num">' + money(res.totalCost) + '</div><div class="d">من ' + money(budget) + '</div></div>' +
       '<div class="kpi" style="margin:0"><div class="k"><span class="mono">ربح متوقع</span></div><div class="v num">' + money(res.totalMargin) + '</div><div class="d">على هامش كل صنف</div></div>' +
-      '<div class="kpi" style="margin:0"><div class="k"><span class="mono">أصناف اتغطت بالكامل</span></div><div class="v num">' + fmt(res.covered) + ' من ' + fmt(res.items) + '</div><div class="d">' + (res.partial ? fmt(res.partial) + ' مغطى جزئيًا (الكمية أقل من الاحتياج)' : 'مفيش تغطية جزئية في الخطة') + '</div></div>' +
+      '<div class="kpi" style="margin:0"><div class="k"><span class="mono">أصناف مغطاة بالكامل</span></div><div class="v num">' + fmt(res.covered) + ' من ' + fmt(res.items) + '</div><div class="d">' + fmt(res.partialCovered || 0) + ' جزئي · ' + fmt(res.excluded || 0) + ' مستبعد — الجزئي مش مغطى، والمغطى بس شراءه قد احتياجه أو أكتر</div></div>' +
       '<div class="kpi" style="margin:0"><div class="k"><span class="mono">استخدمت من الميزانية</span></div><div class="v num">' + budgetUse + '٪</div><div class="d">' + money(res.totalCost) + ' من ' + money(budget) + '</div></div>' +
       '<div class="kpi" style="margin:0"><div class="k"><span class="mono">فضاء القرار</span></div><div class="v num" style="font-size:19px">' + spaceTxt + '</div><div class="d">الحل الأمثل محسوب في ' + (res.ms / 1000).toFixed(2) + ' ثانية</div></div>' +
       '<div class="kpi" style="margin:0"><div class="k"><span class="mono">أحسن من</span></div><div class="v num">' + res.beat + '٪</div><div class="d">من ' + fmt(res.samples) + ' خطة عشوائية جائزة على نفس الميزانية</div></div>' +
-      '</div>' + (res.capacityHit ? '<div style="padding:0 14px 14px"><div style="background:rgba(244,113,127,.1);border:1px solid rgba(244,113,127,.35);border-radius:8px;padding:10px 12px;font-size:12.5px">تحذير السعة: الاحتياج ' + fmt(res.needUnits) + ' وحدة والسعة ' + fmt(res.capacity) + ' وحدة — ' + fmt(Math.max(0, res.needUnits - res.capacity)) + ' وحدة هتفضل برة السعة. الخطة اتقيدت بـ ' + fmt(res.planUnits) + ' وحدة.</div></div>' : '') + '</div>' + planTable(res, budget) + calcNote(res, budget);
+      '</div>' + (res.capacityHit ? '<div style="padding:0 14px 14px"><div class="qm-note bad">تحذير السعة: الاحتياج ' + fmt(res.needUnits) + ' وحدة وسعة الرف/المخزن ' + fmt(res.capacity) + ' وحدة — الخطة اتقيدت بـ ' + fmt(res.planUnits) + ' وحدة، والباقي بره السعة.</div></div>' : '') + '</div>' + planTable(res, budget) + excludedHtml(res) + calcNote(res, budget);
   }
 
   function calcNote(res, budget) {
@@ -432,7 +541,7 @@
       '<div style="padding:16px;font-size:13px;line-height:2">' +
       '<div class="fl">1) الكمية المطلوبة من كل صنف</div>' +
       '<div dir="ltr" class="mono" style="' + box + '">need = max(0, ceil((leadDays + 14) * dailySales - stock))</div>' +
-      '<div style="margin-top:6px">مدة التوريد + 14 يوم أمان، ناقص اللي في المخزن. اللي مش محتاج شراء بيطلع صفر وبيدخل مستبعد.</div>' +
+      '<div style="margin-top:6px">مدة التوريد (بمصدرها: صنف/مورد/افتراضي معلّم) + 14 يوم أمان، ناقص اللي في المخزن، وبسقف صلاحية floor(معدل البيع × أيام الصلاحية) − مخزون لو الصلاحية مسجلة. اللي مش محتاج شراء بيطلع صفر وسببه مسمى تحت الخطة.</div>' +
       '<div class="fl" style="margin-top:14px">2) الهدف والشرط</div>' +
       '<div dir="ltr" class="mono" style="' + box + '">maximize SUM(qty_i * margin_i)   subject to   SUM(qty_i * cost_i) &lt;= ' + fmt(budget) + '</div>' +
       '<div style="margin-top:6px">أقصى ربح متوقع تحت ميزانية الشهر (' + money(budget) + ')، من غير ما تتعدى الميزانية بجنيه.</div>' +
@@ -448,8 +557,8 @@
   function bindPlan() {
     var drop = $('drop'), fileIn = $('file'), state = $('fileState'), out = $('planOut');
     if (!drop) return;
-    var rows = null;
-    window.QPlan._set = function (r, label) { rows = r; state.innerHTML = label || 'الأعمدة اتقرأت'; };
+    var rows = null, rowsSource = null; /* 'file' ملف رفعه المستخدم | 'shop' بيانات المحل */
+    window.QPlan._set = function (r, label) { rows = r; rowsSource = 'file'; state.innerHTML = label || 'الأعمدة اتقرأت'; };
     drop.onclick = function () { fileIn.click(); };
     drop.ondragover = function (e) { e.preventDefault(); drop.style.borderColor = 'var(--gold)'; };
     drop.ondragleave = function () { drop.style.borderColor = 'var(--line2)'; };
@@ -463,44 +572,75 @@
       state.textContent = 'بيقرا ' + f.name + '…';
       parseFile(f).then(function (t) {
         if (!t || !t.rows.length) throw new Error('مفيش صفوف مفهومة في الملف.');
-        rows = t.rows;
+        rows = t.rows; rowsSource = 'file';
         state.innerHTML = 'اتقرأ <b style="color:var(--text)">' + esc(f.name) + '</b> — ' + fmt(t.rows.length) + ' صنف. الأعمدة اللي اتعرّفت: ' +
-          ['name', 'sold', 'stock', 'cost', 'price', 'lead'].filter(function (k) { return t.idx[k] > -1; })
-            .map(function (k) { return '<span class="tag">' + ({ name: 'الصنف', sold: 'المباع', stock: 'المخزون', cost: 'التكلفة', price: 'البيع', lead: 'المهلة' })[k] + '</span>'; }).join(' ');
+          ['name', 'sold', 'stock', 'cost', 'price', 'lead', 'expiry'].filter(function (k) { return t.idx[k] > -1; })
+            .map(function (k) { return '<span class="tag">' + ({ name: 'الصنف', sold: 'المباع', stock: 'المخزون', cost: 'التكلفة', price: 'البيع', lead: 'المهلة', expiry: 'الصلاحية' })[k] + '</span>'; }).join(' ');
       }).catch(function (e) { state.innerHTML = '<span style="color:var(--red)">' + esc(e.message) + '</span>'; });
     }
 
     $('btnDemo').onclick = function () {
       var D = window.QD.load();
-      rows = D.items.map(function (i) { return { name: i.name, sold: Math.round(i.daily * 30), stock: i.stock, cost: i.cost, price: i.price, lead: i.lead, supplier: i.supplier }; });
-      state.innerHTML = 'بينفّذ على <b style="color:var(--text)">بيانات المحل الحالية</b> (' + fmt(rows.length) + ' صنف) — نفس مسار الملف بالظبط.';
+      rowsSource = 'shop';
+      rows = shopRows(D);
+      state.innerHTML = 'بينفّذ على <b style="color:var(--text)">بيانات المحل الحالية</b> (' + fmt(rows.length) + ' صنف) — مبيعات آخر 30 يوم ومدة توريد الصنف/المورد بمصدرها، والافتراضي معلّم.';
     };
 
     $('btnPlan').onclick = function () {
       if (!rows) {
         var D = window.QD.load();
-        rows = D.items.map(function (i) { return { name: i.name, sold: Math.round(i.daily * 30), stock: i.stock, cost: i.cost, price: i.price, lead: i.lead, supplier: i.supplier }; });
+        rowsSource = 'shop';
+        rows = shopRows(D);
       }
-      var budget = Math.max(0, Number($('budget').value) || 0);
+      var budget = Math.max(0, Number($('budget').value) || 0); /* صفر ميزانية = صفر، مش 1000 مخترعة */
       var period = Math.max(1, Number($('period').value) || 30);
       var shelf = Math.max(0, Math.floor(Number($('shelf') && $('shelf').value) || 0));
       var res = analyze(rows, budget, period, { capacity: shelf });
+      /* الحفظ هنا مش مجرد عرض: qarar2.lastplan/__lastPlan بيقراه الموجز
+         الصباحي كـ«أفضل قرار النهاردة: اشتري…» — فخطة محسوبة من بيانات
+         محل وهمية/تالفة/ناقصة (canJudge=false) تتعرض على الشاشة زي ما
+         المستخدم طلب الحساب، بس ما تتحفظش كتوصية شراء. خطة ملف رفعه
+         المستخدم مصدرها ملفه هو فتتحفظ، وخطة محل سليم تتحفظ زي ما هي.
+         غياب QDataGate ما يفتحش الوهمي/التالف: العلمين الخام وسجلات
+         الاختبار المتتبعة بيقفلوا لوحدهم. */
+      var canPersist = true;
+      if (rowsSource === 'shop') {
+        var D2 = null;
+        try { D2 = window.QD.load() || {}; } catch (e) {}
+        var fakeTracked = false;
+        try { fakeTracked = !!(window.QTestData && window.QTestData.active && window.QTestData.active()); } catch (e) {}
+        if (fakeTracked || (D2 && (D2.demo === true || D2.corrupt === true))) canPersist = false;
+        else if (window.QDataGate && D2) {
+          try {
+            var salesRows = [];
+            try { salesRows = window.QD.salesRows ? (window.QD.salesRows(D2) || []) : []; } catch (e2) {}
+            var g = window.QDataGate.evaluate({ items: D2.items || [], suppliers: D2.suppliers || [],
+              salesRows: salesRows, demo: D2.demo === true, corrupt: D2.corrupt === true }, {});
+            if (g && g.canJudge === false) canPersist = false;
+          } catch (e3) {}
+        }
+      }
+      if (canPersist) {
       window.__lastPlan = res;
       try {
         localStorage.setItem('qarar2.lastplan', JSON.stringify({
+          source: rowsSource || 'file',
           ts: Date.now(), budget: budget, period: period, items: res.items,
           totalCost: res.totalCost, totalMargin: res.totalMargin, covered: res.covered,
+          partialCovered: res.partialCovered, excluded: res.excluded, included: res.included,
           ms: res.ms, spaceLog: res.spaceLog, beat: res.beat, samples: res.samples,
           plan: res.plan.filter(function (x) { return x.qty > 0; }).map(function (x) {
-            return { name: x.name, qty: x.qty, cost: x.cost, margin: x.margin, need: x.need, coverBefore: x.coverBefore, coverAfter: x.coverAfter, reason: x.reason };
+            return { name: x.name, qty: x.qty, cost: x.cost, margin: x.margin, need: x.need, stock: x.stock, coverBefore: x.coverBefore, coverAfter: x.coverAfter, reason: x.reason, coverageStatus: x.coverageStatus, coverageLabel: x.coverageLabel, quantityCoveragePct: x.quantityCoveragePct, quantityShortfall: x.quantityShortfall };
           })
         }));
       } catch (e) {}
+      }
       out.innerHTML = renderResult(res, budget);
     };
   }
 
   try { var __lp = localStorage.getItem('qarar2.lastplan'); if (__lp) window.__lastPlan = JSON.parse(__lp); } catch (e) {}
 
-  window.QPlan = { render: renderImport, bind: bindPlan, analyze: analyze, parseFile: parseFile };
+  window.QPlan = { render: renderImport, bind: bindPlan, analyze: analyze, parseFile: parseFile,
+    planTable: planTable, renderResult: renderResult, shopRows: shopRows };
 })();

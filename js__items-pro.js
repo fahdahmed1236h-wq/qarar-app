@@ -166,6 +166,26 @@
     for (var i = 0; i < l.length; i++) if (l[i].primary) return l[i].name;
     return l.length ? l[0].name : String(it.supplier || '');
   }
+  /* حالة المورد الحقيقية: قبل كده أي صنف بلا مورد كان يبان «مورد واحد».
+     لا مورد = خطوة ربط صريحة، واحد = باسمه، أكتر = عدد عروض بأسمائها. */
+  function supplierLabel(it) {
+    var l = supOf(it || {});
+    if (!l.length) return { count: 0, short: 'لا مورد مسجل',
+      label: 'لا مورد مسجل — اربط مورد من «تعديل الصنف» عشان مدة التوريد وسعر الشراء يتحسبوا صح' };
+    if (l.length === 1) return { count: 1, short: 'مورد واحد: ' + l[0].name,
+      label: 'مورد واحد: ' + l[0].name };
+    return { count: l.length, short: fx(l.length, 0) + ' عروض موردين',
+      label: fx(l.length, 0) + ' عروض موردين: ' + l.map(function (s) { return s.name; }).join(' · ') };
+  }
+  /* الصنف الطازج بالـid من المخزن: كائن ملتقط قبل بيع كاشير كان بيوري
+     مخزون قديم في الكارت رغم إن البيع خصم فعلًا */
+  function freshItem(it) {
+    if (!it) return null;
+    var l = items();
+    for (var i = 0; i < l.length; i++)
+      if (String(l[i].id) === String(it.id)) return l[i];
+    return it;
+  }
   function nextItemId(list) {
     var n = 1001;
     list.forEach(function (t) { var m = /^IT-(\d+)$/.exec(String(t.id || '')); if (m) n = Math.max(n, Number(m[1]) + 1); });
@@ -189,6 +209,8 @@
       '.ip-row{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:var(--muted)}',
       '.ip-row b{color:var(--text);font-weight:700}',
       '.ip-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto}',
+      '.ip-card-acts{display:flex;gap:6px;margin-top:2px}',
+      '.ip-act-btn{flex:1 1 0;min-height:44px;min-width:44px;padding:10px 8px;font-size:13px;font-weight:700;justify-content:center}',
       '.ip-cell{display:flex;align-items:center;gap:8px;min-width:0}',
       '.ip-cell .t{min-width:0}',
       '.ip-cell .t b{display:block;font-weight:700;color:var(--text);white-space:normal}',
@@ -287,14 +309,24 @@
   }
   function gridCard(it) {
     var p = prices(it), u = unitOf(it);
-    return '<div class="ip-card" role="button" tabindex="0" data-ip="card" data-id="' + esc(it.id) + '">' +
+    /* زر تعديل صريح على كل بطاقة شبكة (العرض الافتراضي): صاحب المحل على
+       الموبايل مش لازم يكتشف عرض الجدول عشان يعدّل. الزر بيفتح نفس form()
+       بتاع الجدول عبر data-ip="edit"، وأقرب [data-ip] للنقرة هو الزر نفسه
+       فمش بيفتح كارت الصنف بالغلط. البطاقة نفسها لسه قابلة للنقر لفتح
+       الكارت، بس من غير role=button حوالين أزرار (تفاعلي متداخل)، وزر
+       «الكارت» بيخلي الكارت واصل بلوحة المفاتيح كمان. */
+    return '<div class="ip-card" data-ip="card" data-id="' + esc(it.id) + '">' +
       thumb(it) +
       '<div class="ip-name">' + esc(it.name) + '</div>' +
       '<div class="ip-cat">' + esc(catPath(itemCatId(it)) || it.cat || 'بدون قسم') + '</div>' +
       '<div class="ip-row"><span>تجزئة</span><b>' + price(p.retail) + '</b></div>' +
       '<div class="ip-row"><span>جملة</span><b>' + price(p.wholesale) + '</b></div>' +
       '<div class="ip-row"><span>المخزون</span><b>' + fx(it.stock, 0) + ' ' + esc(u.small) + '</b></div>' +
-      '<div class="ip-foot">' + marginTag(it) + '<span class="tag">' + (supOf(it).length > 1 ? fx(supOf(it).length, 0) + ' موردين' : (supOf(it).length === 1 ? 'مورد واحد' : 'من غير مورد')) + '</span></div>' +
+      '<div class="ip-foot">' + marginTag(it) + '<span class="tag' + (supplierLabel(it).count ? '' : ' bad') + '" title="' + esc(supplierLabel(it).label) + '">' + esc(supplierLabel(it).short) + '</span></div>' +
+      '<div class="ip-card-acts">' +
+      '<button type="button" class="btn ghost ip-act-btn" data-ip="card" data-id="' + esc(it.id) + '" aria-label="فتح كارت صنف ' + esc(it.name) + '">الكارت</button>' +
+      '<button type="button" class="btn primary ip-act-btn" data-ip="edit" data-id="' + esc(it.id) + '" aria-label="تعديل صنف ' + esc(it.name) + '">✎ تعديل</button>' +
+      '</div>' +
       '</div>';
   }
   function tableRow(it) {
@@ -307,7 +339,7 @@
       '<td class="num" data-l="أقل سعر">' + (p.min > 0 ? price(p.min) : '<span style="color:var(--dim)">—</span>') + '</td>' +
       '<td data-l="الهامش">' + hid(marginTag(it)) + '</td>' +
       '<td class="num" data-l="المخزون">' + fx(it.stock, 0) + ' <span style="font-size:10px;color:var(--dim)">' + esc(u.small) + '</span></td>' +
-      '<td data-l="الموردين">' + esc(sups.length ? sups.map(function (s) { return s.name; }).join(' · ') : '—') + '</td>' +
+      '<td data-l="الموردين">' + esc(sups.length ? supplierLabel(it).label : 'لا مورد مسجل — اربطه من «تعديل»') + '</td>' +
       '<td data-l=""><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-ip="card" data-id="' + esc(it.id) + '">الكارت</button>' +
       '<button class="btn sm ghost" data-ip="edit" data-id="' + esc(it.id) + '">تعديل</button></div></td>' +
       '</tr>';
@@ -328,7 +360,7 @@
       '<tbody>' + l.map(tableRow).join('') + '</tbody></table></div></div>';
   }
   function countHtml() {
-    return 'بتشوف <b>' + fx(filtered().length, 0) + '</b> من <b>' + fx(items().length, 0) + '</b> صنف · ' + fx(cats().length, 0) + ' قسم · الشبكة بتعرض الصور والأسعار، والجدول بيعرض كل الأعمدة. دوس على أي صنف يفتح كارت الصنف.';
+    return 'بتشوف <b>' + fx(filtered().length, 0) + '</b> من <b>' + fx(items().length, 0) + '</b> صنف · ' + fx(cats().length, 0) + ' قسم · الشبكة بتعرض الصور والأسعار، والجدول بيعرض كل الأعمدة. دوس على أي صنف يفتح كارت الصنف، وزر «تعديل» على كل بطاقة بيفتح تعديله مباشرة.';
   }
   function itemsTab() {
     return '<div class="panel" style="padding:12px 14px;margin-bottom:12px"><div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center">' +
@@ -384,47 +416,13 @@
   /* ================= نموذج الصنف ================= */
   function supRow(s, idx, prim) {
     s = s || {};
-    var reg = (D().suppliers || []).filter(function (x) { return String(x.name || '').trim() === String(s.name || '').trim(); })[0];
-    var locked = !!reg;
-    var all = (D().suppliers || []).map(function (x) { return String(x.name || '').trim(); }).filter(Boolean);
-    var cur = String(s.name || '').trim();
-    var nameField;
-    if (!all.length) {
-      nameField = '<input class="input" data-f="sup-name" placeholder="سجّل الموردين الأول من شاشة الموردين" value="' + esc(cur) + '" readonly>';
-    } else {
-      nameField = '<select class="input" data-f="sup-name" onchange="window.__qSupPick&&window.__qSupPick(this)"><option value="">اختار مورد…</option>' +
-        all.map(function (n2) { return '<option value="' + esc(n2) + '"' + (n2 === cur ? ' selected' : '') + '>' + esc(n2) + '</option>'; }).join('') +
-        (cur && all.indexOf(cur) < 0 ? '<option value="' + esc(cur) + '" selected>' + esc(cur) + ' (مش في القايمة)</option>' : '') +
-        '</select>';
-    }
     return '<div class="ip-sup" data-suprow>' +
-      nameField +
-      '<input class="input" data-f="sup-price" inputmode="decimal" placeholder="سعر الشراء"' + (locked ? ' readonly title="من ملف المورد"' : '') +
-        ' value="' + (num(reg ? reg.price : s.price) ? num(reg ? reg.price : s.price) : '') + '">' +
-      '<input class="input" data-f="sup-lead" inputmode="numeric" placeholder="مهلة (يوم)"' + (locked ? ' readonly title="من ملف المورد"' : '') +
-        ' value="' + (num(reg ? reg.lead : s.lead) ? num(reg ? reg.lead : s.lead) : '') + '">' +
+      '<input class="input" data-f="sup-name" list="ipSupList" placeholder="اسم المورد — اختار من القايمة أو اكتب اسم مش في القايمة" value="' + esc(s.name || '') + '">' +
+      '<input class="input" data-f="sup-price" inputmode="decimal" placeholder="سعر الشراء" value="' + (num(s.price) ? num(s.price) : '') + '">' +
+      '<input class="input" data-f="sup-lead" inputmode="numeric" placeholder="مهلة (يوم)" value="' + (num(s.lead) ? num(s.lead) : '') + '">' +
       '<label class="qm-check" style="white-space:nowrap;font-size:11px"><input type="radio" name="ipPrim" data-f="sup-prim"' + (prim ? ' checked' : '') + '>أساسي</label>' +
       '<button type="button" class="btn sm ghost" data-ip="rm-sup">✕</button></div>';
   }
-
-  /* اختيار مورد من القايمة: السعر والمهلة بيتقروا من ملف المورد وميبقوش قابلين للتحرير هنا */
-  window.__qSupPick = function (sel) {
-    try {
-      var row = sel && sel.closest ? sel.closest('[data-suprow]') : null;
-      if (!row) return;
-      var nm = String(sel.value || '').trim();
-      var sup = (D().suppliers || []).filter(function (x) { return String(x.name || '').trim() === nm; })[0];
-      var pr = row.querySelector('[data-f="sup-price"]'), ld = row.querySelector('[data-f="sup-lead"]');
-      if (sup) {
-        if (pr) { pr.value = num(sup.price) ? num(sup.price) : ''; pr.readOnly = true; pr.title = 'من ملف المورد'; }
-        if (ld) { ld.value = num(sup.lead) ? num(sup.lead) : ''; ld.readOnly = true; ld.title = 'من ملف المورد'; }
-      } else {
-        if (pr) { pr.readOnly = false; pr.title = ''; }
-        if (ld) { ld.readOnly = false; ld.title = ''; }
-      }
-    } catch (e) {}
-  };
-
   function custRow(name, price) {
     var cs = (D().customers || []);
     return '<div class="ip-cust" data-custrow>' +
@@ -473,7 +471,9 @@
       '<div class="ip-sec"><h4>سعر خاص لعميل</h4><div id="fCustRows">' + (byC.length ? byC.map(function (x) { return custRow(x.n, x.v); }).join('') : custRow('', '')) + '</div>' +
       '<button type="button" class="btn sm" data-ip="add-cust">أضف سعر عميل</button></div>' +
 
-      '<div class="ip-sec"><h4>الموردين (أكتر من مورد للصنف)</h4><div id="fSupRows">' +
+      '<div class="ip-sec"><h4>الموردين (أكتر من مورد للصنف)</h4>' +
+      '<datalist id="ipSupList">' + ((D() && D().suppliers) || []).map(function (x) { return '<option value="' + esc(x.name || '') + '"></option>'; }).join('') + '</datalist>' +
+      '<div class="qm-note" style="margin-bottom:9px">المورد اختياري — سيبه فاضي أو اختار مورد مسجل من القايمة أو اكتب اسم «مش في القايمة» بنفسك — الاسم بيتخزن على الصنف زي ما هو حتى لو قائمة الموردين فاضية أو المورد اتشال من السجل، وسعر الشراء والمهلة هنا مصدرهم ربط الصنف ده وقابلين للتعديل.</div><div id="fSupRows">' +
       (sups.length ? sups.map(function (s, i) { return supRow(s, i, s.primary || (!sups.some(function (x) { return x.primary; }) && i === 0)); }).join('') : supRow({}, 0, true)) +
       '</div><button type="button" class="btn sm" data-ip="add-sup">أضف مورد</button></div>' +
 
@@ -535,7 +535,7 @@
           if (!t) return;
           var a = t.getAttribute('data-ip');
           if (a === 'add-sup') { var host = q('fSupRows'); if (host) host.insertAdjacentHTML('beforeend', supRow({}, 0, false)); }
-          else if (a === 'rm-sup') { var r = t.closest('[data-suprow]'); if (r && h.querySelectorAll('[data-suprow]').length > 1) r.remove(); else if (r) toast('لازم مورد واحد على الأقل', true); }
+          else if (a === 'rm-sup') { var r = t.closest('[data-suprow]'); if (r) r.remove(); /* المورد اختياري: آخر صف يتشال، و«أضف مورد» بيرجّعه */ }
           else if (a === 'add-cust') { var ch = q('fCustRows'); if (ch) ch.insertAdjacentHTML('beforeend', custRow('', '')); }
           else if (a === 'rm-cust') { var r2 = t.closest('[data-custrow]'); if (r2) r2.remove(); }
           else if (a === 'preset') {
@@ -581,14 +581,23 @@
           links.push({ name: n, price: pr, lead: ld, primary: isPrim });
           if (isPrim) primName = n;
         });
-        /* المورد اختياري: صنف من غير مورد بيتحفظ عادي (قبل كده كان الحفظ بيقف
-           ورسالته تحت الفورم، فيبان إن الزرار مش شغال) */
+        /* المورد اختياري (Origin): صنف من غير مورد بيتحفظ عادي، واسم «مش في القايمة»
+           بيتخزن زي ما هو من الـdatalist — مش بنقفل الحفظ ولا بنفرض سعر/مهلة ملف المورد. */
         if (!links.length) primName = '';
         else if (!primName) { primName = links[0].name; links[0].primary = true; }
         var catId = h.querySelector('#fCat').value;
         var cat = catId ? (catById(catId) || {}).name : 'عام';
         var d = D(), list = Array.isArray(d.items) ? d.items : [];
-        var rec = it.id ? JSON.parse(JSON.stringify(it)) : { id: nextItemId(list), extra: {}, variant: {} };
+        /* القاعدة هي السجل الحالي وقت الحفظ، مش نسخة وقت فتح النموذج: بيعة أو
+           مزامنة واردة أثناء التحرير ما تتغطاش بقيم قديمة. المخزون بالذات:
+           اللي ما اتلمسش في النموذج يفضل على الحالي (20 في النموذج و19 بعد
+           بيعة = يتحفظ 19)، واللي اتعدل يطبق كفرق فوق الحالي مش قيمة مطلقة. */
+        var idx = -1;
+        for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(it.id)) { idx = i; break; }
+        var fresh = idx > -1 ? list[idx] : null;
+        var rec = fresh ? JSON.parse(JSON.stringify(fresh))
+          : (it.id ? JSON.parse(JSON.stringify(it)) : { id: nextItemId(list), extra: {}, variant: {} });
+        var stockFinal = fresh ? Math.max(0, num(fresh.stock) + (stock - num(it.stock))) : stock;
         rec.name = name;
         rec.cat = cat || 'عام';
         rec.catId = catId || '';
@@ -600,19 +609,18 @@
         rec.factor = factor;
         rec.buyCost = buy;
         rec.cost = cost;
-        rec.stock = stock;
+        rec.stock = stockFinal;
         rec.daily = daily;
-        rec.days = daily > 0 ? Math.round((stock / daily) * 10) / 10 : 999;
+        rec.days = daily > 0 ? Math.round((stockFinal / daily) * 10) / 10 : 999;
         rec.price = retail;
         rec.priceRetail = retail;
         rec.priceWholesale = wholesale;
         rec.prices = { retail: retail, wholesale: wholesale, min: min, byCustomer: byC };
         rec.supplierLinks = links;
         rec.supplier = primName;
-        rec.lead = num((links.filter(function (x) { return x.name === primName; })[0] || {}).lead);
+        var primLink = links.filter(function (x) { return x.name === primName; })[0];
+        rec.lead = primLink && num(primLink.lead) > 0 ? num(primLink.lead) : null; /* مجهولة = null مش صفر */
         rec.img = curImg || '';
-        var idx = -1;
-        for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(rec.id)) { idx = i; break; }
         if (idx > -1) list[idx] = rec; else list.push(rec);
         d.items = list;
         if (!saveD(d)) { m.msg('الحفظ فشل — مفيش تغيير محفوظ', true); return false; }
@@ -626,32 +634,81 @@
   }
 
   /* ================= كارت الصنف ================= */
-  function movements(it) {
-    /* حركة آخر 30 يوم من نفس قارئ المبيعات بتاع المحرك (retail.invoices + retail.tx + invoices.v1 + orders)
-       — كان بيقرا orders بس، فكان بيطلع صفر على مبيعات الكاشير الحقيقية */
-    var d = D();
-    var q30 = null;
+  /* حركة الصنف من مصدر المبيعات الموحد QD.salesRows (طلبات + كاشير + يدوي)
+     بسطورها المربوطة بـid/sku/barcode/اسم وحيد، ناقص مرتجعات الكاشير.
+     قبل كده كانت بتقرا d.orders المسطحة بس، فبيع كاشير 30 يوم يبان صفر
+     والمخزون ناقص والحركة صفر في نفس الكارت. */
+  function movements(it0) {
+    var it = freshItem(it0) || it0 || {};
+    var d = D(), entries = [];
+    var canon = String(it.id || it.sku || '');
+    var rows = null;
+    try { rows = (window.QD && window.QD.salesRows) ? window.QD.salesRows(d) : null; } catch (e) { rows = null; }
+    if (rows) {
+      rows.forEach(function (r) {
+        (r.lines || []).forEach(function (l) {
+          if (String(l.itemId || '') !== canon) return;
+          entries.push({ date: r.date || '', customer: r.customer || '—', qty: num(l.qty),
+            total: num(l.total), cost: l.cost == null ? null : num(l.cost),
+            status: r.status || '—', ref: r.id || '', kind: 'بيع', source: r.source || '' });
+        });
+      });
+    } else {
+      (d.orders || []).forEach(function (o) {
+        if (o.itemId !== it.id && String(o.item || '') !== String(it.name || '')) return;
+        entries.push({ date: o.date || '', customer: o.customer || '—', qty: num(o.qty),
+          total: num(o.total), cost: o.cost == null ? null : num(o.cost),
+          status: o.status || '—', ref: o.id || '', kind: 'بيع', source: 'طلب' });
+      });
+    }
+    /* مرتجعات: سطر الإشعار يتربط بنفس قواعد salesRows (مرجع صريح ثم اسم
+       وحيد) وينقص الكمية والإيراد — مرتجع ما يفضلش بيعًا في الحركة */
     try {
-      if (window.QSales && window.QSales.index) {
-        var idx = window.QSales.index(d);
-        var sku = String(it.sku || it.id || '');
-        q30 = (idx.bySku[sku] || 0) + (idx.byName[(window.QSales.norm ? window.QSales.norm(it.name) : String(it.name || ''))] || 0);
-      }
-    } catch (e) { q30 = null; }
-    var os = (d.orders || []).filter(function (o) { return o.itemId === it.id || String(o.item || '') === String(it.name || ''); });
-    os.sort(function (a, b) { return String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || ''))); });
-    var from = new Date(); from.setDate(from.getDate() - 30);
+      var cns = (window.QRetail && window.QRetail.creditNotes) ? window.QRetail.creditNotes() : [];
+      var nameCount = items().filter(function (x) { return norm(x.name) === norm(it.name); }).length;
+      (cns || []).forEach(function (cn) {
+        var day = '';
+        try { day = window.QDay ? window.QDay.iso(new Date(cn.at)) : String(cn.at || '').slice(0, 10); } catch (e2) {}
+        (cn.lines || []).forEach(function (l) {
+          var linked = false;
+          try {
+            if (window.QD && window.QD.resolveItemId)
+              linked = String(window.QD.resolveItemId(d, [l.itemId, l.sku, l.barcode], l.label || l.name) || '') === canon;
+          } catch (e3) {}
+          if (!linked) {
+            var refs = [l.itemId, l.sku, l.barcode].map(function (x) { return String(x || ''); });
+            linked = refs.indexOf(canon) > -1 ||
+              (it.sku && refs.indexOf(String(it.sku)) > -1) ||
+              (it.barcode && refs.indexOf(String(it.barcode)) > -1) ||
+              (nameCount === 1 && norm(l.label || l.name) === norm(it.name));
+          }
+          if (!linked) return;
+          var amt = num(l.base) + num(l.vat);
+          if (!amt && cn.lines.length === 1) amt = num(cn.refundTotal);
+          entries.push({ date: day, customer: cn.client || '—', qty: -Math.abs(num(l.qty)),
+            total: -Math.abs(amt), cost: null, status: 'مرتجع',
+            ref: cn.creditNote || '', kind: 'مرتجع', source: 'إشعار مرتجع' });
+        });
+      });
+    } catch (e4) {}
+    entries.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    var from = new Date(); from.setDate(from.getDate() - 29);
     var fromIso = window.QDay ? window.QDay.iso(from) : today();
-    var win = os.filter(function (o) { return String(o.date || '') >= fromIso; });
-    var qty = 0, rev = 0, cst = 0;
-    win.forEach(function (o) { qty += num(o.qty); rev += num(o.total); cst += num(o.cost); });
-    if (q30 != null && q30 > qty) qty = q30;
-    return { last: os.slice(0, 8), total: os.length, qty30: qty, rev30: rev, profit30: rev - cst, fromIso: fromIso };
+    var win = entries.filter(function (o) { return String(o.date || '') >= fromIso; });
+    var qty = 0, rev = 0, cst = 0, costKnown = win.length > 0;
+    win.forEach(function (o) {
+      qty += num(o.qty); rev += num(o.total);
+      if (o.cost == null) { if (o.kind === 'بيع') costKnown = false; }
+      else cst += num(o.cost);
+    });
+    return { last: entries.slice(0, 8), total: entries.length,
+      qty30: Math.round(qty * 100) / 100, rev30: Math.round(rev * 100) / 100,
+      profit30: costKnown ? Math.round((rev - cst) * 100) / 100 : null,
+      costKnown: costKnown, fromIso: fromIso, stock: num(it.stock) };
   }
-  function card(it) {
-    if (!it) return;
-    /* الكارت بيقرا الصنف من البيانات الحية لحظة الفتح — مش من نسخة قديمة */
-    it = byId(it.id) || it;
+  function card(it0) {
+    if (!it0) return;
+    var it = freshItem(it0); /* مخزون/أسعار/موردين طازجة بالـid وقت فتح الكارت */
     var p = prices(it), u = unitOf(it), sups = supOf(it), c = costOf(it), m = marginOf(it), mv = movements(it);
     var custs = (D().customers || []).map(function (x) { return x.name; });
     var custRows = Object.keys(p.byCustomer || {}).length
@@ -659,10 +716,12 @@
       : '<tr><td colspan="2" style="color:var(--text-2)">مفيش أسعار خاصة مسجّلة</td></tr>';
     var supRows = sups.length ? sups.map(function (s) {
       return '<tr><td>' + esc(s.name) + (s.primary ? ' <span class="tag ok">أساسي</span>' : '') + '</td><td class="num">' + (num(s.price) ? price(s.price) : '—') + '</td><td class="num">' + (num(s.lead) ? fx(s.lead, 0) + ' يوم' : '—') + '</td></tr>';
-    }).join('') : '<tr><td colspan="3" style="color:var(--text-2)">مفيش موردين مسجّلين</td></tr>';
+    }).join('') : '<tr><td colspan="3" style="color:var(--text-2)">لا مورد مسجل — دوس «تعديل الصنف» تحت واربط مورد باسمه وسعر شرائه ومدة توريده، وإلا نقطة إعادة الطلب هتشتغل بمدة افتراضية معلّمة</td></tr>';
     var mvRows = mv.last.length ? mv.last.map(function (o) {
-      return '<tr><td>' + esc(adate(o.date)) + '</td><td>' + esc(o.customer || '—') + '</td><td class="num">' + fx(o.qty, 0) + '</td><td class="num">' + money(o.total) + '</td><td><span class="tag ' + (o.status === 'مدفوع' ? 'ok' : o.status === 'متأخر' ? 'bad' : 'warn') + '">' + esc(o.status || '—') + '</span></td></tr>';
-    }).join('') : '<tr><td colspan="5" style="color:var(--text-2)">مفيش حركة مسجّلة على الصنف ده</td></tr>';
+      return '<tr><td>' + esc(adate(o.date)) + '</td><td>' + esc(o.customer || '—') +
+        (o.ref ? '<div style="font-size:10.5px;color:var(--text-2)">' + esc(o.kind || '') + ' ' + esc(o.ref) + '</div>' : '') +
+        '</td><td class="num">' + fx(o.qty, 0) + '</td><td class="num">' + money(o.total) + '</td><td><span class="tag ' + (o.status === 'مدفوع' ? 'ok' : o.status === 'متأخر' || o.kind === 'مرتجع' ? 'bad' : 'warn') + '">' + esc(o.status || '—') + '</span></td></tr>';
+    }).join('') : '<tr><td colspan="5" style="color:var(--text-2)">مفيش حركة مسجّلة على الصنف ده — أول بيع كاشير أو طلب هيظهر هنا وينقص المخزون في نفس الكارت</td></tr>';
     var belowMin = p.min > 0 && p.retail < p.min;
     var body =
       '<div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">' +
@@ -672,6 +731,11 @@
       '<div style="font-size:11.5px;color:var(--text-2);margin-top:4px">' + esc(catPath(itemCatId(it)) || it.cat || 'بدون قسم') + ' · ' + esc(it.barcode || it.sku || it.id) + '</div>' +
       '<div class="ip-tagline">' + marginTag(it) + '<span class="tag">' + esc(unitText(it)) + '</span>' +
       '<span class="tag ' + (num(it.stock) > 0 ? 'ok' : 'bad') + '">المخزون ' + stockText(it) + '</span>' +
+      '<span class="tag' + (supplierLabel(it).count ? '' : ' bad') + '">' + esc(supplierLabel(it).short) + '</span>' +
+      (it.expiryDaysCalc != null || it.expiryDays != null
+        ? '<span class="tag ' + (num(it.expiryDaysCalc != null ? it.expiryDaysCalc : it.expiryDays) <= 0 ? 'bad' : num(it.expiryDaysCalc != null ? it.expiryDaysCalc : it.expiryDays) <= 14 ? 'warn' : 'ok') + '">صلاحية ' +
+          fx(it.expiryDaysCalc != null ? it.expiryDaysCalc : it.expiryDays, 0) + ' يوم</span>'
+        : it.expiry ? '<span class="tag">صلاحية حتى ' + esc(adate(it.expiry)) + '</span>' : '') +
       (belowMin ? '<span class="tag bad">السعر تحت الأرضية</span>' : '') + '</div></div></div>' +
 
       '<div class="ip-3" style="margin-top:14px">' +
@@ -682,7 +746,9 @@
       '<div class="ip-3" style="margin-top:10px">' +
       '<div class="ip-sec"><h4>التكلفة للصغيرة</h4><div style="font-size:17px;font-weight:800">' + hid(price(c)) + '</div>' + (num(it.buyCost) ? '<div style="font-size:10.5px;color:var(--text-2);margin-top:3px">شراء ' + esc(u.big) + ': ' + price(it.buyCost) + '</div>' : '') + '</div>' +
       '<div class="ip-sec"><h4>الهامش</h4><div style="font-size:17px;font-weight:800">' + hid(pct(m)) + '</div><div style="font-size:10.5px;color:var(--text-2);margin-top:3px">' + price(p.retail - c) + ' للوحدة</div></div>' +
-      '<div class="ip-sec"><h4>حركة ٣٠ يوم</h4><div style="font-size:17px;font-weight:800">' + fx(mv.qty30, 0) + ' ' + esc(u.small) + '</div><div style="font-size:10.5px;color:var(--text-2);margin-top:3px">مبيعات ' + money(mv.rev30) + ' · ربح ' + money(mv.profit30) + '</div></div>' +
+      '<div class="ip-sec"><h4>حركة ٣٠ يوم (بيع − مرتجع)</h4><div style="font-size:17px;font-weight:800">' + fx(mv.qty30, 0) + ' ' + esc(u.small) + '</div><div style="font-size:10.5px;color:var(--text-2);margin-top:3px">صافي مبيعات ' + money(mv.rev30) + ' · ' +
+      (mv.profit30 == null ? 'الربح مش متاح (تكلفة سطر بيع مش مسجلة)' : 'ربح ' + money(mv.profit30)) +
+      ' · من ' + esc(adate(mv.fromIso)) + ' · مصدر موحد كاشير/طلبات/يدوي</div></div>' +
       '</div>' +
 
       '<div class="ip-sec" style="margin-top:12px"><h4>سعر العميل — اعرف السعر الفعلي قبل ما تبيع</h4>' +
@@ -690,7 +756,7 @@
       '<div class="input" id="cPrice" style="display:flex;align-items:center;font-weight:700">' + price(p.retail) + ' <span style="font-weight:400;font-size:11px;color:var(--text-2);margin-right:6px">تجزئة</span></div></div>' +
       '<table style="margin-top:10px"><thead><tr><th>عميل</th><th>سعره</th></tr></thead><tbody>' + custRows + '</tbody></table></div>' +
 
-      '<div class="ip-sec" style="margin-top:12px"><h4>الموردين</h4>' +
+      '<div class="ip-sec" style="margin-top:12px"><h4>الموردين — ' + esc(supplierLabel(it).label) + '</h4>' +
       '<table><thead><tr><th>المورد</th><th>سعر الشراء</th><th>المهلة</th></tr></thead><tbody>' + supRows + '</tbody></table></div>' +
 
       '<div class="ip-sec" style="margin-top:12px"><h4>آخر الحركات (' + fx(mv.total, 0) + ' حركة مسجّلة)</h4>' +
@@ -711,10 +777,10 @@
         };
       },
       onOk: function (h, api) {
-        /* نقفل الكارت بإيدينا الأول، وبعدين نفتح فورم التعديل.
-           return false بيمنع QUI.modal إنه يقفل تاني بعد ما الفورم يفتح (ده اللي كان بيقفله على طول) */
+        /* نقفل الكارت الأول ونرجّع false عشان المودال ما يقفلش فورم التعديل بعد ما يفتح (Origin).
+           إغلاق QUI غير متزامن بالموشن، وjs__ui.js بيحرس finish من مسح مودال جديد اتفتح مكانه. */
         try { if (api && api.close) api.close(); } catch (e) {}
-        setTimeout(function () { try { form(it); } catch (e2) {} }, 0);
+        setTimeout(function () { try { form(freshItem(it)); } catch (e2) {} }, 60);
         return false;
       }
     });
@@ -804,7 +870,7 @@
     sups: ['موردين', 'الموردين', 'suppliers'],
     img: ['صورة', 'الصورة', 'image', 'photo']
   };
-  function csvCell(v) { var s = String(v == null ? '' : v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function csvCell(v) { var s = String(v == null ? '' : v); if (typeof v !== 'number' && (/^[ \t\r\n]*[=+\-@]/.test(s) || /^[\t\r]/.test(s))) s = "'" + s; /* منع حقن صيغ CSV */ return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function csvText(rows) { return '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n'); }
   function download(name, text, mime) {
     try {
@@ -1188,6 +1254,16 @@
     loadImgs(v);
     markNav();
     try { window.scrollTo(0, 0); } catch (e) {}
+    /* دخول من زر «تعديل» في جدول المخزون: افتح تعديل نفس الصنف مرة واحدة */
+    try {
+      var editId = sessionStorage.getItem('qarar.editItemId');
+      if (editId) {
+        sessionStorage.removeItem('qarar.editItemId');
+        var target = byId(editId);
+        if (target && canEdit()) setTimeout(function () { form(target); }, 60);
+        else if (target) deny();
+      }
+    } catch (e2) {}
   }
   function open(tab) {
     if (tab) ST.tab = tab;
@@ -1289,10 +1365,15 @@
     setTimeout(function () { try { registerNav(); } catch (e) {} }, 2200);
   }
 
+  /* تبديل حساب: بحث/استيراد/كاش صور حساب ما يظهرش عند غيره */
+  try { window.addEventListener('qarar:account', function () {
+    ST.q = ''; ST.cat = ''; IMP = { rows: [], head: [], plan: null, name: '' }; IMGCACHE = {};
+  }); } catch (e) {}
   window.QItemsPro = {
-    open: open, render: render, tab: function (k) { ST.tab = k || ST.tab; return ST.tab; },
+    open: open, render: render, form: form, tab: function (k) { ST.tab = k || ST.tab; return ST.tab; },
     prices: prices, priceFor: priceFor, costOf: costOf, marginOf: marginOf, unitOf: unitOf,
-    units: units, cats: cats, catPath: catPath, suppliers: supOf, csvRows: exportRows
+    units: units, cats: cats, catPath: catPath, suppliers: supOf, csvRows: exportRows,
+    supplierLabel: supplierLabel, movements: movements, freshItem: freshItem, card: card, gridCard: gridCard
   };
   window.__qItemsPro = open;
 

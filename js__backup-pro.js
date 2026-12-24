@@ -61,7 +61,7 @@
     try {
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
-        if (k && k.indexOf('qarar2') === 0 && k !== 'qarar2.session') out.push(k);
+        if (k && k.indexOf('qarar2') === 0 && k !== 'qarar2.session' && !/\.snapshot$/.test(k)) out.push(k);
       }
     } catch (e) {}
     return out;
@@ -90,6 +90,14 @@
   var AUTO_PREFIX = 'qbk.auto.';
   var AUTO_INDEX = 'qbk.auto.index';
   var KEEP = 7;
+  /* جيل الحساب: بيزيد مع كل تبديل حساب. autoRun بيلتقطه قبل بناء النسخة
+     (البناء async) وبيتحقق منه قبل saveEntry — لو اتبدل الحساب أثناء البناء
+     لقطة الحساب اللي فات بتتهمل كاملة ومفيش أي كتابة qbk على سطح الحساب
+     الجديد. المستمع نفسه صفر كتابة. */
+  var acctGen = 0;
+  try {
+    window.addEventListener('qarar:account', function () { acctGen++; });
+  } catch (e) {}
 
   function autoIndex() {
     try { var a = JSON.parse(localStorage.getItem(AUTO_INDEX) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
@@ -99,7 +107,7 @@
     return autoIndex().filter(function (x) {
       try { return !!localStorage.getItem(AUTO_PREFIX + x.id); } catch (e) { return false; }
     }).slice(0, KEEP).map(function (x) {
-      return { id: x.id, day: x.day, at: x.at, bytes: x.bytes || 0, counts: x.counts || {}, note: x.note || '' };
+      return { id: x.id, day: x.day, at: x.at, bytes: x.bytes || 0, keys: x.keys || 0, counts: x.counts || {}, note: x.note || '' };
     });
   }
   function autoGet(id) {
@@ -115,7 +123,10 @@
   function stripLocal(b) {
     if (!b || !b.storage) return b;
     Object.keys(b.storage).forEach(function (k) {
-      if (k.indexOf(AUTO_PREFIX) === 0 || k === AUTO_INDEX || k === 'qarar2.kv.backup.pre') delete b.storage[k];
+      if (k.indexOf(AUTO_PREFIX) === 0 || k === AUTO_INDEX || k === 'qarar2.kv.backup.pre' ||
+          k.indexOf('qarar2.acct.') === 0 || k.indexOf('qarar2.archive.') === 0 ||
+          k.indexOf('qarar2.data.v1.acct.') === 0 || k.indexOf('qarar2.sync.') === 0 ||
+          k === 'qarar2.session' || k === 'qarar2.idsession') delete b.storage[k];
     });
     return b;
   }
@@ -136,7 +147,7 @@
     while (n < 20 && localStorage.getItem(AUTO_PREFIX + id)) { n++; id = base + '-' + n; }
     var txt;
     try { txt = JSON.stringify(b); } catch (e) { return { ok: false, msg: 'النسخة مش قابلة للحفظ: ' + (e && e.message || e) }; }
-    var bytes = txt.length;
+    var bytes = new TextEncoder().encode(txt).length;
     var idx = autoIndex().filter(function (x) { return x.id !== id; });
     var dropped = 0, why = '';
     for (var tries = 0; tries < KEEP + 2; tries++) {
@@ -148,10 +159,10 @@
           ? 'المساحة المتاحة في المتصفح خلصت' : 'المتصفح رفض الكتابة: ' + (e2 && e2.message || e2);
       }
       if (wrote) {
-        idx.unshift({ id: id, day: b.day, at: b.at, bytes: bytes, counts: b.counts || {}, note: note || '' });
+        idx.unshift({ id: id, day: b.day, at: b.at, bytes: bytes, keys: Object.keys(b.storage || {}).length, counts: b.counts || {}, note: note || '' });
         while (idx.length > KEEP) { var old = idx.pop(); try { localStorage.removeItem(AUTO_PREFIX + old.id); } catch (e3) {} dropped++; }
         writeIndex(idx);
-        return { ok: true, id: id, bytes: bytes, counts: b.counts || {}, dropped: dropped, at: b.at, day: b.day };
+        return { ok: true, id: id, bytes: bytes, keys: Object.keys(b.storage || {}).length, counts: b.counts || {}, dropped: dropped, at: b.at, day: b.day };
       }
       if (!idx.length) break;
       var last = idx.pop();
@@ -193,7 +204,13 @@
     if (!hasData()) return Promise.resolve({ ok: true, skipped: true, reason: 'مفيش بيانات على الجهاز' });
     if (!opts.force && !hasSession()) return Promise.resolve({ ok: true, skipped: true, reason: 'مفيش جلسة مفتوحة' });
     if (!opts.force && hasToday()) return Promise.resolve({ ok: true, skipped: true, reason: 'فيه نسخة تلقائية النهارده' });
+    var gen = acctGen; /* هوية الحساب وقت بدء البناء */
     return buildSafe({ images: false }).then(function (b) {
+      if (gen !== acctGen) {
+        /* اتبدل الحساب أثناء البناء: اللقطة دي بتاعة الحساب اللي فات —
+           تتهمل كاملة، بلا saveEntry وبلا audit على سطح الحساب الجديد. */
+        return { ok: true, skipped: true, accountSwitched: true, reason: 'اتبدل الحساب أثناء بناء النسخة — اتلغت عشان ما تتكتبش على حساب تاني' };
+      }
       stripLocal(b);
       b.auto = true; b.day = isoToday(); b.note = opts.note || '';
       var r = saveEntry(b, opts.note);
@@ -204,30 +221,276 @@
     });
   }
 
-  /* استرجاع نسخة تلقائية: معاينة أولاً، وبعدها كتابة، وبعدها إعادة تحميل */
-  function autoRestore(id) {
-    var b = autoGet(id);
-    if (!b) return Promise.resolve({ ok: false, msg: 'النسخة دي مش موجودة على الجهاز — يمكن اتمسحت' });
+  /* ================= بوابة تأكيد الاسترجاع (موجة ٣) =================
+     شاشة backup-pro كانت بتنادي restoreGuarded(b,{}) / restore(b) بلا أعلام،
+     فتراجع الخزنة أو اختلاف الحساب كان بيترفض من الوحدة الأساسية من غير ما
+     المستخدم يشوف الأرقام ولا يلاقي خانة تأكيد. دلوقتي قبل أي استرجاع من
+     الشاشة دي: معاينة restorePreviewInfo بالأرقام، وخانة تأكيد منفصلة غير
+     مفعّلة افتراضيًا لكل خطر موجود فعلًا (تراجع خزنة / حساب مختلف)، والعلم
+     ما بيتمررش إلا بتفعيل المستخدم الصريح لخانته. إلغاء أو خانة ناقصة =
+     صفر نداء استرجاع وصفر كتابة. سليم بلا خطر = نفس المسار القديم بلا خطوات
+     زائدة. ولحظة التنفيذ بنعيد فحص جيل الحساب والمعاينة (وكمان بعد PIN):
+     تأكيد اتفتح تحت حساب A ما ينفذش على B، ولو المعاينة اتغيرت وبقت محتاجة
+     تأكيد جديد بنوقف قبل أي كتابة ونطلب معاينة جديدة. */
+  function restoreGateInfo(b) {
+    /* وحدة أساسية قديمة بلا restorePreviewInfo: المسار القديم زي ما هو
+       (بواباتها الداخلية هي الحكم) — توافق خلفي مقصود. */
+    if (!window.QBackup || !window.QBackup.restorePreviewInfo) {
+      return { ok: true, previewUnavailable: true, at: (b && b.at) || null, warnings: [],
+        needsTreasuryConfirm: false, needsAccountConfirm: false, treasury: null, identity: null };
+    }
+    var info;
+    try { info = window.QBackup.restorePreviewInfo(b); }
+    catch (e) {
+      return { ok: false, at: (b && b.at) || null, warnings: [],
+        msg: 'معاينة الاسترجاع فشلت (' + String(e && e.message || e) + ') — وقفنا قبل أي كتابة، ومفيش استرجاع حصل.',
+        needsTreasuryConfirm: false, needsAccountConfirm: false, treasury: null, identity: null };
+    }
+    if (!info || typeof info !== 'object') {
+      return { ok: false, at: (b && b.at) || null, warnings: [],
+        msg: 'معاينة الاسترجاع مرجعتش نتيجة مفهومة — وقفنا قبل أي كتابة، ومفيش استرجاع حصل.',
+        needsTreasuryConfirm: false, needsAccountConfirm: false, treasury: null, identity: null };
+    }
+    if (!info.ok) {
+      return { ok: false, at: (b && b.at) || null,
+        warnings: info.warnings || [],
+        msg: info.msg || info.error || 'النسخة دي تالفة — مش هنسترجعها، ومفيش أي كتابة حصلت.',
+        needsTreasuryConfirm: false, needsAccountConfirm: false,
+        treasury: info.treasury || null, identity: info.identity || null };
+    }
+    return { ok: true, at: info.at || (b && b.at) || null, keys: info.keys,
+      warnings: info.warnings || [],
+      needsTreasuryConfirm: !!info.needsTreasuryConfirm,
+      needsAccountConfirm: !!info.needsAccountConfirm,
+      treasury: info.treasury || null, identity: info.identity || null };
+  }
+  function gateMissingMoves(info) {
+    var t = info && info.treasury;
+    return (t && t.missingMoves != null) ? t.missingMoves : null;
+  }
+  /* HTML المعاينة + الخانتين. الخانة بتظهر بس لو خطرها موجود، ومش مفعّلة
+     افتراضيًا أبدًا — التفعيل قرار المستخدم الصريح لكل خانة لوحدها. */
+  function restorePreviewHTML(info, b) {
+    info = info || restoreGateInfo(b);
+    if (!info.ok) {
+      return '<div class="qm-note bad" style="margin-top:8px;white-space:pre-line">' + esc(info.msg) +
+        ((info.warnings || []).length ? '\n' + info.warnings.map(esc).join('\n') : '') + '</div>';
+    }
+    var lines = [];
+    lines.push('تاريخ النسخة: <b>' + esc(arDT(info.at || (b && b.at) || 'غير معروف')) + '</b>');
+    var t = info.treasury;
+    if (t && (t.currentMoves != null || t.backupMoves != null)) {
+      lines.push('حركات الخزنة: الحالية <b>' + (t.currentMoves == null ? 'غير معروفة (القسم الحالي مش مقروء)' : fmt(t.currentMoves)) +
+        '</b> · اللي في النسخة <b>' + (t.backupMoves == null ? 'غير معروفة' : fmt(t.backupMoves)) + '</b>' +
+        (gateMissingMoves(info) != null ? ' · المفقود من النسخة <b>' + fmt(gateMissingMoves(info)) + ' حركة أحدث</b>' : ''));
+    } else if (t && t.backupPresent === false) {
+      lines.push('النسخة مفيهاش قسم خزنة — الخزنة الحالية هتفضل زي ما هي.');
+    }
+    var idn = info.identity;
+    if (idn && (idn.current || (idn.backup || []).length)) {
+      lines.push('الحساب: الحالي <b>' + esc(idn.current || 'غير معروف') + '</b> · حساب النسخة <b>' +
+        esc((idn.backup || []).join('، ') || 'غير معروف') + '</b>');
+    }
+    var html = '<div class="qm-note ' + ((info.needsTreasuryConfirm || info.needsAccountConfirm) ? 'warn' : '') +
+      '" style="margin-top:8px"><b>الخزنة والحساب قبل أي كتابة:</b><br>' + lines.join('<br>') +
+      ((info.warnings || []).length ? '<br>' + info.warnings.map(esc).join('<br>') : '') + '</div>';
+    if (info.needsTreasuryConfirm) {
+      var n = gateMissingMoves(info);
+      html += '<label style="display:flex;gap:8px;margin-top:10px;align-items:flex-start;font-size:13px">' +
+        '<input type="checkbox" id="qbkTreasuryAck" style="margin-top:2px"><span>' +
+        (n != null
+          ? 'أفهم أن الاسترجاع هيمحو ' + fmt(n) + ' حركة خزنة أحدث، ولقطة الأمان هي طريق الرجوع'
+          : 'أفهم أن الاسترجاع هيمحو حركات خزنة أحدث (عددها غير معروف لأن الخزنة الحالية مش مقروءة)، ولقطة الأمان هي طريق الرجوع') +
+        '</span></label>';
+    }
+    if (info.needsAccountConfirm) {
+      html += '<label style="display:flex;gap:8px;margin-top:10px;align-items:flex-start;font-size:13px">' +
+        '<input type="checkbox" id="qbkAccountAck" style="margin-top:2px"><span>' +
+        'أفهم أن النسخة لحساب مختلف عن حساب الجهاز الحالي، وموافق أخلط بياناتها على الجهاز ده' +
+        '</span></label>';
+    }
+    return html;
+  }
+  /* الخانات ← أعلام. العلم بيتحط بس لو خطره موجود والخانة مفعّلة صراحة؛
+     خانة ناقصة = رفض محلي بصفر نداء، وخانة زائدة بلا خطر ما بتمررش علم. */
+  function collectRestoreOpts(info, checks) {
+    checks = checks || {};
+    if (!info || !info.ok) {
+      return { ok: false, opts: {}, missing: ['preview'],
+        msg: (info && info.msg) || 'معاينة الاسترجاع مش سليمة — مفيش استرجاع ومفيش أي كتابة حصلت.' };
+    }
+    var opts = {}, missing = [];
+    if (info.needsTreasuryConfirm) {
+      if (checks.treasury === true) opts.confirmTreasuryRegression = true;
+      else missing.push('treasury');
+    }
+    if (info.needsAccountConfirm) {
+      if (checks.account === true) opts.allowDifferentAccount = true;
+      else missing.push('account');
+    }
+    if (missing.length) {
+      var what = missing.map(function (m) {
+        return m === 'treasury'
+          ? 'خانة «أفهم أن الاسترجاع هيمحو حركات خزنة أحدث»'
+          : 'خانة «أفهم أن النسخة لحساب مختلف»';
+      }).join(' و');
+      return { ok: false, opts: {}, missing: missing,
+        msg: 'علّم على ' + what + ' الأول بعد مراجعة الأرقام فوق — من غيرها مفيش استرجاع ومفيش أي كتابة حصلت.' };
+    }
+    return { ok: true, opts: opts, missing: [] };
+  }
+  function readRestoreChecks(host) {
+    var get = function (sel) {
+      try { var el = host && host.querySelector ? host.querySelector(sel) : null; return !!(el && el.checked === true); }
+      catch (e) { return false; }
+    };
+    return { treasury: get('#qbkTreasuryAck'), account: get('#qbkAccountAck') };
+  }
+  /* نص النتيجة الصادق: الرفض/الجزئي برسالتها وأعدادها ومش نجاح أبدًا،
+     والنجاح بيقول لقطة الأمان وطريق الرجوع لو النتيجة أعلنتهم فعلًا. */
+  function restoreResultText(r) {
+    if (!r) return 'الاسترجاع فشل — مفيش نتيجة رجعت من وحدة النسخ، ومش هنعتبره نجاح.';
+    if (r.ok && !r.partial) {
+      var parts = ['تم الاسترجاع بنجاح' + (r.keys != null ? ' (' + fmt(r.keys) + ' قسم)' : '') + '.'];
+      if (r.safety) {
+        parts.push('لقطة أمان من الحالة اللي قبل الاسترجاع محفوظة' +
+          (r.safety.verified ? ' وموثّقة' : '') + ' على الجهاز' +
+          (r.safety.at ? ' بتاريخ ' + arDT(r.safety.at) : '') +
+          (r.safety.rotatedPrevious ? '، واللقطة اللي قبلها مدوّرة في خانة prev المميزة' : '') +
+          ' — دي طريق الرجوع لو النسخة كانت أقدم من شغلك.');
+      } else if (r.msg) parts.push(r.msg);
+      if (r.rollback) {
+        parts.push('نسخة رجوع الصور: ' +
+          (typeof r.rollback === 'string' ? r.rollback : (r.rollback.name || 'محفوظة')) + '.');
+      }
+      if (r.mediaRollback && r.mediaRollback.unavailable) {
+        parts.push(r.mediaRollback.note || 'مفيش نسخة رجوع للصور — لقطة أمان التخزين بس هي الرجوع.');
+      }
+      return parts.join(' ');
+    }
+    var head = r.accountSwitched
+      ? 'الاسترجاع اتلغى لتبديل الحساب — مش نجاح، ومفيش كتابة على الحساب الحالي.'
+      : (r.cancelled
+        ? 'الاسترجاع اتلغى — مش نجاح، ومفيش استرجاع حصل من الشاشة دي.'
+        : (r.partial ? 'الاسترجاع جزئي — مش نجاح كامل.' : 'الاسترجاع اترفض/فشل — مش نجاح.'));
+    var out = [head];
+    if (r.msg || r.reason) out.push(r.msg || r.reason);
+    if (typeof r.written === 'number' && typeof r.total === 'number') {
+      out.push('الأعداد: اتكتب ' + fmt(r.written) + ' من ' + fmt(r.total) + ' قسم.');
+    } else if (Array.isArray(r.writtenKeys)) {
+      out.push('الأعداد: اتكتب ' + fmt(r.writtenKeys.length) + ' قسم.');
+    }
+    if (Array.isArray(r.notWrittenKeys) && r.notWrittenKeys.length) {
+      out.push('ماتكتبش ' + fmt(r.notWrittenKeys.length) + ' قسم: ' +
+        r.notWrittenKeys.slice(0, 8).join('، ') +
+        (r.notWrittenKeys.length > 8 ? ' …و' + fmt(r.notWrittenKeys.length - 8) + ' غيرهم' : '') + '.');
+    }
+    if (Array.isArray(r.partialParts) && r.partialParts.length) {
+      out.push('اللي مكملش: ' + r.partialParts.join('، و') + '.');
+    }
+    if (r.rollback && typeof r.rollback === 'object') {
+      if (r.rollback.ok) {
+        out.push('الرجوع التلقائي من لقطة الأمان اكتمل واتحقق (' +
+          fmt((r.rollback.restoredKeys || []).length) + ' قسم رجع) — الحالة زي ما كانت قبل الاسترجاع.');
+      } else {
+        var fk = r.rollback.failedKeys || [];
+        out.push('الرجوع التلقائي مكملش: فشل رجوع ' + fmt(fk.length) + ' قسم' +
+          (fk.length ? ' (' + fk.map(function (x) { return x.key || x; }).join('، ') + ')' : '') +
+          ' — دي حالة جزئية معلنة، ولقطة الأمان محفوظة على الجهاز هي طريق الرجوع اليدوي.');
+      }
+    } else if (r.safety && String(r.msg || '').indexOf('لقطة الأمان') < 0) {
+      out.push('لقطة الأمان من الحالة اللي قبل الاسترجاع محفوظة على الجهاز — هي طريق الرجوع.');
+    }
+    if (r.needsTreasuryConfirm || r.needsAccountConfirm) {
+      out.push('محتاج تأكيد صريح جديد من معاينة بالأرقام' +
+        (r.needsTreasuryConfirm ? ' على تراجع الخزنة' : '') +
+        (r.needsTreasuryConfirm && r.needsAccountConfirm ? ' و' : '') +
+        (r.needsAccountConfirm ? ' على اختلاف الحساب' : '') + ' قبل أي محاولة تانية.');
+    }
+    return out.join(' ');
+  }
+  var ACCOUNT_SWITCHED_MSG = 'اتبدل الحساب أثناء تأكيد الاسترجاع — الاسترجاع اتلغى ومفيش أي كتابة حصلت على الحساب الحالي. افتح المعاينة من جديد على الحساب الحالي لو لسه عايز تسترجع.';
+  /* التنفيذ المحروس المشترك لمساري الشاشة (تلقائية/ملف كامل):
+     فحص جيل + معاينة طازة قبل PIN وبعده، والأعلام الممررة هي بس اللي
+     الخانات أقرّتها ولسه لازمة في المعاينة الطازة. أي خلل = صفر نداء. */
+  function guardedRestoreCall(b, ackOpts, genAtOpen, infoAtOpen) {
+    ackOpts = ackOpts || {};
+    var gen0 = (genAtOpen == null ? acctGen : genAtOpen);
+    if (!window.QBackup || (!window.QBackup.restoreGuarded && !window.QBackup.restore)) {
+      return Promise.resolve({ ok: false, msg: 'وحدة النسخ الأساسية مش محمّلة — مفيش استرجاع ومفيش أي كتابة حصلت.' });
+    }
+    var checkNow = function () {
+      if (gen0 !== acctGen) {
+        return { ok: false, cancelled: true, accountSwitched: true, msg: ACCOUNT_SWITCHED_MSG };
+      }
+      var info = restoreGateInfo(b);
+      if (!info.ok) return { ok: false, msg: info.msg, warnings: info.warnings };
+      /* هوية الحساب اتغيرت حتى لو حدث التبديل فاتنا: التأكيد القديم باطل */
+      var cur0 = infoAtOpen && infoAtOpen.identity && infoAtOpen.identity.current;
+      var cur1 = info.identity && info.identity.current;
+      if (cur0 && cur1 && String(cur0).toLowerCase() !== String(cur1).toLowerCase()) {
+        return { ok: false, cancelled: true, accountSwitched: true, msg: ACCOUNT_SWITCHED_MSG };
+      }
+      var missing = [];
+      if (info.needsTreasuryConfirm && ackOpts.confirmTreasuryRegression !== true) missing.push('treasury');
+      if (info.needsAccountConfirm && ackOpts.allowDifferentAccount !== true) missing.push('account');
+      if (missing.length) {
+        return { ok: false,
+          needsTreasuryConfirm: missing.indexOf('treasury') >= 0,
+          needsAccountConfirm: missing.indexOf('account') >= 0,
+          treasury: info.treasury, identity: info.identity, warnings: info.warnings,
+          msg: 'المعاينة اتغيرت لحظة التنفيذ وبقت محتاجة تأكيد صريح جديد (' +
+            missing.map(function (m) { return m === 'treasury' ? 'تراجع الخزنة' : 'اختلاف الحساب'; }).join(' و') +
+            ') — وقفنا قبل أي كتابة ومفيش استرجاع حصل. اقفل وافتح المعاينة وراجع الأرقام والخانات من جديد.' };
+      }
+      /* أعلام لازمة فعلًا في المعاينة الطازة بس — علم اتقرّ وبطل لزومه ما بيتمررش */
+      var opts = {};
+      if (info.needsTreasuryConfirm) opts.confirmTreasuryRegression = true;
+      if (info.needsAccountConfirm) opts.allowDifferentAccount = true;
+      return { ok: true, info: info, opts: opts };
+    };
+    var first = checkNow();
+    if (!first.ok) return Promise.resolve(first);
     var run = function () {
+      var again = checkNow();
+      if (!again.ok) return Promise.resolve(again);
       var p;
       try {
-        if (window.QMedia && window.QBackup.restoreGuarded) p = window.QBackup.restoreGuarded(b, {});
-        else p = window.QBackup.restore(b);
+        if (window.QMedia && window.QBackup.restoreGuarded) p = window.QBackup.restoreGuarded(b, again.opts);
+        else p = window.QBackup.restore(b, again.opts);
       } catch (e) { return Promise.resolve({ ok: false, msg: String(e && e.message || e) }); }
       return Promise.resolve(p).then(function (r) {
-        if (!r || !r.ok) return r || { ok: false, msg: 'الاسترجاع فشل' };
-        dropStale(b);
-        audit('استرجاع نسخة تلقائية', 'نسخة ' + b.day + ' · ' + fmt(r.keys) + ' قسم');
-        return r;
+        return r || { ok: false, msg: 'الاسترجاع فشل — مفيش نتيجة رجعت' };
+      }, function (e) {
+        return { ok: false, msg: String(e && e.message || e) };
       });
     };
     if (window.QSec && window.QSec.hasPin && window.QSec.hasPin() && window.QSec.ask) {
-      return Promise.resolve(window.QSec.ask('استرجاع نسخة بيستبدل البيانات الحالية', 'settings')).then(function (ok) {
-        if (!ok) return { ok: false, cancelled: true, msg: 'اتلغى — مفيش PIN صحيح' };
-        return run();
+      var asked;
+      try { asked = window.QSec.ask('استرجاع نسخة بيستبدل البيانات الحالية', 'settings'); }
+      catch (e) { return Promise.resolve({ ok: false, cancelled: true, msg: 'تأكيد PIN فشل (' + String(e && e.message || e) + ') — مفيش استرجاع ومفيش أي كتابة حصلت' }); }
+      return Promise.resolve(asked).then(function (ok) {
+        if (!ok) return { ok: false, cancelled: true, msg: 'اتلغى — مفيش PIN صحيح، ومفيش استرجاع حصل' };
+        return run(); /* run بيعيد فحص الجيل/المعاينة بعد PIN */
+      }, function (e) {
+        return { ok: false, cancelled: true, msg: 'تأكيد PIN فشل (' + String(e && e.message || e) + ') — مفيش استرجاع ومفيش أي كتابة حصلت' };
       });
     }
     return run();
+  }
+
+  /* استرجاع نسخة تلقائية: معاينة وخانات في الشاشة، وبعدها تنفيذ محروس.
+     الاستدعاء القديم autoRestore(id) متوافق: سليم بيشتغل زي قبل، وخطر
+     بلا أعلام صريحة بيترفض قبل أي كتابة (من هنا أو من الوحدة الأساسية). */
+  function autoRestore(id, ackOpts, genAtOpen, infoAtOpen) {
+    var b = autoGet(id);
+    if (!b) return Promise.resolve({ ok: false, msg: 'النسخة دي مش موجودة على الجهاز — يمكن اتمسحت' });
+    return guardedRestoreCall(b, ackOpts, genAtOpen, infoAtOpen).then(function (r) {
+      if (!r || !r.ok || r.partial) return r || { ok: false, msg: 'الاسترجاع فشل' };
+      dropStale(b);
+      audit('استرجاع نسخة تلقائية', 'نسخة ' + b.day + ' · ' + fmt(r.keys) + ' قسم');
+      return r;
+    });
   }
   /* الاسترجاع بيستبدل: أي مفتاح بيانات موجود دلوقتي ومش في النسخة بيتشال.
      مفاتيح الجهاز (الجلسة، النسخ التلقائية، تفضيلات الواجهة) مش بتتمس. */
@@ -265,6 +528,7 @@
     try { return window.QD ? window.QD.load() : {}; } catch (e) { return {}; }
   }
   function employeesRows() {
+    /* '*' = كل الفروع: المعاينة/التصدير ما يقصّوش على الفرع النشط (origin) */
     try { if (window.QOps && window.QOps.employees) return window.QOps.employees('*') || []; } catch (e) {}
     return store().items;
   }
@@ -324,6 +588,7 @@
 
   function csvCell(v) {
     var s = v == null ? '' : String(v);
+    if (typeof v !== 'number' && (/^[ \t\r\n]*[=+\-@]/.test(s) || /^[\t\r]/.test(s))) s = "'" + s; /* منع حقن صيغ CSV */
     if (/[",\r\n;]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
@@ -349,7 +614,7 @@
     var spec = EXPORTS[type];
     if (!spec) return { ok: false, msg: 'نوع بيانات غير معروف' };
     if (!canExport()) return { ok: false, msg: 'مفيش صلاحية تصدير' };
-    if (!window.XLSX) { alert('مكتبة إكسل مش محمّلة على الجهاز — نزّل CSV وافتحه في إكسل، نفس الأعمدة.'); return { ok: false, msg: 'XLSX مش متاح' }; }
+    if (!window.XLSX) { window.QEnsureXLSX().then(function () { exportXLSX(type); }).catch(function () { alert('مقدرناش نحمّل مكتبة إكسل — نزّل CSV وافتحه في إكسل، نفس الأعمدة.'); }); return { ok: false, msg: 'XLSX بيتحمّل' }; }
     var rows = spec.rows(doc());
     if (!rows.length) { alert('مفيش ' + spec.label + ' تتصدّر — الجدول فاضي.'); return { ok: false, msg: 'فاضي' }; }
     try {
@@ -530,7 +795,7 @@
     fr.onload = function (e) {
       try {
         if (isCsv) return cb({ aoa: parseCSV(String(e.target.result || '')) });
-        if (!window.XLSX) return cb({ error: 'ملف إكسل محتاج مكتبة إكسل — افتحه في إكسل واعمله «حفظ باسم CSV» وجرب تاني' });
+        if (!window.XLSX) { window.QEnsureXLSX().then(function () { readTable(file, cb); }).catch(function () { cb({ error: 'مقدرناش نحمّل مكتبة إكسل — جرّب CSV أو اتأكد من النت أول مرة' }); }); return; }
         var wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
         var ws = wb.Sheets[wb.SheetNames[0]];
         var aoa = XLSX.utils.sheet_to_json(ws, { header: 1, blankrows: false, defval: '' });
@@ -714,7 +979,7 @@
   /* ================= ٤) نسخة كاملة واحدة: تصدير + معاينة أعداد قبل الاسترجاع ================= */
   function countsFrom(b) {
     var st = (b && b.storage) || {};
-    var out = { items: 0, orders: 0, customers: 0, suppliers: 0, expenses: 0, employees: 0, jobs: 0, keys: 0, users: 0, images: 0, at: (b && b.at) || '' };
+    var out = { items: 0, orders: 0, customers: 0, suppliers: 0, expenses: 0, employees: 0, jobs: 0, keys: 0, users: 0, images: 0, invoices: 0, cashMoves: 0, at: (b && b.at) || '' };
     out.keys = Object.keys(st).length;
     out.users = ((b && b.users) || []).length;
     out.images = ((b && b.media) || []).length;
@@ -722,30 +987,35 @@
     var d = pj('qarar2.data.v1');
     if (d) {
       out.items = (d.items || []).length; out.orders = (d.orders || []).length;
+      out.customers = (d.customers || []).length; out.suppliers = (d.suppliers || []).length;
       out.expenses = (d.expenses || []).length;
     }
-    /* العملاء والموردين والفواتير الحقيقية مش في qarar2.data.v1 — دول في kv منفصلة.
-       قبل كده المعاينة كانت بتقول 0 عملاء و0 فواتير والمحل فيه فاتورة وعميل. */
+    var em = pj('qarar2.kv.org.employees');
+    if (em && em.items) out.employees = em.items.length;
+    ['qarar2.kv.retail.invoices', 'qarar2.kv.invoices', 'qarar2.kv.invoices.v1'].forEach(function (k) {
+      var v = pj(k); var arr = Array.isArray(v) ? v : (v && v.items);
+      if (Array.isArray(arr)) out.invoices += arr.filter(function (x) { return x && x.status !== 'ملغية'; }).length;
+    });
+    /* العملاء/الموردين الحقيقيين في crm.v1 مش المستند بس — اتحاد بالاسم
+       من غير عدّ مزدوج، والمرتجعات من retail.cn (origin) */
     var names = {}, supNames = {};
     if (d && Array.isArray(d.customers)) d.customers.forEach(function (c) { var n = String((c && c.name) || '').trim(); if (n) names[n] = 1; });
     if (d && Array.isArray(d.suppliers)) d.suppliers.forEach(function (c) { var n = String((c && c.name) || '').trim(); if (n) supNames[n] = 1; });
     var crm = pj('qarar2.kv.crm.v1');
     if (crm && crm.customers) Object.keys(crm.customers).forEach(function (k) { var c = crm.customers[k]; var n = String((c && c.name) || '').trim(); if (n) names[n] = 1; });
     if (crm && crm.suppliers) Object.keys(crm.suppliers).forEach(function (k) { var c = crm.suppliers[k]; var n = String((c && c.name) || '').trim(); if (n) supNames[n] = 1; });
-    out.customers = Object.keys(names).length;
-    out.suppliers = Object.keys(supNames).length;
-    var iv = pj('qarar2.kv.invoices.v1'), rv = pj('qarar2.kv.retail.invoices');
-    out.invoices = (((iv && iv.items) || []).length) + (((rv && rv.items) || []).length);
+    if (Object.keys(names).length) out.customers = Object.keys(names).length;
+    if (Object.keys(supNames).length) out.suppliers = Object.keys(supNames).length;
     var cn = pj('qarar2.kv.retail.cn');
     out.creditNotes = ((cn && cn.items) || []).length;
-    var em = pj('qarar2.kv.org.employees');
-    if (em && em.items) out.employees = em.items.length;
+    var cbk = pj('qarar2.kv.cashbox');
+    if (cbk && Array.isArray(cbk.moves)) out.cashMoves = cbk.moves.length;
     var g = pj('qarar2.kv.gtypes');
     if (g) Object.keys(g).forEach(function (t) { var rec = g[t]; if (rec && rec.jobs) out.jobs += rec.jobs.length; });
     return out;
   }
   function countsBox(c) {
-    var cells = [['أصناف', c.items], ['طلبات', c.orders], ['فواتير', c.invoices || 0], ['عملاء', c.customers], ['موردين', c.suppliers], ['مصاريف', c.expenses], ['موظفين', c.employees]];
+    var cells = [['أصناف', c.items], ['فواتير بيع', c.invoices || 0], ['حركات خزنة', c.cashMoves || 0], ['طلبات', c.orders], ['عملاء', c.customers], ['موردين', c.suppliers], ['مصاريف', c.expenses], ['موظفين', c.employees]];
     if (c.creditNotes) cells.push(['مرتجعات', c.creditNotes]);
     if (c.jobs) cells.push(['شغلانات', c.jobs]);
     if (c.images) cells.push(['صور إثبات', c.images]);
@@ -778,28 +1048,26 @@
     }).catch(function (e) { return { ok: false, msg: 'تجهيز النسخة فشل: ' + String(e && e.message || e) }; });
   }
 
-  /* استرجاع نسخة كاملة: بيفك التشفير لو مقفولة، ويعرض الأعداد والتحذير قبل أي كتابة */
-  function restoreFull(b) {
-    var run = function () {
-      var p;
-      try {
-        if (window.QMedia && window.QBackup.restoreGuarded) p = window.QBackup.restoreGuarded(b, {});
-        else p = window.QBackup.restore(b);
-      } catch (e) { return Promise.resolve({ ok: false, msg: String(e && e.message || e) }); }
-      return Promise.resolve(p).then(function (r) {
-        if (!r || !r.ok) return r || { ok: false, msg: 'الاسترجاع فشل' };
-        dropStale(b);
-        audit('استرجاع نسخة كاملة من ملف', 'نسخة بتاريخ ' + (b.at || '') + ' · ' + fmt(r.keys) + ' قسم');
-        return r;
-      });
-    };
-    if (window.QSec && window.QSec.hasPin && window.QSec.hasPin() && window.QSec.ask) {
-      return Promise.resolve(window.QSec.ask('استرجاع نسخة بيستبدل البيانات الحالية', 'settings')).then(function (ok) {
-        if (!ok) return { ok: false, cancelled: true, msg: 'اتلغى — مفيش PIN صحيح' };
-        return run();
-      });
-    }
-    return run();
+  /* استرجاع نسخة كاملة: المعاينة والخانات في نافذة الاستيراد، والتنفيذ هنا
+     محروس بالجيل/المعاينة الطازة. الاستدعاء القديم restoreFull(b) متوافق:
+     سليم زي قبل، وخطر بلا أعلام صريحة بيترفض قبل أي كتابة. */
+  function restoreFull(b, ackOpts, genAtOpen, infoAtOpen) {
+    return guardedRestoreCall(b, ackOpts, genAtOpen, infoAtOpen).then(function (r) {
+      if (!r || !r.ok || r.partial) return r || { ok: false, msg: 'الاسترجاع فشل' };
+      dropStale(b);
+      audit('استرجاع نسخة كاملة من ملف', 'نسخة بتاريخ ' + (b.at || '') + ' · ' + fmt(r.keys) + ' قسم');
+      return r;
+    });
+  }
+  /* عرض نتيجة الاسترجاع في نافذة التأكيد: فشل/رفض/جزئي بيقعد في النافذة
+     برسالتها وأعدادها ومش نجاح، ونجاح بيقفل ويعرض لقطة الأمان وطريق
+     الرجوع في تنبيه قبل إعادة التحميل (من غير خطوة زائدة في المسار السليم). */
+  function showRestoreOutcome(api, r) {
+    if (!r || !r.ok || r.partial) { api.msg(restoreResultText(r), true); return false; }
+    api.close();
+    toast(restoreResultText(r) + ' بنعيد تحميل التطبيق…');
+    setTimeout(function () { try { location.reload(); } catch (e) {} }, 2600);
+    return true;
   }
 
   /* ================= ٥) الشاشة: قسم «احترافي» جوه صفحة النسخة الاحتياطية ================= */
@@ -816,7 +1084,7 @@
       return '<div class="qm-note">مفيش نسخة تلقائية لسه. أول نسخة بتتاخد لوحدها أول ما تفتح التطبيق في يوم جديد، أو دوس «اعمل نسخة النهارده».</div>';
     }
     return list.map(function (x) {
-      var secs = Object.keys(x.counts || {}).length;
+      var secs = x.keys || (x.counts && x.counts.keys) || Object.keys(x.storage || {}).length;
       return '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 2px;border-top:1px solid var(--border)">' +
         '<div style="min-width:132px;flex:1">' +
         '<b style="font-size:13px">' + esc(arD(x.at)) + '</b>' +
@@ -889,9 +1157,9 @@
       refreshPro(); bindPro();
       var m = $('qbkAutoMsg');
       if (!m) return;
-      m.textContent = r && r.ok
+      m.textContent = r && r.ok && !r.skipped
         ? 'اتحفظت نسخة ' + sizeText(r.bytes) + (r.dropped ? ' — واتشالت ' + fmt(r.dropped) + ' نسخة قديمة عشان المساحة' : '')
-        : ((r && r.msg) || 'النسخة فشلت');
+        : ((r && (r.reason || r.msg)) || 'النسخة فشلت');
       m.className = 'qdate-hint ' + (r && r.ok ? 'ok' : 'bad');
     });
   }
@@ -899,19 +1167,25 @@
     var b = autoGet(id);
     if (!b) { toast('النسخة دي مش موجودة على الجهاز'); return; }
     var c = countsFrom(b);
+    /* هوية التأكيد: جيل الحساب + معاينة لحظة الفتح. تبديل حساب أو إلغاء
+       قبل التنفيذ بيبطل التأكيد ده — صفر نداء استرجاع وصفر كتابة. */
+    var gen = acctGen, info = restoreGateInfo(b), settled = false;
     window.QUI.modal({
       title: 'استرجاع نسخة ' + arD(b.at),
       sub: 'نسخة ' + arDT(b.at) + ' · ' + sizeText(JSON.stringify(b).length),
       okText: 'استرجع واستبدل البيانات',
-      body: countsBox(c) + '<div class="qm-note bad" style="white-space:pre-line">الاسترجاع بيستبدل بيانات المتجر الحالية كلها: أصناف، طلبات، عملاء، موردين، مصاريف، موظفين، خزنة وصلاحيات. أي شغل اتعمل بعد تاريخ النسخة دي مش هيرجع. بناخد نسخة رجوع من الحالة الحالية قبل الكتابة، فتقدر ترجع عنها.</div>',
+      cancelText: 'إلغاء',
+      body: countsBox(c) + restorePreviewHTML(info, b) +
+        '<div class="qm-note bad" style="margin-top:8px;white-space:pre-line">الاسترجاع بيستبدل بيانات المتجر الحالية كلها: أصناف، طلبات، عملاء، موردين، مصاريف، موظفين، خزنة وصلاحيات. أي شغل اتعمل بعد تاريخ النسخة دي مش هيرجع. قبل أول كتابة بتتاخد لقطة أمان موثّقة من الحالة الحالية، فتقدر ترجع عنها.</div>',
+      onCancel: function () { settled = true; },
       onOk: function (h, api) {
+        if (settled) { api.msg('التأكيد ده اتلغى — مفيش استرجاع ومفيش أي كتابة حصلت.', true); return false; }
+        if (gen !== acctGen) { api.msg(ACCOUNT_SWITCHED_MSG, true); return false; }
+        var gate = collectRestoreOpts(info, readRestoreChecks(h));
+        if (!gate.ok) { api.msg(gate.msg, true); return false; }
         api.msg('بنسترجع النسخة…');
-        autoRestore(id).then(function (r) {
-          if (!r || !r.ok) { api.msg((r && (r.msg || r.reason)) || 'الاسترجاع فشل', true); return; }
-          api.close();
-          toast('تم الاسترجاع — بنعيد تحميل التطبيق');
-          setTimeout(function () { try { location.reload(); } catch (e) {} }, 1200);
-        });
+        autoRestore(id, gate.opts, gen, info).then(function (r) { showRestoreOutcome(api, r); },
+          function (e) { api.msg(restoreResultText({ ok: false, msg: String(e && e.message || e) }), true); });
         return false;
       }
     });
@@ -1127,7 +1401,9 @@
     st.busy = true;
     api.msg('بناخد نسخة أمان وبعدها بنكتب…');
     var type = st.type;
-    autoRun({ force: true, note: 'قبل استيراد ' + typeName(type) }).then(function () {
+    autoRun({ force: true, note: 'قبل استيراد ' + typeName(type) }).then(function (r) {
+      /* خطة الاستيراد اتبنت من ملف/حساب قبل التبديل: ما تتطبقش على الحساب الجديد */
+      if (r && r.accountSwitched) throw new Error('اتبدل الحساب أثناء تجهيز نسخة الأمان — الاستيراد اتلغى ومفيش حاجة اتكتبت على الحساب الحالي');
       return applyPlan(type, plan);
     }).then(function (res) {
       st.busy = false;
@@ -1181,23 +1457,31 @@
   }
 
   function openFullImport() {
-    var st = { obj: null, enc: null };
+    /* gen/info هوية تأكيد المعاينة المعروضة: تبديل حساب أو إلغاء بعد
+       عرضها بيبطل التنفيذ — صفر نداء استرجاع وصفر كتابة. */
+    var st = { obj: null, enc: null, gen: null, info: null, cancelled: false };
     window.QUI.modal({
       title: 'استرجاع نسخة كاملة',
       sub: 'اختار ملف JSON. لو مقفول بكلمة سر، اكتبها عشان نعرض اللي جواه قبل أي كتابة.',
       okText: 'استرجع النسخة دي',
+      cancelText: 'إلغاء',
       body: '<input type="file" id="fiFile" accept="application/json,.json" class="input" style="height:auto;padding:9px">' +
         '<div id="fiBody" style="margin-top:10px"></div>',
+      onCancel: function () { st.cancelled = true; },
       onMount: function (h, m) {
         var fi = h.querySelector('#fiFile');
         var box = h.querySelector('#fiBody');
         var put = function (html) { if (box) box.innerHTML = html; };
         var show = function (b) {
           st.obj = b;
+          st.gen = acctGen;
+          st.info = restoreGateInfo(b);
+          st.cancelled = false;
           var c = countsFrom(b);
           put(countsBox(c) +
             '<div class="qm-note">نسخة بتاريخ <b>' + esc(arDT(b.at)) + '</b> · ' + fmt(c.keys) + ' قسم · ' + fmt(c.users) + ' حساب</div>' +
-            '<div class="qm-note bad" style="white-space:pre-line">الاسترجاع بيستبدل بيانات المتجر الحالية كلها. أي شغل اتعمل بعد تاريخ النسخة دي مش هيرجع. بناخد نسخة رجوع من الحالة الحالية قبل الكتابة.</div>');
+            restorePreviewHTML(st.info, b) +
+            '<div class="qm-note bad" style="margin-top:8px;white-space:pre-line">الاسترجاع بيستبدل بيانات المتجر الحالية كلها. أي شغل اتعمل بعد تاريخ النسخة دي مش هيرجع. قبل أول كتابة بتتاخد لقطة أمان موثّقة من الحالة الحالية، فتقدر ترجع عنها.</div>');
         };
         if (!fi) return;
         fi.onchange = function () {
@@ -1228,14 +1512,14 @@
         };
       },
       onOk: function (h, api) {
+        if (st.cancelled) { api.msg('التأكيد ده اتلغى — مفيش استرجاع ومفيش أي كتابة حصلت.', true); return false; }
         if (!st.obj) { api.msg('اختار ملف نسخة صالح الأول', true); return false; }
+        if (st.gen != null && st.gen !== acctGen) { api.msg(ACCOUNT_SWITCHED_MSG, true); return false; }
+        var gate = collectRestoreOpts(st.info || restoreGateInfo(st.obj), readRestoreChecks(h));
+        if (!gate.ok) { api.msg(gate.msg, true); return false; }
         api.msg('بنسترجع النسخة…');
-        restoreFull(st.obj).then(function (r) {
-          if (!r || !r.ok) { api.msg((r && (r.msg || r.reason)) || 'الاسترجاع فشل', true); return; }
-          api.close();
-          toast('تم الاسترجاع — بنعيد تحميل التطبيق');
-          setTimeout(function () { try { location.reload(); } catch (e) {} }, 1200);
-        });
+        restoreFull(st.obj, gate.opts, st.gen, st.info).then(function (r) { showRestoreOutcome(api, r); },
+          function (e) { api.msg(restoreResultText({ ok: false, msg: String(e && e.message || e) }), true); });
         return false;
       }
     });
@@ -1277,6 +1561,8 @@
     types: EXPORTS, exportCSV: exportCSV, exportXLSX: exportXLSX,
     smart: { open: openSmartImport, parseCSV: parseCSV, detect: detectType, plan: buildPlan, apply: applyPlan, read: readTable },
     full: { out: exportFull, openOut: openFullExport, openIn: openFullImport, counts: countsFrom, restore: restoreFull },
-    _test: { num: num, norm: norm, csv: toCSV, guessAll: guessAll, fieldDefs: fieldDefs, stripLocal: stripLocal, rowTo: rowTo }
+    _test: { num: num, norm: norm, csv: toCSV, guessAll: guessAll, fieldDefs: fieldDefs, stripLocal: stripLocal, rowTo: rowTo,
+      restoreUI: { gateInfo: restoreGateInfo, previewHTML: restorePreviewHTML, collect: collectRestoreOpts,
+        resultText: restoreResultText, askAuto: askAutoRestore, openFull: openFullImport } }
   };
 })();

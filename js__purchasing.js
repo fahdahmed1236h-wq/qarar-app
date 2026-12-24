@@ -38,10 +38,92 @@
     ['suppliers', 'pos', 'receipts', 'invoices', 'payments', 'creditNotes'].forEach(function (k) { p[k] = p[k] || []; });
     p.suppliers.forEach(function (s) { if (s.creditDays == null) s.creditDays = 30; });
     p.pos.forEach(function (x) { x.receipts = x.receipts || []; });
-    if (!p.seeded) { p.seeded = true; save(p); } /* مفيش بيانات وهمية: بنبدأ فاضي */
+    /* مفيش بيانات وهمية: بنبدأ فاضي — بس لو المخزن نفسه تالف ما نطمسوش بحفظ
+       seeded فوقه قبل ما بوابة التصدير/المراجعة تشوفه */
+    if (!p.seeded) { p.seeded = true; if (!ownStoreCorrupt()) save(p); }
     return p;
   }
-  function save(p) { try { window.QStore.setKv(K(), p); } catch (e) {} return p; }
+  /* موجة 3: الحفظ بيرجع نتيجته الحقيقية — قبل كده كان بيبلع الفشل وكل مسار كتابة
+     بيعلن نجاح حتى لو المستند ما اتحفظش، فإعادة المحاولة كانت بتكرر الأثر. */
+  function save(p) {
+    try { return !!(window.QStore && window.QStore.setKv) && window.QStore.setKv(K(), p) !== false; }
+    catch (e) { return false; }
+  }
+  /* مفتاح عملية اختياري لكل محاولة كتابة (المودال/الزرار بيولّده ويثبّته عبر إعادة
+     النقر/المحاولة): إعادة نفس المفتاح ترجع نفس المستند duplicate بلا أثر ثانٍ،
+     ومفتاح على مستند/مورد تاني مرفوض. من غير مفتاح بيتولّد داخليًا، فالحماية
+     للمنده اللي بيمرر مفتاحه — نفس عقد purchase-pro. */
+  function opKeyOf(v) {
+    var k = (v && typeof v === 'object') ? (v.opKey || v.idemKey) : v;
+    return String(k || '').trim() || uid('OP');
+  }
+  /* تجميع سطور نفس الصنف قبل أي فحص حدّ: الفحص على المجموع لا على كل سطر لوحده
+     (6+6 على متبقي/متاح 10 كانت بتمر سطرًا سطرًا). */
+  function aggByName(linesIn) {
+    var agg = [];
+    (linesIn || []).forEach(function (l) {
+      if (!l || !(num(l.qty) > 0)) return;
+      var ex = null;
+      agg.forEach(function (a) { if (a.name === l.name) ex = a; });
+      if (ex) { ex.qty += num(l.qty); ex.value += num(l.qty) * num(l.price); }
+      else agg.push({ name: l.name, qty: num(l.qty), value: num(l.qty) * num(l.price) });
+    });
+    agg.forEach(function (a) { a.price = a.qty > 0 ? a.value / a.qty : 0; delete a.value; });
+    return agg;
+  }
+  function toast(msg) { try { if (window.QUI && window.QUI.toast) window.QUI.toast(msg); } catch (e) {} }
+  /* بوابة نسخ/طباعة كشف حساب المورد (التصدير الوحيد في الوحدة: stmtCopy/stmtPrint؛
+     مفيش مشاركة/تنزيل/واتساب هنا): بيانات وهمية/demo (علم demo على مستند QD أو
+     صنف موسوم demo أو QTestData.active أو quickstart.demo) أو تالفة/corrupt (علم
+     corrupt أو QD.load بيقع أو مخزن purchasing نفسه غير مقروء) = قفل فعلي داخل
+     المعالج ضد النقر القسري، سبب عربي يسمي الوهمي/التلف، صفر clipboard/print.
+     «ناقص للقرار» (QDataGate.canJudge=false) وحده لا يقفل: الكشف سجلات فعلية
+     مسجلة لا توصية، فمن QDataGate بنقرا isDemo/isCorrupt بس. غياب QD/QTestData
+     (ترتيب تحميل) مش دليل وهمي/تالف فما يقفلش لوحده. */
+  function ownStoreCorrupt() {
+    try {
+      if (window.QStore && window.QStore.mode && window.QStore.mode !== 'local') return false;
+      var raw = window.localStorage && window.localStorage.getItem('qarar2.kv.' + KEY);
+      if (!raw) return false;
+      var v = JSON.parse(raw);
+      return !v || typeof v !== 'object' || Array.isArray(v);
+    } catch (e) { return true; }
+  }
+  function exportGate(what) {
+    var demo = false, corrupt = false, D = null;
+    try { demo = !!(window.QTestData && window.QTestData.active && window.QTestData.active()); } catch (e) {}
+    try {
+      D = (window.QD && window.QD.load) ? window.QD.load() : null;
+      if (D) {
+        if (D.demo === true) demo = true;
+        if (D.corrupt === true) corrupt = true;
+        if (!demo && Array.isArray(D.items))
+          demo = D.items.some(function (x) { return x && x.demo === true; });
+      }
+    } catch (e2) { corrupt = true; }
+    if (window.QDataGate && window.QDataGate.evaluate) {
+      try {
+        var g = window.QDataGate.evaluate(D || undefined);
+        if (g) { corrupt = corrupt || g.isCorrupt === true; demo = demo || g.isDemo === true; }
+      } catch (e3) {}
+    }
+    if (!demo) {
+      try {
+        var made = (window.QStore && window.QStore.kv) ? window.QStore.kv('quickstart.demo') : null;
+        if (made && Array.isArray(made.items) && made.items.length) demo = true;
+      } catch (e4) {}
+    }
+    if (!corrupt) corrupt = ownStoreCorrupt();
+    if (corrupt) return { ok: false, gate: 'corrupt',
+      msg: 'مقفول: بيانات المحل تالفة ومش مقروءة سليم — ' + what + ' واقف لحد ما تصلّح البيانات أو تسترجع نسخة سليمة، عشان ما يطلعش كشف بأرقام مش موثوقة.' };
+    if (demo) return { ok: false, gate: 'demo',
+      msg: 'مقفول: دي بيانات وهمية/تجريبية مش أرقام محلك — ' + what + ' واقف لحد ما تمسح التجريبي وتدخل أرقامك الحقيقية.' };
+    return { ok: true, gate: '', msg: '' };
+  }
+  function gateAttr(what) {
+    var g = exportGate(what);
+    return g.ok ? '' : ' disabled aria-disabled="true" title="' + esc(g.msg) + '"';
+  }
 
   function seed(p) {
     var S = [
@@ -153,7 +235,7 @@
   /* تكلفة القطعة بعد توزيع الشحن/الجمارك (متوسط مرجّح لكل استلامات الأمر) */
   function landedCost(p, poId, name) {
     var qty = 0, val = 0;
-    p.receipts.filter(function (r) { return r.poId === poId && !r.cancelled; }).forEach(function (r) {
+    p.receipts.filter(function (r) { return r.poId === poId && !r.cancelled && r.stockState !== 'pending'; }).forEach(function (r) {
       r.lines.forEach(function (l) {
         if (l.name !== name) return;
         var q = num(l.qty); qty += q; val += q * num(l.landed != null ? l.landed : l.cost);
@@ -220,65 +302,134 @@
     return Math.max(0, num(y.amount) - used);
   }
 
-  /* ================= المخزون ================= */
-  function stockAdd(name, qty, unitCost) {
-    try {
-      var D = window.QD.load(); D.items = D.items || [];
-      var row = D.items.filter(function (x) { return x.name === name; })[0];
-      if (row) {
-        var oq = num(row.stock), oc = num(row.cost), nq = oq + qty;
-        row.cost = nq ? Math.round(((oq * oc + qty * unitCost) / nq) * 100) / 100 : unitCost;
-        row.stock = nq;
+  /* ================= المخزون =================
+     موجة 3: تخطيط على نسخة QD في الذاكرة بس من غير حفظ، واللي بينده بيحفظ مستنده
+     في kv الأول وبعدين QD.save مرة واحدة لكل السطور (قبل كده كل سطر كان بيحفظ
+     المخزون لوحده قبل مستند الوحدة، وفشل الحفظين كان بيبلع، والخروج كان بيقصّ
+     لصفر صامتًا لو المخزون أقل من الكمية). الخروج فوق المخزون الفعلي مرفوض
+     بالأرقام قبل أي حفظ. الدخول لصنف مش موجود بينشئه زي قبل. */
+  function planStock(lines, dir) {
+    var D;
+    try { D = window.QD.load(); } catch (e) { return { ok: false, msg: 'بيانات المخزون مش مقروءة — العملية ماتسجلتش' }; }
+    if (!D || typeof D !== 'object') return { ok: false, msg: 'بيانات المخزون مش مقروءة — العملية ماتسجلتش' };
+    D.items = D.items || [];
+    var agg = [];
+    (lines || []).forEach(function (l) {
+      if (!l || !(num(l.qty) > 0)) return;
+      var ex = null;
+      agg.forEach(function (a) { if (a.name === l.name) ex = a; });
+      if (ex) { ex.value += num(l.qty) * num(l.cost); ex.qty += num(l.qty); }
+      else agg.push({ name: l.name, qty: num(l.qty), value: num(l.qty) * num(l.cost) });
+    });
+    for (var i = 0; i < agg.length; i++) {
+      var a = agg[i];
+      a.cost = a.qty > 0 ? a.value / a.qty : 0; delete a.value;
+      a.row = D.items.filter(function (x) { return x.name === a.name; })[0] || null;
+      if (dir === 'out' && (!a.row || num(a.row.stock) + 1e-9 < a.qty))
+        return { ok: false, msg: 'مخزون «' + a.name + '» الفعلي ' + fmt(a.row ? num(a.row.stock) : 0) +
+          ' أقل من الكمية المطلوبة ' + fmt(a.qty) + ' — العملية ماتسجلتش ومفيش حاجة اتغيرت' };
+    }
+    agg.forEach(function (a) {
+      if (dir === 'in') {
+        if (a.row) {
+          var oq = num(a.row.stock), oc = num(a.row.cost), nq = oq + a.qty;
+          a.row.cost = nq ? Math.round(((oq * oc + a.qty * a.cost) / nq) * 100) / 100 : a.cost;
+          a.row.stock = nq;
+        } else {
+          D.items.push({ id: uid('IT'), name: a.name, cat: 'مشتريات', cost: Math.round(a.cost * 100) / 100,
+            price: Math.round(a.cost * 1.25), stock: a.qty, daily: 0, lead: 7, supplier: '', expiry: null, days: 0 });
+        }
       } else {
-        D.items.push({ id: uid('IT'), name: name, cat: 'مشتريات', cost: Math.round(unitCost * 100) / 100,
-          price: Math.round(unitCost * 1.25), stock: qty, daily: 0, lead: 7, supplier: '', expiry: null, days: 0 });
+        a.row.stock = Math.round((num(a.row.stock) - a.qty) * 100) / 100;
       }
-      window.QD.save(D);
-    } catch (e) {}
+    });
+    return { ok: true, D: D };
   }
-  function stockRemove(name, qty) {
-    try {
-      var D = window.QD.load();
-      var row = (D.items || []).filter(function (x) { return x.name === name; })[0];
-      if (row) { row.stock = Math.max(0, num(row.stock) - qty); window.QD.save(D); }
-    } catch (e) {}
+  function applyPlan(pl) {
+    try { return window.QD.save(pl.D) !== false; } catch (e) { return false; }
+  }
+  /* حفظ مستند + مخزون بترتيب موجة 3: المستند في kv الأول (فشله = المخزون لم يُلمس
+     وإعادة نفس المفتاح نظيفة)، بعده المخزون؛ فشل المخزون = تعويض بـ undo(p2)
+     على نسخة محملة حديثًا وحفظها (نجاحه = صافي صفر وإعادة نظيفة، فشله = مستند
+     pending باقٍ ورسالة تسمي رقمه للمراجعة اليدوية وإعادة نفس المفتاح duplicate
+     بلا أثر ثانٍ). حد الانقطاع بين الحفظين هو نفس pending الموثق. */
+  function saveDocThenStock(p, pl, undo, docNo, what, tagNo) {
+    if (!save(p)) return { ok: false, msg: 'حفظ مستند ' + what + ' فشل — المخزون ما اتغيرش، حاول تاني' };
+    if (tagNo) tagStockDoc(pl.D, tagNo); /* العلامة تتحفظ مع المخزون في نفس QD.save */
+    if (applyPlan(pl)) return { ok: true };
+    var p2 = load();
+    undo(p2);
+    if (save(p2)) return { ok: false, msg: 'حفظ المخزون فشل — ' + what + ' اتلغى ومفيش حاجة اتسجلت، حاول تاني' };
+    return { ok: false, pending: true, msg: 'حفظ المخزون فشل ومستند ' + what + ' ' + docNo +
+      ' لسه محفوظ pending — استكمله من تنبيه المستندات المعلّقة قبل أي محاولة جديدة' };
   }
 
   /* ================= الحركات ================= */
-  function addSupplier(name, lead, creditDays, opening) {
-    var p = load();
+  function addSupplier(name, lead, creditDays, opening, opKeyIn) {
+    var p = load(), opKey = opKeyOf(opKeyIn);
+    var prev = p.suppliers.filter(function (x) { return x.opKey && x.opKey === opKey; })[0];
+    if (prev) {
+      if (prev.name !== String(name || '').trim())
+        return { ok: false, msg: 'مفتاح العملية ده مستخدم في إضافة مورد تاني — ابدأ محاولة جديدة' };
+      return { ok: true, duplicate: true, supplier: prev };
+    }
     if (!String(name || '').trim()) return { ok: false, msg: 'اسم المورد مطلوب' };
-    p.suppliers.push({ id: uid('SP'), name: String(name).trim(), lead: num(lead), creditDays: num(creditDays) || 30, opening: num(opening), phone: '' });
-    save(p);
-    return { ok: true };
+    var supplier = { id: uid('SP'), name: String(name).trim(), lead: num(lead), creditDays: num(creditDays) || 30, opening: num(opening), phone: '', opKey: opKey };
+    p.suppliers.push(supplier);
+    if (!save(p)) return { ok: false, msg: 'حفظ المورد فشل — ماتسجلش، حاول تاني' };
+    return { ok: true, supplier: supplier };
   }
-  function createPO(supplierId, itemName, qty, cost) {
-    var p = load();
+  function createPO(supplierId, itemName, qty, cost, opKeyIn) {
+    var p = load(), opKey = opKeyOf(opKeyIn);
+    var prev = p.pos.filter(function (x) { return x.opKey && x.opKey === opKey; })[0];
+    if (prev) {
+      if (prev.supplierId !== supplierId || !prev.items[0] || prev.items[0].name !== String(itemName || '').trim())
+        return { ok: false, msg: 'مفتاح العملية ده مستخدم في أمر شراء تاني — ابدأ محاولة جديدة' };
+      return { ok: true, duplicate: true, po: prev };
+    }
     if (!supplierId) return { ok: false, msg: 'اختار المورد' };
+    if (!sup(p, supplierId)) return { ok: false, msg: 'المورد مش موجود' };
     if (!String(itemName || '').trim()) return { ok: false, msg: 'اسم الصنف مطلوب' };
     if (!(num(qty) > 0)) return { ok: false, msg: 'الكمية لازم تكون أكبر من صفر' };
     var seq = 1001 + p.pos.length;
     var po = { id: uid('PO'), no: 'PO-' + seq, supplierId: supplierId,
       items: [{ name: String(itemName).trim(), qty: num(qty), cost: num(cost) }],
-      status: 'أمر شراء', created: new Date().toISOString(), receipts: [], invoiceId: null, cancelled: null };
-    p.pos.push(po); save(p);
+      status: 'أمر شراء', created: new Date().toISOString(), receipts: [], invoiceId: null, cancelled: null, opKey: opKey };
+    p.pos.push(po);
+    if (!save(p)) return { ok: false, msg: 'حفظ أمر الشراء فشل — ماتسجلش، حاول تاني' };
     return { ok: true, po: po };
   }
 
-  /* استلام كامل أو جزئي + تكاليف إضافية موزعة على تكلفة القطعة */
-  function receive(poId, linesIn, extras) {
+  /* استلام كامل أو جزئي + تكاليف إضافية موزعة على تكلفة القطعة.
+     موجة 3: تجميع سطور نفس الصنف قبل فحص المتبقي، opKey ضد الازدواج، ومستند
+     الاستلام وحالة الأمر يتحفظوا قبل المخزون مع تعويض عند فشل المخزون
+     (saveDocThenStock). الاستلام وحده لا ينشئ دينًا في نموذج الوحدة دي: الدين
+     عند فاتورة المورد، والأمر/الاستلام التزام مفتوح لا مستحق. */
+  function receive(poId, linesIn, extras, opKeyIn) {
     if (window.QPeriod) { var _gp3 = window.QPeriod.guardDate(today(), 'استلام'); if (!_gp3.ok) return _gp3; }
-    var p = load(), po = poOf(p, poId);
+    var p = load(), opKey = opKeyOf(opKeyIn);
+    var prev = p.receipts.filter(function (x) { return x.opKey && x.opKey === opKey; })[0];
+    if (prev) {
+      if (prev.poId !== poId)
+        return { ok: false, msg: 'مفتاح العملية ده مستخدم في استلام على أمر تاني — ابدأ محاولة استلام جديدة' };
+      var prevPo = poOf(p, poId);
+      return { ok: true, duplicate: true, receipt: prev, pending: prev.stockState === 'pending',
+        remaining: prevPo ? poSummary(p, prevPo).remaining : 0,
+        msg: 'الاستلام ده مسجل قبل كده — ' + prev.no +
+          (prev.stockState === 'pending' ? ' (لسه pending: راجعه يدويًا)' : '') };
+    }
+    var po = poOf(p, poId);
     if (!po) return { ok: false, msg: 'الأمر مش موجود' };
     if (po.cancelled) return { ok: false, msg: 'الأمر ملغي' };
     var ls = poLines(p, po), got = [];
-    for (var i = 0; i < (linesIn || []).length; i++) {
-      var l = linesIn[i], q = num(l.qty);
-      if (!(q > 0)) continue;
-      var line = ls.filter(function (x) { return x.name === l.name; })[0];
-      if (!line) return { ok: false, msg: 'صنف مش في الأمر: ' + l.name };
-      if (q > line.remaining + 1e-9) return { ok: false, msg: 'الكمية أكبر من المتبقي في الأمر: ' + line.name + ' (متبقي ' + fmt(line.remaining) + ')' };
-      got.push({ name: l.name, qty: q, cost: line.cost });
+    var agg = aggByName(linesIn);
+    for (var i = 0; i < agg.length; i++) {
+      var line = ls.filter(function (x) { return x.name === agg[i].name; })[0];
+      if (!line) return { ok: false, msg: 'صنف مش في الأمر: ' + agg[i].name };
+      if (agg[i].qty > line.remaining + 1e-9)
+        return { ok: false, msg: 'مجموع كمية الاستلام في «' + line.name + '» ' + fmt(agg[i].qty) +
+          ' أكبر من المتبقي في الأمر ' + fmt(line.remaining) + ' — الاستلام ماتسجلش ومفيش حاجة اتغيرت' };
+      got.push({ name: agg[i].name, qty: agg[i].qty, cost: line.cost });
     }
     if (!got.length) return { ok: false, msg: 'اكتب كمية مستلمة في سطر واحد على الأقل' };
     var value = got.reduce(function (a, l) { return a + l.qty * l.cost; }, 0);
@@ -288,22 +439,46 @@
       var share = value > 0 ? exTotal * ((l.qty * l.cost) / value) : 0;
       return { name: l.name, qty: l.qty, cost: l.cost, landed: Math.round((l.cost + (share / l.qty)) * 100) / 100 };
     });
+    var pl = planStock(recLines.map(function (l) { return { name: l.name, qty: l.qty, cost: l.landed }; }), 'in');
+    if (!pl.ok) return pl;
     var _st3 = window.QPeriod ? window.QPeriod.nowStamp() : { iso: new Date().toISOString(), suspect: false };
     var rec = { id: uid('RC'), no: 'RC-' + (1001 + p.receipts.length), poId: po.id, supplierId: po.supplierId,
-      date: today(), enteredAt: _st3.iso, clockSuspect: _st3.suspect, lines: recLines, extras: ex, extraTotal: exTotal, cancelled: null };
+      date: today(), enteredAt: _st3.iso, clockSuspect: _st3.suspect, lines: recLines, extras: ex, extraTotal: exTotal,
+      cancelled: null, opKey: opKey, stockState: 'pending' };
+    var prevStatus = po.status, prevReceivedAt = po.receivedAt;
     p.receipts.push(rec); po.receipts.push(rec.id);
-    recLines.forEach(function (l) { stockAdd(l.name, l.qty, l.landed); });
     var sum = poSummary(p, po);
     po.status = sum.remaining > 0 ? 'مستلم جزئي' : (sum.toInvoice > 0 ? 'مستلم' : po.status);
     po.receivedAt = new Date().toISOString();
-    save(p);
-    return { ok: true, receipt: rec, remaining: sum.remaining };
+    var saved = saveDocThenStock(p, pl, function (p2) {
+      p2.receipts = p2.receipts.filter(function (x) { return x.id !== rec.id; });
+      var po2 = poOf(p2, poId);
+      if (po2) { po2.receipts = (po2.receipts || []).filter(function (id) { return id !== rec.id; });
+        po2.status = prevStatus; po2.receivedAt = prevReceivedAt; }
+    }, rec.no, 'الاستلام', rec.no);
+    if (!saved.ok) { saved.receipt = rec; return saved; }
+    rec.stockState = 'applied';
+    var appliedSaved = save(p);
+    return { ok: true, receipt: rec, remaining: sum.remaining, pending: !appliedSaved,
+      msg: appliedSaved ? '' : 'الاستلام ' + rec.no + ' اتسجل والمخزون زاد، بس علامة الاكتمال ماحفظتش (pending)' };
   }
 
-  /* فاتورة المورد: مطابقة ثلاثية إجبارية قبل الاعتماد */
+  /* فاتورة المورد: مطابقة ثلاثية إجبارية قبل الاعتماد — وهنا بس بينشأ دين المورد
+     في الوحدة دي (الأمر والاستلام التزام مفتوح). موجة 3: سطور نفس الصنف تتجمع
+     قبل فحص المستلم غير المفوتر (السعر المتجمع متوسط مرجّح)، opKey في o ضد
+     الازدواج فوق حماية رقم الفاتورة القائمة، والحدّ هو المستلم المطبق فعليًا
+     في المخزون لا استلام pending، وفشل الحفظ يفشل بصوت عالٍ. */
   function postInvoice(poId, o) {
     if (window.QSec) { var _g1 = window.QSec.guard('purchase', 'اعتماد فاتورة مورد'); if (!_g1.ok) return _g1; }
-    var p = load(), po = poOf(p, poId);
+    var p = load(), opKey = opKeyOf(o);
+    var prevInv = p.invoices.filter(function (x) { return x.opKey && x.opKey === opKey; })[0];
+    if (prevInv) {
+      if (prevInv.poId !== poId)
+        return { ok: false, msg: 'مفتاح العملية ده مستخدم في فاتورة على أمر تاني — ابدأ محاولة جديدة' };
+      return { ok: true, duplicate: true, invoice: prevInv, amount: prevInv.amount, due: prevInv.due,
+        msg: 'الفاتورة دي مسجلة قبل كده — ' + prevInv.no };
+    }
+    var po = poOf(p, poId);
     if (!po) return { ok: false, msg: 'الأمر مش موجود' };
     if (po.cancelled) return { ok: false, msg: 'الأمر ملغي' };
     var no = String((o && o.no) || '').trim();
@@ -313,12 +488,22 @@
     var issued = (o && o.issued) || today();
     if (window.QPeriod) { var _gp = window.QPeriod.guardDate(issued, 'فاتورة المورد'); if (!_gp.ok) return _gp; }
     var ls = poLines(p, po), invLines = [], qtyVar = [], priceVar = [];
-    for (var i = 0; i < ((o && o.lines) || []).length; i++) {
-      var l = o.lines[i], q = num(l.qty), price = num(l.price);
-      if (!(q > 0)) continue;
+    var agg = aggByName(o && o.lines);
+    for (var i = 0; i < agg.length; i++) {
+      var l = agg[i], q = l.qty, price = l.price;
       var line = ls.filter(function (x) { return x.name === l.name; })[0];
       if (!line) return { ok: false, msg: 'صنف مش في الأمر: ' + l.name };
-      if (q > line.toInvoice + 1e-9) return { ok: false, msg: 'فاتورة ' + l.name + ' بـ ' + fmt(q) + ' والمستلم غير المفوتر ' + fmt(line.toInvoice) + ' — مينفعش نعتمد أكتر من المستلم' };
+      var applied = p.receipts.filter(function (r) { return r.poId === po.id && !r.cancelled && r.stockState !== 'pending'; })
+        .reduce(function (a, r) {
+          return a + r.lines.filter(function (x) { return x.name === l.name; })
+            .reduce(function (b, x) { return b + num(x.qty); }, 0);
+        }, 0);
+      var appliedToInvoice = Math.max(0, applied - invoicedQty(p, po.id, l.name));
+      if (q > appliedToInvoice + 1e-9)
+        return { ok: false, msg: 'مجموع فاتورة «' + l.name + '» ' + fmt(q) + ' والمستلم المطبق غير المفوتر ' +
+          fmt(appliedToInvoice) + (appliedToInvoice < line.toInvoice
+            ? ' (في استلام pending لسه مش مؤكد دخوله المخزون — راجعه الأول)'
+            : '') + ' — مينفعش نعتمد أكتر من المستلم، والفاتورة ماتسجلتش' };
       if (q < line.toInvoice - 1e-9) qtyVar.push({ name: l.name, received: line.toInvoice, invoiced: q, diff: line.toInvoice - q });
       if (Math.abs(price - line.landed) > 0.009) priceVar.push({ name: l.name, invoice: price, rec: line.landed, diff: price - line.landed });
       invLines.push({ name: l.name, qty: q, price: price });
@@ -333,20 +518,35 @@
     if (_st.suspect && window.QSec) window.QSec.audit('ساعة الجهاز رجعت لورا وقت تسجيل فاتورة ' + no, { module: 'purchasing' });
     var inv = { id: uid('IN'), no: no, enteredAt: _st.iso, clockSuspect: _st.suspect, supplierId: po.supplierId, poId: po.id, receiptId: null,
       lines: invLines, amount: amount, issued: issued, due: addDays(issued, s ? s.creditDays : 30),
-      note: 'فاتورة أمر ' + po.no, cancelled: null,
+      note: 'فاتورة أمر ' + po.no, cancelled: null, opKey: opKey,
       match: { qtyVar: qtyVar.length, priceVar: priceVar.length, confirmed: !!(qtyVar.length || priceVar.length), detail: { qtyVar: qtyVar, priceVar: priceVar } } };
     p.invoices.push(inv); po.invoiceId = inv.id;
     var sum = poSummary(p, po);
     po.status = sum.toInvoice > 0 ? 'مستلم' : 'مفوتر';
     if (sum.remaining > 0) po.status = 'مستلم جزئي';
-    save(p);
+    if (!save(p)) return { ok: false, msg: 'حفظ الفاتورة فشل — الدين ما اتسجلش، حاول تاني' };
     return { ok: true, invoice: inv, amount: amount, due: inv.due };
   }
 
-  function paySupplier(sid, amount, method, allocs) {
+  /* دفعة لمورد: بتتوزع على فواتيره المفتوحة والباقي مقدمة منفصلة عن الدين.
+     موجة 3: opKey ضد ازدواج إعادة المحاولة، توزيعات نفس الفاتورة تتجمع قبل
+     فحص مفتوحها (60+60 على مفتوح 100 كانت بتتقص صامتًا وتخفي مقدمة)، والتوزيع
+     فوق المفتوح أو على فاتورة غير موجودة/مورد تاني مرفوض بالأرقام لا يُقصّ ولا
+     يُتخطى. ملحوظة حدّ: الدفعة بتتسجل في دفتر الوحدة دي بس — مفيش كتابة خزنة
+     ولا addMove هنا أصلًا (لا مباشرة ولا غيرها)؛ ربطها بالخزنة توحيد لاحق. */
+  function paySupplier(sid, amount, method, allocs, opKeyIn) {
     if (window.QSec) { var _g2 = window.QSec.guard('purchase', 'تسجيل دفعة لمورد'); if (!_g2.ok) return _g2; }
     if (window.QPeriod) { var _gp2 = window.QPeriod.guardDate(today(), 'دفعة'); if (!_gp2.ok) return _gp2; }
-    var p = load(), amt = num(amount);
+    var p = load(), amt = num(amount), opKey = opKeyOf(opKeyIn);
+    var prevPay = p.payments.filter(function (x) { return x.opKey && x.opKey === opKey; })[0];
+    if (prevPay) {
+      if (prevPay.supplierId !== sid)
+        return { ok: false, msg: 'مفتاح العملية ده مستخدم في دفعة لمورد تاني — ابدأ محاولة جديدة' };
+      var prevAlloc = (prevPay.allocations || []).reduce(function (a, x) { return a + num(x.amount); }, 0);
+      return { ok: true, duplicate: true, payment: prevPay, allocated: prevAlloc,
+        advance: num(prevPay.amount) - prevAlloc, msg: 'الدفعة دي مسجلة قبل كده' };
+    }
+    if (!sup(p, sid)) return { ok: false, msg: 'المورد مش موجود' };
     if (!(amt > 0)) return { ok: false, msg: 'المبلغ لازم يكون أكبر من صفر' };
     var allocations = [];
     if (allocs == null) {
@@ -355,75 +555,308 @@
         .sort(function (a, b) { return String(a.due).localeCompare(String(b.due)); })
         .forEach(function (x) { if (left <= 0) return; var use = Math.min(invoiceOpen(p, x), left); allocations.push({ invoiceId: x.id, amount: use }); left -= use; });
     } else {
+      var aggAlloc = [];
+      for (var i = 0; i < allocs.length; i++) {
+        var a = allocs[i];
+        if (!a || !(num(a.amount) > 0)) continue;
+        var ex = null;
+        aggAlloc.forEach(function (x) { if (x.invoiceId === a.invoiceId) ex = x; });
+        if (ex) ex.amount += num(a.amount);
+        else aggAlloc.push({ invoiceId: a.invoiceId, amount: num(a.amount) });
+      }
       var used = 0;
-      allocs.forEach(function (a) {
-        var inv = invOf(p, a.invoiceId); if (!inv) return;
-        var want = Math.min(num(a.amount), invoiceOpen(p, inv));
-        if (want <= 0) return;
-        allocations.push({ invoiceId: a.invoiceId, amount: want }); used += want;
-      });
-      if (used > amt + 1e-9) return { ok: false, msg: 'التوزيع أكبر من قيمة الدفعة' };
+      for (var j = 0; j < aggAlloc.length; j++) {
+        var inv = invOf(p, aggAlloc[j].invoiceId);
+        if (!inv) return { ok: false, msg: 'التوزيع على فاتورة مش موجودة — الدفعة ماتسجلتش' };
+        if (inv.supplierId !== sid)
+          return { ok: false, msg: 'الفاتورة ' + (inv.no || '') + ' بتاعة مورد تاني — ماينفعش توزع عليها دفعة المورد ده، والدفعة ماتسجلتش' };
+        var open = invoiceOpen(p, inv);
+        if (aggAlloc[j].amount > open + 1e-9)
+          return { ok: false, msg: 'مجموع التوزيع على فاتورة ' + (inv.no || '') + ' ' + money(aggAlloc[j].amount) +
+            ' أكبر من مفتوحها ' + money(open) + ' — قلّل التوزيع والباقي هيتسجل مقدمة، والدفعة ماتسجلتش' };
+        allocations.push({ invoiceId: inv.id, amount: aggAlloc[j].amount });
+        used += aggAlloc[j].amount;
+      }
+      if (used > amt + 1e-9) return { ok: false, msg: 'التوزيع ' + money(used) + ' أكبر من قيمة الدفعة ' + money(amt) + ' — الدفعة ماتسجلتش' };
     }
     var _st2 = window.QPeriod ? window.QPeriod.nowStamp() : { iso: new Date().toISOString(), suspect: false };
-    var pay = { id: uid('PY'), supplierId: sid, amount: amt, ts: _st2.iso, enteredAt: _st2.iso, clockSuspect: _st2.suspect, method: method || 'كاش', allocations: allocations, cancelled: null };
-    p.payments.push(pay); save(p);
+    var pay = { id: uid('PY'), supplierId: sid, amount: amt, ts: _st2.iso, enteredAt: _st2.iso, clockSuspect: _st2.suspect, method: method || 'كاش', allocations: allocations, cancelled: null, opKey: opKey };
+    p.payments.push(pay);
+    if (!save(p)) return { ok: false, msg: 'حفظ الدفعة فشل — ماتسجلتش، حاول تاني' };
     var allocated = allocations.reduce(function (a, x) { return a + x.amount; }, 0);
     return { ok: true, payment: pay, allocated: allocated, advance: amt - allocated };
   }
 
-  function returnGoods(invoiceId, linesIn, reason) {
+  /* مرتجع بإشعار دائن مربوط بالفاتورة: بيخرج من المخزون وينقص مفتوح الفاتورة
+     مرة واحدة. موجة 3: تجميع سطور نفس الصنف قبل فحص المتاح (فاتورة − مرتجع
+     سابق)، opKey ضد الازدواج، الإشعار يتحفظ قبل المخزون مع تعويض، والمخزون
+     الفعلي غير الكافي مرفوض بالأرقام لا قصّ لصفر. حدّ موثق: إشعار فوق مفتوح
+     الفاتورة (مرتجع بعد سداد) بيصفّر المفتوح والفائض لا يتحول لدفعة مقدمة في
+     نموذج الوحدة دي — تحويله توحيد لاحق، لا اختراع قيد هنا. */
+  function returnGoods(invoiceId, linesIn, reason, opKeyIn) {
     if (window.QSec) { var _g3 = window.QSec.guard('purchase', 'تسجيل مرتجع'); if (!_g3.ok) return _g3; }
     if (window.QPeriod) { var _gp4 = window.QPeriod.guardDate(today(), 'مرتجع'); if (!_gp4.ok) return _gp4; }
-    var p = load(), inv = invOf(p, invoiceId);
-    if (!inv || inv.cancelled) return { ok: false, msg: 'الفاتورة مش موجودة' };
-    var out = [];
-    for (var i = 0; i < (linesIn || []).length; i++) {
-      var l = linesIn[i], q = num(l.qty);
-      if (!(q > 0)) continue;
-      var il = inv.lines.filter(function (x) { return x.name === l.name; })[0];
-      if (!il) return { ok: false, msg: 'الصنف مش في الفاتورة: ' + l.name };
-      var avail = num(il.qty) - returnedQty(p, inv.id, l.name);
-      if (q > avail + 1e-9) return { ok: false, msg: 'المرتجع أكبر من المتاح في الفاتورة: ' + l.name + ' (متاح ' + fmt(avail) + ')' };
-      out.push({ name: l.name, qty: q, price: num(il.price) });
+    var p = load(), opKey = opKeyOf(opKeyIn);
+    var prevCn = p.creditNotes.filter(function (x) { return x.opKey && x.opKey === opKey; })[0];
+    if (prevCn) {
+      if (prevCn.invoiceId !== invoiceId)
+        return { ok: false, msg: 'مفتاح العملية ده مستخدم في مرتجع على فاتورة تانية — ابدأ محاولة جديدة' };
+      return { ok: true, duplicate: true, creditNote: prevCn, amount: prevCn.amount,
+        pending: prevCn.stockState === 'pending',
+        msg: 'المرتجع ده مسجل قبل كده — ' + prevCn.no +
+          (prevCn.stockState === 'pending' ? ' (لسه pending: راجعه يدويًا)' : '') };
+    }
+    var inv = invOf(p, invoiceId);
+    if (!inv || inv.cancelled) return { ok: false, msg: 'الفاتورة مش موجودة أو ملغاة — المرتجع لازم يتربط بفاتورة سارية' };
+    var out = [], agg = aggByName(linesIn);
+    for (var i = 0; i < agg.length; i++) {
+      var invLines = inv.lines.filter(function (x) { return x.name === agg[i].name; });
+      if (!invLines.length) return { ok: false, msg: 'الصنف مش في الفاتورة: ' + agg[i].name };
+      var invoiced = invLines.reduce(function (a, x) { return a + num(x.qty); }, 0);
+      var already = returnedQty(p, inv.id, agg[i].name);
+      var avail = invoiced - already;
+      if (agg[i].qty > avail + 1e-9)
+        return { ok: false, msg: 'مجموع المرتجع في «' + agg[i].name + '» ' + fmt(agg[i].qty) +
+          ' أكبر من المتاح في الفاتورة ' + fmt(avail) + ' (في الفاتورة ' + fmt(invoiced) +
+          ' ومرتجع قبل كده ' + fmt(already) + ') — المرتجع ماتسجلش ومفيش حاجة اتغيرت' };
+      out.push({ name: agg[i].name, qty: agg[i].qty, price: num(invLines[0].price) });
     }
     if (!out.length) return { ok: false, msg: 'اكتب كمية مرتجعة في سطر واحد على الأقل' };
+    var pl = planStock(out.map(function (l) { return { name: l.name, qty: l.qty, cost: l.price }; }), 'out');
+    if (!pl.ok) return pl;
     var amount = out.reduce(function (a, l) { return a + l.qty * l.price; }, 0);
     var cn = { id: uid('CN'), no: 'CN-' + (1001 + p.creditNotes.length), supplierId: inv.supplierId, invoiceId: inv.id,
-      amount: amount, date: today(), lines: out, reason: String(reason || '').trim() || 'مرتجع للمورد', cancelled: null };
+      amount: amount, date: today(), lines: out, reason: String(reason || '').trim() || 'مرتجع للمورد',
+      cancelled: null, opKey: opKey, stockState: 'pending' };
     p.creditNotes.push(cn);
-    out.forEach(function (l) { stockRemove(l.name, l.qty); });
-    save(p);
-    return { ok: true, creditNote: cn, amount: amount };
+    var saved = saveDocThenStock(p, pl, function (p2) {
+      p2.creditNotes = p2.creditNotes.filter(function (x) { return x.id !== cn.id; });
+    }, cn.no, 'المرتجع', cn.no);
+    if (!saved.ok) { saved.creditNote = cn; return saved; }
+    cn.stockState = 'applied';
+    var appliedSaved = save(p);
+    return { ok: true, creditNote: cn, amount: amount, pending: !appliedSaved,
+      msg: appliedSaved ? '' : 'المرتجع ' + cn.no + ' اتسجل والمخزون نقص، بس علامة الاكتمال ماحفظتش (pending)' };
   }
 
+  /* إلغاء بقيد عكسي ظاهر: المستند بيفضل وبينزل عليه cancelled. موجة 3: علم
+     الإلغاء يتحفظ قبل أي حركة مخزون (فشله = المخزون لم يُلمس وإعادة نظيفة)،
+     وفشل المخزون بعده تعويض بفك العلم، وفشل التعويض رسالة تسمي المستند.
+     إلغاء استلام عليه فاتورة سارية مرفوض (الغي الفاتورة الأول) عشان الدين
+     ما يفضلش على بضاعة خرجت من المخزون بالإلغاء. الإلغاء المكرر مرفوض بلا
+     أثر ثانٍ — دي idempotency الإلغاء. */
   function cancelDoc(type, id, reason) {
     if (window.QSec) { var _g4 = window.QSec.guard('cancel', 'إلغاء مستند'); if (!_g4.ok) return _g4; }
     var p = load(), at = today(), why = String(reason || '').trim() || 'بدون سبب مكتوب';
+    var doc = null, pl = null, undoExtra = null;
     if (type === 'invoice') {
-      var inv = invOf(p, id); if (!inv || inv.cancelled) return { ok: false };
-      if (paidOn(p, inv.id) > 0) return { ok: false, msg: 'الفاتورة عليها دفعات — الغي الدفعات الأول أو اعمل مرتجع' };
-      if (creditedOn(p, inv.id) > 0) return { ok: false, msg: 'الفاتورة عليها إشعار دائن — الغيه الأول' };
-      inv.cancelled = { at: at, reason: why };
-      var po = poOf(p, inv.poId); if (po) { po.invoiceId = null; var s = poSummary(p, po); po.status = s.remaining > 0 ? 'مستلم جزئي' : 'مستلم'; }
+      doc = invOf(p, id); if (!doc || doc.cancelled) return { ok: false, msg: 'الفاتورة مش موجودة أو ملغاة بالفعل' };
+      if (paidOn(p, doc.id) > 0) return { ok: false, msg: 'الفاتورة عليها دفعات — الغي الدفعات الأول أو اعمل مرتجع' };
+      if (creditedOn(p, doc.id) > 0) return { ok: false, msg: 'الفاتورة عليها إشعار دائن — الغيه الأول' };
+      var po = poOf(p, doc.poId), prevInvoiceId = po ? po.invoiceId : null, prevStatus = po ? po.status : null;
+      undoExtra = function (p2) {
+        var po2 = poOf(p2, doc.poId);
+        if (po2) { po2.invoiceId = prevInvoiceId; po2.status = prevStatus; }
+      };
+      doc.cancelled = { at: at, reason: why };
+      if (po) { po.invoiceId = null; var s = poSummary(p, po); po.status = s.remaining > 0 ? 'مستلم جزئي' : 'مستلم'; }
     } else if (type === 'payment') {
-      var pay = p.payments.filter(function (x) { return x.id === id; })[0]; if (!pay || pay.cancelled) return { ok: false };
-      pay.cancelled = { at: at, reason: why };
+      doc = p.payments.filter(function (x) { return x.id === id; })[0];
+      if (!doc || doc.cancelled) return { ok: false, msg: 'الدفعة مش موجودة أو ملغاة بالفعل' };
+      doc.cancelled = { at: at, reason: why };
     } else if (type === 'credit') {
-      var cn = p.creditNotes.filter(function (x) { return x.id === id; })[0]; if (!cn || cn.cancelled) return { ok: false };
-      cn.cancelled = { at: at, reason: why };
-      cn.lines.forEach(function (l) { stockAdd(l.name, num(l.qty), num(l.price)); });
+      doc = p.creditNotes.filter(function (x) { return x.id === id; })[0];
+      if (!doc || doc.cancelled) return { ok: false, msg: 'الإشعار مش موجود أو ملغي بالفعل' };
+      if (doc.stockState === 'pending')
+        return { ok: false, msg: 'الإشعار ' + (doc.no || '') + ' لسه pending ومش مؤكد خروج مخزونه — راجعه يدويًا قبل الإلغاء عشان المخزون ما يرجعش مرتين' };
+      pl = planStock(doc.lines.map(function (l) { return { name: l.name, qty: num(l.qty), cost: num(l.price) }; }), 'in');
+      if (!pl.ok) return pl;
+      doc.cancelled = { at: at, reason: why };
     } else if (type === 'po') {
-      var p2 = poOf(p, id); if (!p2 || p2.cancelled) return { ok: false };
-      var sum = poSummary(p, p2);
+      doc = poOf(p, id); if (!doc || doc.cancelled) return { ok: false, msg: 'الأمر مش موجود أو ملغي بالفعل' };
+      var sum = poSummary(p, doc);
       if (sum.received > 0) return { ok: false, msg: 'الأمر عليه استلام — اعمل مرتجع أو الغي الفاتورة الأول' };
-      p2.cancelled = { at: at, reason: why }; p2.status = 'ملغي';
+      doc.cancelled = { at: at, reason: why }; doc.status = 'ملغي';
+      undoExtra = function (p2) { var po3 = poOf(p2, id); if (po3) po3.status = 'أمر شراء'; };
     } else if (type === 'receipt') {
-      var rc = p.receipts.filter(function (x) { return x.id === id; })[0]; if (!rc || rc.cancelled) return { ok: false };
-      rc.cancelled = { at: at, reason: why };
-      rc.lines.forEach(function (l) { stockRemove(l.name, num(l.qty)); });
-    } else return { ok: false };
-    save(p);
-    return { ok: true };
+      doc = p.receipts.filter(function (x) { return x.id === id; })[0];
+      if (!doc || doc.cancelled) return { ok: false, msg: 'الاستلام مش موجود أو ملغي بالفعل' };
+      if (doc.stockState === 'pending')
+        return { ok: false, msg: 'الاستلام ' + (doc.no || '') + ' لسه pending ومش مؤكد دخول مخزونه — راجعه يدويًا قبل الإلغاء عشان المخزون ما ينقصش من غير دخول' };
+      if (p.invoices.some(function (x) { return x.poId === doc.poId && !x.cancelled; }))
+        return { ok: false, msg: 'الاستلام ' + (doc.no || '') + ' عليه فاتورة سارية — الغي الفاتورة الأول، الإلغاء ماتسجلش' };
+      pl = planStock(doc.lines.map(function (l) { return { name: l.name, qty: num(l.qty), cost: num(l.landed) }; }), 'out');
+      if (!pl.ok) return pl;
+      doc.cancelled = { at: at, reason: why };
+    } else return { ok: false, msg: 'نوع مستند مش معروف' };
+    var label = (doc.no || doc.id);
+    if (!pl) {
+      if (!save(p)) return { ok: false, msg: 'حفظ إلغاء ' + label + ' فشل — مفيش حاجة اتغيرت، حاول تاني' };
+      return { ok: true };
+    }
+    var saved = saveDocThenStock(p, pl, function (p2) {
+      var lists = { credit: p2.creditNotes, receipt: p2.receipts };
+      var d2 = (lists[type] || []).filter(function (x) { return x.id === id; })[0];
+      if (d2) d2.cancelled = null;
+      if (undoExtra) undoExtra(p2);
+    }, label, 'إلغاء ' + label);
+    return saved.ok ? { ok: true } : saved;
+  }
+
+
+  /* ================= مستندات مخزون معلّقة: قائمة + استكمال واعٍ =================
+     مستند stockState:'pending' (استلام/إشعار دائن) يعني مستنده اتحفظ وأثره
+     في الدفتر حدث فعلًا (الاستلام التزام محسوب والأمر مستلم بيه، والإشعار
+     نقص الدين) وخطوة المخزون مش مؤكدة: يا ما اتحركتش، يا اتحركت وحفظ
+     علامة applied وقع. التمييز بعلامة موسومة برقم المستند
+     (__stockDocTags على مستند QD نفسه) بتتكتب في نفس QD.save اللي بيحرك
+     الكميات فهي ذرية مع المخزون. الاستكمال خطوة مخزون بس: ما يعيدش خصم
+     دين ولا ينشئ دين استلام (الدين عند الفاتورة في نموذج الوحدة دي) ولا
+     يلمس خزنة. مستند قديم بلا stockState أو applied ما يظهرش، ومفيش
+     استكمال تلقائي عند الفتح/العرض أبدًا — زر وتأكيد بس. حدّ قديم:
+     pending اتعمل قبل العلامة ومخزونه اتحرك بلا علامة لا يمكن تمييزه
+     آليًا، فالتأكيد بيطلب مراجعة إن الحركة ما اتعملتش يدويًا. */
+  var STOCK_TAG_PREFIX = 'purchasing:';
+  function stockTags(D) { return (D && Array.isArray(D.__stockDocTags)) ? D.__stockDocTags : []; }
+  function tagStockDoc(D, no) {
+    if (!D || typeof D !== 'object') return;
+    var tag = STOCK_TAG_PREFIX + no, cur = stockTags(D), pend = {};
+    try {
+      var p = load();
+      p.receipts.concat(p.creditNotes).forEach(function (d) {
+        if (d && d.stockState === 'pending') pend[STOCK_TAG_PREFIX + d.no] = 1;
+      });
+    } catch (e) {}
+    var kept = cur.filter(function (t, i) {
+      return t === tag || String(t).indexOf(STOCK_TAG_PREFIX) !== 0 || pend[t] || i >= cur.length - 100;
+    });
+    if (kept.indexOf(tag) < 0) kept.push(tag);
+    D.__stockDocTags = kept;
+  }
+  function qdDoc() {
+    try { var D = window.QD.load(); return (D && typeof D === 'object') ? D : null; }
+    catch (e) { return null; }
+  }
+  function findStockDoc(p, no) {
+    var rc = p.receipts.filter(function (x) { return x.no === no || x.id === no; })[0];
+    if (rc) return { doc: rc, kind: 'استلام', dir: 'in' };
+    var cn = p.creditNotes.filter(function (x) { return x.no === no || x.id === no; })[0];
+    if (cn) return { doc: cn, kind: 'إشعار دائن', dir: 'out' };
+    return null;
+  }
+  function aggDocLines(d) {
+    var agg = [];
+    (d.lines || []).forEach(function (l) {
+      if (!l || !(num(l.qty) > 0)) return;
+      var ex = null;
+      agg.forEach(function (a) { if (a.name === l.name) ex = a; });
+      var c = num(l.landed != null ? l.landed : (l.price != null ? l.price : l.cost));
+      if (ex) { ex.cost = (ex.qty * ex.cost + num(l.qty) * c) / (ex.qty + num(l.qty)); ex.qty += num(l.qty); }
+      else agg.push({ name: l.name, qty: num(l.qty), cost: c });
+    });
+    return agg;
+  }
+  function pendingSummary(p, f, tags) {
+    var d = f.doc, lines = aggDocLines(d), s = sup(p, d.supplierId);
+    var amount = f.dir === 'in'
+      ? (d.lines || []).reduce(function (a, l) { return a + num(l.qty) * num(l.cost); }, 0) + num(d.extraTotal)
+      : num(d.amount);
+    var tagged = tags.indexOf(STOCK_TAG_PREFIX + d.no) >= 0;
+    var moveTxt = lines.map(function (l) {
+      return (f.dir === 'in' ? 'زيادة' : 'نقص') + ' مخزون «' + l.name + '» ' + fmt(l.qty);
+    }).join('، ');
+    var effect = f.dir === 'in'
+      ? 'الاستلام وحده ما أنشأش دين — الدين بيتنشأ عند فاتورة المورد، والأمر محسوب مستلم بالمستند ده بقيمة ' + money(amount)
+      : 'الدين نقص فعلًا بالإشعار ده بـ ' + money(amount) + ' (مفتوح الفاتورة نقص بيه)';
+    var missing = tagged
+      ? 'المخزون اتحرك فعلًا وعلامته محفوظة برقم المستند — الناقص علامة الاكتمال بس'
+      : 'خطوة المخزون الناقصة: ' + moveTxt;
+    return { no: d.no, id: d.id, kind: f.kind, supplierId: d.supplierId,
+      supplierName: s ? s.name : '—', date: d.date || '',
+      lines: lines.map(function (l) { return { name: l.name, qty: l.qty }; }),
+      amount: Math.round(amount * 100) / 100, effect: effect, missingStep: missing,
+      stockTagged: tagged, cancelled: !!d.cancelled,
+      summary: f.kind + ' ' + d.no + ' — ' + lines.map(function (l) {
+          return l.name + ' × ' + fmt(l.qty); }).join('، ') + ' — ' + effect + ' — ' + missing,
+      confirmText: tagged
+        ? 'المخزون اتحرك فعلًا بعلامة ' + d.no + ' — الاستكمال هيعلّم المستند مكتمل بس، صفر حركة مخزون وصفر تغيير في الدين.'
+        : 'الاستكمال هيعمل خطوة المخزون الناقصة مرة واحدة: ' + moveTxt + '. ' + effect +
+          '، فالاستكمال مش هيعيد خصم دين ولا ينشئ دين. اتأكد إن حركة المخزون دي ما اتعملتش يدويًا قبل كده.' };
+  }
+  function pendingStockDocs() {
+    var p = load(), tags = stockTags(qdDoc()), out = [];
+    p.receipts.forEach(function (d) {
+      if (d.stockState === 'pending') out.push(pendingSummary(p, { doc: d, kind: 'استلام', dir: 'in' }, tags));
+    });
+    p.creditNotes.forEach(function (d) {
+      if (d.stockState === 'pending') out.push(pendingSummary(p, { doc: d, kind: 'إشعار دائن', dir: 'out' }, tags));
+    });
+    out.sort(function (a, b) {
+      return String(a.date).localeCompare(String(b.date)) || String(a.no).localeCompare(String(b.no));
+    });
+    return out;
+  }
+  function resumePendingStockDoc(noIn) {
+    if (window.QSec) { var _g = window.QSec.guard('purchase', 'استكمال مستند مخزون معلّق'); if (!_g.ok) return _g; }
+    var no = String(noIn || '').trim();
+    if (!no) return { ok: false, msg: 'اكتب رقم المستند المعلّق — ما اتعملش أي أثر' };
+    var f = findStockDoc(load(), no);
+    if (!f) return { ok: false, msg: 'مفيش مستند استلام/إشعار دائن برقم ' + no + ' — ما اتعملش أي أثر' };
+    var d = f.doc;
+    if (d.stockState !== 'pending')
+      return { ok: true, duplicate: true, no: d.no, kind: f.kind,
+        msg: 'المستند ' + d.no + ' مش معلّق (' +
+          (d.stockState === 'applied' ? 'مكتمل' : 'قديم بلا علامة — يتعامل كمطبق') +
+          ') — ما اتعملش أي أثر جديد' };
+    if (d.cancelled)
+      return { ok: false, pending: true, no: d.no,
+        msg: 'المستند ' + d.no + ' ملغي ومعلّق في نفس الوقت — الاستكمال مرفوض ويفضل معلّق لمراجعة يدوية' };
+    var tagged = stockTags(qdDoc()).indexOf(STOCK_TAG_PREFIX + d.no) >= 0;
+    if (!tagged) {
+      var lines = aggDocLines(d);
+      if (!lines.length)
+        return { ok: false, pending: true, no: d.no,
+          msg: 'المستند ' + d.no + ' مفيهوش سطور كميات — الاستكمال مرفوض ويفضل معلّق لمراجعة يدوية' };
+      /* الصنف لازم يكون لسه موجودًا في المخزون: الاستلام الأصلي كان بينشئ
+         المفقود، لكن الاستكمال ما يخترعش صنف اتمسح — خطأ صريح ويبقى معلّق.
+         planStock بعدها بيرفض خروج فوق المخزون الفعلي بالأرقام بلا قصّ. */
+      var D = qdDoc();
+      if (!D)
+        return { ok: false, pending: true, no: d.no,
+          msg: 'بيانات المخزون مش مقروءة — المستند ' + d.no + ' لسه معلّق ومفيش حاجة اتغيرت' };
+      var items = Array.isArray(D.items) ? D.items : [];
+      for (var i = 0; i < lines.length; i++) {
+        if (!items.some(function (x) { return x && x.name === lines[i].name; }))
+          return { ok: false, pending: true, no: d.no,
+            msg: 'الصنف «' + lines[i].name + '» مش موجود في المخزون دلوقتي — المستند ' + d.no +
+              ' لسه معلّق ومفيش حاجة اتغيرت؛ رجّع الصنف بنفس الاسم وحاول الاستكمال تاني' };
+      }
+      var pl = planStock(lines, f.dir);
+      if (!pl.ok)
+        return { ok: false, pending: true, no: d.no,
+          msg: pl.msg + ' — المستند ' + d.no + ' لسه معلّق ومفيش حاجة اتغيرت؛ صلّح المخزون وحاول الاستكمال تاني' };
+      tagStockDoc(pl.D, d.no);
+      if (!applyPlan(pl))
+        return { ok: false, pending: true, no: d.no,
+          msg: 'حفظ المخزون فشل — المستند ' + d.no + ' لسه معلّق والمخزون ما اتحركش، إعادة الاستكمال آمنة' };
+    }
+    var p2 = load(), f2 = findStockDoc(p2, d.no);
+    if (!f2 || f2.doc.stockState !== 'pending')
+      return { ok: true, duplicate: true, no: d.no, kind: f.kind,
+        msg: 'المستند ' + d.no + ' اكتمل قبل ما نعلّمه — ما اتعملش أثر ثانٍ' };
+    f2.doc.stockState = 'applied';
+    f2.doc.stockResumedAt = new Date().toISOString();
+    var saved = save(p2);
+    var chk = saved ? findStockDoc(load(), d.no) : null;
+    if (!saved || !chk || chk.doc.stockState !== 'applied')
+      return { ok: false, pending: true, stockApplied: true, no: d.no,
+        msg: 'المخزون اتحرك مرة واحدة بعلامة ' + d.no + '، بس علامة الاكتمال ماحفظتش — المستند لسه معلّق شكليًا وإعادة الاستكمال هتعلّم بس ومش هتحرك المخزون تاني' };
+    if (window.QSec && window.QSec.audit)
+      window.QSec.audit('استكمال مستند معلّق ' + d.no + ' (' + f.kind + ')', { module: 'purchasing' });
+    return { ok: true, resumed: true, alreadyTagged: tagged, no: d.no, kind: f.kind,
+      msg: tagged
+        ? 'المستند ' + d.no + ' كان مخزونه متحرك فعلًا — اتعلّم مكتمل من غير حركة مخزون تانية ومن غير إعادة أثر الدين'
+        : 'اكتملت خطوة مخزون ' + f.kind + ' ' + d.no + ' مرة واحدة — الدين ما اتغيرش في الاستكمال' };
   }
 
   /* ================= الواجهة ================= */
@@ -441,6 +874,27 @@
     return '<span class="tag ' + t + '">' + esc(po.status) + '</span>';
   }
 
+
+  function pendingPanelHTML() {
+    var list = [];
+    try { list = pendingStockDocs(); } catch (e) { list = []; }
+    if (!list.length) return '';
+    var rows = list.map(function (s) {
+      return '<div style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--border)">' +
+        '<span class="tag bad">معلّق</span>' +
+        '<div style="flex:1 1 auto;min-width:0;font-size:12.5px;color:var(--text-2);line-height:1.8">' +
+        '<b style="color:var(--text)">' + esc(s.kind) + ' ' + esc(s.no) + '</b> — ' + esc(s.summary) + '</div>' +
+        (s.cancelled
+          ? '<span class="tag bad">ملغي — مراجعة يدوية</span>'
+          : '<button class="btn sm primary" data-resume-pending="' + esc(s.no) + '">استكمال المخزون</button>') +
+        '</div>';
+    }).join('');
+    return '<div class="panel" style="margin-bottom:14px"><div class="panel-head"><h2>مستندات مخزون معلّقة</h2>' +
+      '<div class="spacer"></div><span class="tag bad">' + fmt(list.length) + ' معلّق</span></div>' +
+      '<div style="padding:4px 18px 12px"><div style="font-size:12px;color:var(--text-3);line-height:1.8">العرض وحده ما بيستكملش حاجة ومفيش استكمال تلقائي عند الفتح — كل مستند بزر وتأكيد بيشرح حركة المخزون اللي هتحصل.</div>' +
+      rows + '</div></div>';
+  }
+
   function statementHTML(p, sid) {
     var s = sup(p, sid), L = ledger(p, sid);
     var rows = L.rows.map(function (r) {
@@ -456,8 +910,8 @@
     return '<div class="panel" id="purchStmt" style="margin-top:14px">' +
       '<div class="panel-head"><h2>كشف حساب · ' + esc(s ? s.name : '') + '</h2><div class="spacer"></div>' +
       '<span class="chip no-print">' + fmt(L.rows.length) + ' حركة</span>' +
-      '<button class="btn sm no-print" id="stmtCopy">نسخ كنص</button>' +
-      '<button class="btn sm no-print" id="stmtPrint">طباعة</button>' +
+      '<button class="btn sm no-print" id="stmtCopy"' + gateAttr('نسخ كشف الحساب') + '>نسخ كنص</button>' +
+      '<button class="btn sm no-print" id="stmtPrint"' + gateAttr('طباعة كشف الحساب') + '>طباعة</button>' +
       '<button class="btn sm no-print" id="stmtBack">رجوع</button></div>' +
       '<div style="padding:16px 18px">' +
       '<div class="print-only" style="margin-bottom:10px"><b>كشف حساب مورد — ' + esc(s ? s.name : '') + '</b><div style="font-size:11px;color:#444">تاريخ الطباعة: ' + esc(arD(today())) + '</div></div>' +
@@ -555,6 +1009,7 @@
         '<div class="spacer"></div><span class="tag warn">' + fmt(alerts.length) + ' ملاحظة</span></div>' +
         '<div style="padding:4px 18px 12px">' + alerts.join('') + '</div></div>' : '') +
 
+      pendingPanelHTML() +
       '<div style="display:grid;grid-template-columns:1.55fr 1fr;gap:14px;align-items:start">' +
       '<div class="panel"><div class="panel-head"><h2>أوامر الشراء</h2><div class="spacer"></div><span class="chip">' + fmt(p.pos.length) + '</span></div>' +
       '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl"><thead><tr><th style="width:16%">الأمر</th><th style="width:34%">المورد</th><th style="width:16%">القيمة</th><th style="width:22%">المستلم</th><th style="width:12%"></th></tr></thead>' +
@@ -591,6 +1046,7 @@
 
   function receiptModal(poId) {
     var p = load(), po = poOf(p, poId); if (!po) return;
+    var opKey = uid('OP'); /* ثابت عبر إعادة النقر/المحاولة داخل النافذة دي */
     var sum = poSummary(p, po), s = sup(p, po.supplierId);
     var rows = sum.lines.map(function (l, i) {
       return '<tr><td>' + esc(l.name) + '</td><td class="num">' + fmt(l.qty) + '</td><td class="num">' + fmt(l.received) + '</td>' +
@@ -648,7 +1104,7 @@
         h.querySelectorAll('#exWrap .qm-row').forEach(function (r) {
           extras.push({ kind: r.querySelector('.exKind').value, amount: r.querySelector('.exAmt').value });
         });
-        var res = receive(poId, lines, extras);
+        var res = receive(poId, lines, extras, opKey);
         if (!res.ok) { api.msg(res.msg, true); return false; }
         window.__qarar2.go('purchasing');
       }
@@ -657,6 +1113,7 @@
 
   function invoiceModal(poId) {
     var p = load(), po = poOf(p, poId); if (!po) return;
+    var opKey = uid('OP');
     var sum = poSummary(p, po), s = sup(p, po.supplierId);
     var rows = sum.lines.map(function (l, i) {
       if (l.toInvoice <= 0) return '';
@@ -724,7 +1181,7 @@
           no: h.querySelector('#ivNo').value,
           issued: h.querySelector('#ivDate').value || today(),
           lines: lines,
-          confirm: h.querySelector('#ivConf').checked
+          confirm: h.querySelector('#ivConf').checked, opKey: opKey
         });
         if (!res.ok) { api.msg(res.msg, true); return false; }
         window.__qarar2.go('purchasing');
@@ -734,6 +1191,7 @@
 
   function payModal(sid) {
     var p = load(), s = sup(p, sid); if (!s) return;
+    var opKey = uid('OP');
     var invs = p.invoices.filter(function (x) { return x.supplierId === sid && invoiceOpen(p, x) > 0; })
       .sort(function (a, b) { return String(a.due).localeCompare(String(b.due)); });
     var rows = invs.map(function (x, i) {
@@ -779,7 +1237,7 @@
       onOk: function (h, api) {
         var allocs = [];
         h.querySelectorAll('[data-al]').forEach(function (i) { allocs.push({ invoiceId: i.getAttribute('data-inv'), amount: i.value }); });
-        var res = paySupplier(sid, h.querySelector('#pyAmt').value, h.querySelector('#pyMethod').value, allocs);
+        var res = paySupplier(sid, h.querySelector('#pyAmt').value, h.querySelector('#pyMethod').value, allocs, opKey);
         if (!res.ok) { api.msg(res.msg, true); return false; }
         window.__qarar2.go('purchasing');
       }
@@ -788,6 +1246,7 @@
 
   function returnModal(sid) {
     var p = load(), s = sup(p, sid); if (!s) return;
+    var opKey = uid('OP');
     var invs = p.invoices.filter(function (x) { return x.supplierId === sid && !x.cancelled; });
     if (!invs.length) { alert('مفيش فواتير للمورد ده — المرتجع لازم يتربط بفاتورة أصلية.'); return; }
     var opts = invs.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.no) + ' · ' + esc(arD(x.issued)) + ' · ' + money(x.amount) + '</option>'; }).join('');
@@ -827,7 +1286,7 @@
       onOk: function (h, api) {
         var inv = h.querySelector('#rtInv').value, lines = [];
         h.querySelectorAll('[data-rq2]').forEach(function (i) { lines.push({ name: i.getAttribute('data-name'), qty: i.value }); });
-        var res = returnGoods(inv, lines, h.querySelector('#rtWhy').value);
+        var res = returnGoods(inv, lines, h.querySelector('#rtWhy').value, opKey);
         if (!res.ok) { api.msg(res.msg, true); return false; }
         window.__qarar2.go('purchasing');
       }
@@ -865,15 +1324,16 @@
 
   /* ================= الربط ================= */
   function bind() {
+    var poOpKey = uid('OP'), supOpKey = uid('OP');
     var A = $('poAdd');
     if (A) A.onclick = function () {
-      var r = createPO($('poSp').value, $('poItem').value, $('poQty').value, $('poCost').value);
+      var r = createPO($('poSp').value, $('poItem').value, $('poQty').value, $('poCost').value, poOpKey);
       if (!r.ok) { $('poMsg').textContent = r.msg; return; }
       window.__qarar2.go('purchasing');
     };
     var N = $('nsAdd');
     if (N) N.onclick = function () {
-      var r = addSupplier($('nsName').value, $('nsLead').value, $('nsCredit').value, $('nsOpen').value);
+      var r = addSupplier($('nsName').value, $('nsLead').value, $('nsCredit').value, $('nsOpen').value, supOpKey);
       if (!r.ok) { $('nsMsg').textContent = r.msg; return; }
       window.__qarar2.go('purchasing');
     };
@@ -887,12 +1347,38 @@
     document.querySelectorAll('[data-cancel]').forEach(function (b) {
       b.onclick = function () { var v = this.getAttribute('data-cancel').split(':'); cancelModal(v[0], v[1]); };
     });
+    document.querySelectorAll('[data-resume-pending]').forEach(function (b) {
+      b.onclick = function () {
+        var no = this.getAttribute('data-resume-pending');
+        var s = pendingStockDocs().filter(function (x) { return x.no === no; })[0];
+        if (!s) { toast('المستند ' + no + ' مش معلّق دلوقتي — ما اتعملش أي أثر'); return; }
+        window.QUI.modal({
+          title: 'استكمال مستند معلّق · ' + s.no,
+          sub: s.kind + ' — ' + s.supplierName,
+          okText: 'استكمل مرة واحدة',
+          body: '<div class="qm-note">' + esc(s.confirmText) + '</div>' +
+            '<div class="qm-note" style="margin-top:10px">' + esc(s.summary) + '</div>',
+          onOk: function (h, api) {
+            var res = resumePendingStockDoc(s.no);
+            if (!res.ok) { api.msg(res.msg || 'ماحصلش', true); return false; }
+            toast(res.msg);
+            window.__qarar2.go('purchasing');
+          }
+        });
+      };
+    });
     var back = $('stmtBack') || $('stmtBack2');
     if (back) back.onclick = function () { st.supplier = null; window.__qarar2.go('purchasing'); };
     var pr = $('stmtPrint');
-    if (pr) pr.onclick = function () { window.QUI.print($('purchStmt')); };
+    if (pr) pr.onclick = function () {
+      var g = exportGate('طباعة كشف الحساب');
+      if (!g.ok) { toast(g.msg); return; }
+      window.QUI.print($('purchStmt'));
+    };
     var cp = $('stmtCopy');
     if (cp) cp.onclick = function () {
+      var g = exportGate('نسخ كشف الحساب');
+      if (!g.ok) { toast(g.msg); return; }
       var p = load(), s = sup(p, st.supplier), L = ledger(p, st.supplier);
       var t = 'كشف حساب — ' + (s ? s.name : '') + '\n' + 'رصيد أول: ' + money(L.opening) + '\n';
       L.rows.forEach(function (r) { t += arD(r.date) + ' · ' + r.doc + (r.desc ? ' · ' + r.desc : '') + ' · ' + (num(r.credit) ? '+' + money(r.credit) : '-' + money(r.debit)) + ' · الرصيد ' + money(r.balance) + '\n'; });
@@ -904,6 +1390,7 @@
   window.QPurchasing = {
     render: view, bind: bind, load: load, save: save, addSupplier: addSupplier, createPO: createPO,
     receive: receive, postInvoice: postInvoice, paySupplier: paySupplier, returnGoods: returnGoods, cancelDoc: cancelDoc,
+    pendingStockDocs: pendingStockDocs, resumePendingStockDoc: resumePendingStockDoc,
     debtOf: debtOf, advanceOf: advanceOf, netOf: netOf, totalPayable: totalPayable, totalAdvances: totalAdvances,
     aging: aging, ledger: ledger, poLines: poLines, poSummary: poSummary, threeWay: threeWay, invoiceOpen: invoiceOpen,
     supplierBalance: function (p, id) { return netOf(p || load(), id); },

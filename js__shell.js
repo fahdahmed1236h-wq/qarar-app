@@ -1,177 +1,4 @@
 !(function () {
-  /* معدل البيع الحقيقي لكل صنف (من الفواتير والطلبات) ومهلة التوريد (من ملف المورد).
-     المجهول بيفضل null — مش صفر — عشان الشاشة تقول «محتاج بيانات» بدل «تمام». */
-  /* توزيع ميزانية الشراء بالأولوية + سبب مكتوب لكل سطر مؤجل */
-  window.QSales = {
-    index: function (D) { return qSalesIndex(D || {}); },
-    items: function (D) { return qNormItems(D || {}); },
-    norm: qNormName
-  };
-
-  window.__qBuyAlloc = function (budget) {
-    var rows = window.__qBuyRows || [];
-    var box = document.getElementById('qBuyAlloc');
-    if (!box) return;
-    var b = Math.max(0, Number(String(budget).replace(/[^\d.-]/g, '')) || 0);
-    if (!rows.length) {
-      box.innerHTML = window.__qBuyNoRowsWhy === 'missing'
-        ? '<div style="font-size:12.5px;color:var(--muted)">مش قادر أحسب الكميات — ناقص معدل بيع (أو مورد بمهلة) لصنف محتاج. سجّل مبيعات أو اربط الصنف بمورد، وبعدها التوزيع هيشتغل.</div>'
-        : '<div style="font-size:12.5px;color:var(--muted)">مفيش صنف محتاج طلب دلوقتي — كل الأصناف مغطّاة.</div>';
-      return;
-    }
-    if (!b) {
-      box.innerHTML = '<div style="font-size:12.5px;color:var(--muted)">اكتب الميزانية عشان التوزيع يتحسب.</div>';
-      return;
-    }
-    var order = rows.slice().sort(function (a, c) {
-      var pa = a.stock <= 0 ? 0 : 1, pc = c.stock <= 0 ? 0 : 1;
-      if (pa !== pc) return pa - pc;
-      var da = a.daily > 0 ? a.stock / a.daily : 1e9, dc = c.daily > 0 ? c.stock / c.daily : 1e9;
-      if (da !== dc) return da - dc;
-      return (c.margin / (c.cost || 1)) - (a.margin / (a.cost || 1));
-    });
-    var left = b, spent = 0, out = [];
-    order.forEach(function (r) {
-      var q = r.cost > 0 ? Math.min(r.need, Math.floor(left / r.cost)) : 0;
-      var cost = q * r.cost;
-      if (q > 0) { left -= cost; spent += cost; }
-      var why;
-      if (q >= r.need) why = 'مغطى بالكامل';
-      else if (q > 0) why = 'مغطى جزئيًا — ناقص ' + (r.need - q) + ' وحدة (الميزانية خلصت)';
-      else why = r.cost > b ? 'مؤجل: سعر الوحدة (' + Math.round(r.cost) + ' ج) أكبر من الميزانية كلها'
-        : 'مؤجل: الميزانية اتصرفت على أصناف أولوية (أسرع نفادًا)';
-      out.push({ r: r, q: q, cost: cost, why: why });
-    });
-    var body = out.map(function (x) {
-      return '<tr><td>' + String(x.r.name) + '</td><td class="num">' + x.r.need + '</td><td class="num"><b>' + x.q + '</b></td>' +
-        '<td class="num">' + Math.round(x.cost).toLocaleString('en-US') + ' ج</td><td style="font-size:11.5px;color:var(--muted)">' + x.why + '</td></tr>';
-    }).join('');
-    box.innerHTML = '<div style="font-size:12.5px;margin-bottom:8px">الإجمالي <b>' + Math.round(spent).toLocaleString('en-US') + ' ج</b> من ' +
-      Math.round(b).toLocaleString('en-US') + ' ج · الباقي ' + Math.round(b - spent).toLocaleString('en-US') + ' ج · ' +
-      out.filter(function (x) { return x.q > 0; }).length + ' صنف اتغطى من ' + out.length + '</div>' +
-      '<div class="tbl-wrap" style="max-height:320px"><table><thead><tr><th>الصنف</th><th>الاحتياج</th><th>الكمية</th><th>التكلفة</th><th>السبب</th></tr></thead><tbody>' + body + '</tbody></table></div>';
-  };
-
-  function qNormName(v) {
-    return String(v == null ? '' : v).toLowerCase()
-      .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
-      .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
-      .replace(/\s+/g, ' ').trim();
-  }
-
-  /* معدل البيع الحقيقي: بيقرا كل مصادر البيع الموجودة في التطبيق
-     (retail.invoices · retail.tx · invoices.v1 · orders) وبيطابق بالكود أو الاسم،
-     وبيطبع تشخيص في الكونسول: كل مصدر رجّع كام سطر ودخل منهم كام. */
-  function qSalesIndex(D) {
-    var WIN = 30, now = Date.now(), start = now - WIN * 864e5;
-    var bySku = {}, byName = {}, diag = [], seenKeys = {}, seenInv = {};
-    function stamp(o) {
-      var t = o && (o.at || o.date || o.time || o.createdAt || o.ts);
-      if (!t) return NaN;
-      if (typeof t === 'number') return t > 1e11 ? t : t * 1000;
-      var x = String(t).trim();
-      var ms = Date.parse(x.length <= 10 ? x + 'T00:00:00' : x);
-      return isFinite(ms) ? ms : NaN;
-    }
-    function bump(o, src) {
-      if (!o || o.cancel || o.cancelled || o.void) return 0;
-      var ts = stamp(o);
-      if (!isFinite(ts) || ts < start) return 0;
-      /* مرايا: نفس الفاتورة متسجلة في retail.invoices وretail.tx — بتتحسب مرة واحدة */
-      var invNo = String(o.invoice || o.no || o.id || '');
-      if (invNo && seenInv[src + '|' + invNo]) return 0;
-      var lines = Array.isArray(o.lines) ? o.lines : (Array.isArray(o.items) ? o.items : []);
-      if (!lines.length && (o.item || o.itemId)) lines = [{ name: o.item, sku: o.itemId, qty: o.qty }];
-      var hit = 0;
-      lines.forEach(function (l) {
-        var q = Number(l && (l.qty != null ? l.qty : l.quantity));
-        if (!(q > 0)) return;
-        var sku = l.sku || l.itemId || l.id || '';
-        var nm = qNormName(l.label || l.name || l.item || '');
-        if (sku) { bySku[String(sku)] = (bySku[String(sku)] || 0) + q; hit++; }
-        else if (nm) { byName[nm] = (byName[nm] || 0) + q; hit++; }
-      });
-      if (hit && invNo) seenInv[src + '|' + invNo] = 1;
-      return hit ? 1 : 0;
-    }
-    function readKey(key, label) {
-      if (seenKeys[key]) return;
-      seenKeys[key] = 1;
-      var raw = null;
-      try { raw = window.QStore && window.QStore.kv ? window.QStore.kv(key) : null; } catch (e) {}
-      var rows = raw ? (Array.isArray(raw) ? raw : (raw.items || raw.rows || raw.list || [])) : [];
-      if (!Array.isArray(rows)) rows = [];
-      /* سجّل أرقام الفواتير من المصدر الأساسي قبل ما نقرا مراياه */
-      if (label === 'retail.invoices') rows.forEach(function (o) { if (o && (o.no || o.id)) seenInv['retail.tx|' + String(o.no || o.id)] = 1; });
-      var ok = 0, mirror = 0;
-      rows.forEach(function (o) {
-        var r = bump(o, label);
-        if (r) ok++;
-        else if (o && seenInv[label + '|' + String(o.invoice || o.no || o.id || '')]) mirror++;
-      });
-      diag.push(label + ': ' + rows.length + ' سطر · ' + ok + ' محسوب · ' + (mirror ? mirror + ' مرايا متخطاة' : '0 مرايا'));
-    }
-    readKey('retail.invoices', 'retail.invoices');
-    readKey('retail.tx', 'retail.tx');
-    readKey('invoices.v1', 'invoices.v1');
-    readKey('pos.invoices', 'pos.invoices');
-    readKey('sales.v1', 'sales.v1');
-    /* أي مفتاح تاني في التخزين اسمه بيوحي بمبيعات — يتقرا كمان (من غير ما نكرر) */
-    try {
-      var LS = window.localStorage;
-      if (LS && LS.length) {
-        var extra = [];
-        for (var i = 0; i < LS.length; i++) {
-          var k = String(LS.key(i) || '');
-          if (k.indexOf('qarar2.kv.') !== 0) continue;
-          var short = k.slice(10);
-          if (seenKeys[short]) continue;
-          if (!/invoice|sale|pos|order|tx|receipt/i.test(short)) continue;
-          if (/items|catalog|settings|config|queue|outbox/i.test(short)) continue;
-          extra.push(short);
-        }
-        extra.slice(0, 8).forEach(function (k2) { readKey(k2, k2); });
-      }
-    } catch (e) {}
-    (D.orders || []).forEach(function (o) { bump(o, 'orders'); });
-    diag.push('orders (ملف المحل): ' + (D.orders || []).length + ' سطر');
-    var cash = 0, cashN = 0;
-    try {
-      var cb = window.QStore.kv('cashbox');
-      var mv = (cb && (cb.moves || cb.items || cb.movements)) || [];
-      mv.forEach(function (m) { if (m && m.type === 'مبيعات كاش') { var t = stamp(m); if (isFinite(t) && t >= start) { cash += Number(m.amount) || 0; cashN++; } } });
-    } catch (e) {}
-    diag.push('cashbox «مبيعات كاش»: ' + cashN + ' حركة · ' + Math.round(cash) + ' ج (من غير أصناف)');
-    try { if (window.console && console.info) console.info('[قرار] مصادر المبيعات — ' + diag.join(' · ')); } catch (e) {}
-    return { bySku: bySku, byName: byName, days: WIN, diag: diag };
-  }
-
-  function qNormItems(D) {
-    var idx = qSalesIndex(D), sup = {};
-    (D.suppliers || []).forEach(function (x) { if (x && x.name) sup[String(x.name).trim()] = x; });
-    return (D.items || []).map(function (it) {
-      var x = {};
-      for (var k in it) if (Object.prototype.hasOwnProperty.call(it, k)) x[k] = it[k];
-      var sku = String(it.sku || it.id || '');
-      var sold = (idx.bySku[sku] || 0) + (idx.byName[qNormName(it.name)] || 0);
-      var rate = sold > 0 ? sold / idx.days
-        : (typeof it.daily === 'number' && isFinite(it.daily) && it.daily > 0 ? it.daily : null);
-      x.sold30 = sold; x.daily = rate; x.rateKnown = rate !== null;
-      var sp = it.supplier ? sup[String(it.supplier).trim()] : null;
-      var lead = sp && Number(sp.lead) > 0 ? Number(sp.lead)
-        : (typeof it.lead === 'number' && isFinite(it.lead) && it.lead > 0 ? Number(it.lead) : null);
-      x.lead = lead; x.leadKnown = lead !== null; x.leadSrc = sp && Number(sp.lead) > 0 ? sp.name : '';
-      x.stock = Number(it.stock) || 0;
-      x.days = (rate && rate > 0) ? Math.round((x.stock / rate) * 10) / 10 : null;
-      var ex = it.expiry, exDays = null;
-      if (typeof ex === 'number' && isFinite(ex)) exDays = ex;
-      else if (ex) { var ms = Date.parse(String(ex)); if (isFinite(ms)) exDays = Math.ceil((ms - Date.now()) / 864e5); }
-      x.expiryDays = exDays;
-      return x;
-    });
-  }
-
-
   var t,
     i,
     n = { role: "manager", kind: "user" },
@@ -194,6 +21,86 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[t];
     });
   }
+  /* QSales (واجهة Origin) فوق مصدر DIOS الموحد QD.salesRows — مش قارئ تخزين
+     تاني يعدّ المرايا مرتين. index: مبيعات 30 يوم بالكود/الاسم؛ items:
+     معدل ومهلة وصلاحية محسوبين، والمجهول null مش صفر «تمام». */
+  function qSalesNorm(v) {
+    return String(v == null ? '' : v).toLowerCase()
+      .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+      .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function qSalesIndex(D) {
+    var bySku = {}, byName = {}, rows = [];
+    try { rows = (window.QD && window.QD.salesRows) ? (window.QD.salesRows(D || {}) || []) : []; } catch (e) { rows = []; }
+    var start = new Date(); start.setDate(start.getDate() - 29);
+    var startIso = start.getFullYear() + '-' + ('0' + (start.getMonth() + 1)).slice(-2) + '-' + ('0' + start.getDate()).slice(-2);
+    var used = 0;
+    rows.forEach(function (r) {
+      if (!r || String(r.date || '') < startIso) return;
+      used++;
+      (r.lines || []).forEach(function (l) {
+        var q = Number(l && l.qty);
+        if (!isFinite(q) || q === 0) return; /* المرتجع بسالب بينقص، زي salesRows */
+        var sku = l.itemId || l.sku || l.id || '';
+        var nm = qSalesNorm(l.label || l.name || l.item || '');
+        if (sku) bySku[String(sku)] = (bySku[String(sku)] || 0) + q;
+        else if (nm) byName[nm] = (byName[nm] || 0) + q;
+      });
+    });
+    return { bySku: bySku, byName: byName, days: 30, diag: ['QD.salesRows: ' + used + ' سطر في 30 يوم'] };
+  }
+  window.QSales = {
+    index: function (D) { return qSalesIndex(D || {}); },
+    norm: qSalesNorm,
+    items: function (D) {
+      D = D || {};
+      try { if (window.QD && window.QD.metrics) window.QD.metrics(D); } catch (e) {}
+      var idx = qSalesIndex(D);
+      return (D.items || []).map(function (it) {
+        var x = {}, k;
+        for (k in it) if (Object.prototype.hasOwnProperty.call(it, k)) x[k] = it[k];
+        var sku = String(it.sku || it.id || '');
+        x.sold30 = (idx.bySku[sku] || 0) + (idx.byName[qSalesNorm(it.name)] || 0);
+        var rate = it.dailyCalc != null && isFinite(Number(it.dailyCalc)) ? Number(it.dailyCalc)
+          : (typeof it.daily === 'number' && isFinite(it.daily) && it.daily > 0 ? it.daily : null);
+        x.daily = rate; x.rateKnown = rate !== null && rate > 0;
+        var lead = it.leadCalc != null && isFinite(Number(it.leadCalc)) && Number(it.leadCalc) > 0 ? Number(it.leadCalc)
+          : (typeof it.lead === 'number' && isFinite(it.lead) && it.lead > 0 ? Number(it.lead) : null);
+        x.lead = lead; x.leadKnown = lead !== null; x.leadSrc = it.leadSource || '';
+        x.stock = Number(it.stock) || 0;
+        x.days = x.rateKnown ? Math.round((x.stock / rate) * 10) / 10 : null;
+        x.expiryDays = it.expiryDaysCalc != null && isFinite(Number(it.expiryDaysCalc)) ? Number(it.expiryDaysCalc)
+          : it.expiryDays != null && isFinite(Number(it.expiryDays)) ? Number(it.expiryDays)
+          : typeof it.expiry === 'number' && isFinite(it.expiry) ? it.expiry : null;
+        return x;
+      });
+    }
+  };
+  /* حذف مورد (Origin): يتشال من دفتر الموردين وبيانات المحل، والأصناف
+     المرتبطة بتفضل باسمه لحد ما تتربط من جديد — مفيش بيانات بتتوه. */
+  window.__qSupDel = function (btn) {
+    var nm = btn && btn.getAttribute ? String(btn.getAttribute('data-sup-del') || '').trim() : '';
+    if (!nm) return;
+    var ok = true;
+    try { if (window.confirm) ok = window.confirm('تحذف المورد «' + nm + '»؟ الأصناف المرتبطة بيه هتفضل باسمه، وتربطها من جديد من نموذج الصنف.'); } catch (e) {}
+    if (!ok) return;
+    try {
+      var p = window.QPurchasing && window.QPurchasing.load ? window.QPurchasing.load() : null;
+      if (p && p.suppliers) {
+        p.suppliers = p.suppliers.filter(function (x) { return String(x.name || '').trim() !== nm; });
+        if (window.QPurchasing.save) window.QPurchasing.save(p);
+      }
+    } catch (e2) {}
+    try {
+      var d = window.QD.load();
+      if (d && d.suppliers) {
+        d.suppliers = d.suppliers.filter(function (x) { return String(x.name || '').trim() !== nm; });
+        window.QD.save(d);
+      }
+    } catch (e3) {}
+    try { window.QShell.go('suppliers'); } catch (e4) {}
+  };
   var c = {
     hub: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
     orders: "M4 6h16M4 12h16M4 18h10",
@@ -268,6 +175,7 @@
         { id: "payroll", t: "مكسب الموظفين", ic: "money" },
         { id: "team", t: "الفريق", ic: "team" },
         { id: "tasks", t: "المهام والشات", ic: "chat" },
+        { id: "staffhub", t: "الموظفين والمساعد", ic: "team" },
       ],
     },
     {
@@ -405,6 +313,7 @@
   }
   var m = {
     assistant: "المساعد الذكي",
+    staffhub: "الموظفين والمساعد",
     coach: "العقل الذكي",
     subscription: "الاشتراك",
     growth: "خطط",
@@ -832,15 +741,33 @@
     "stock-pro": "stock", "items-pro": "stock", stock: "stock", shortages: "stock",
     purchasing: "purchase", purchasepro: "purchase",
     "reports-center": "export", backup: "export", mydata: "export",
-    settings: "settings", security: "settings"
+    settings: "settings", security: "settings",
+    /* wave5: شاشات كانت مفتوحة لأي دور وهي بتكشف فلوس/بيانات ناس:
+       العقل وخطة الشهر والفترات (أرباح وتكاليف)، العملاء/CRM (ديون وبيانات
+       تواصل)، الموردين (ديون شراء)، الموظفين/الفريق، تقارير الأنواع،
+       والمزامنة السحابية (كود المتجر وفصل الجهاز = إعدادات). */
+    brain: "sensitive", plan: "sensitive", periods: "sensitive",
+    crm: "money", customers: "money", suppliers: "purchase",
+    employees: "sensitive", team: "sensitive", staffhub: "sensitive",
+    "clinic-patients": "sensitive", "clinic-report": "sensitive",
+    "pharm-report": "sensitive", "rest-report": "sensitive",
+    "wear-report": "sensitive", "ws-report": "sensitive",
+    "dv-report": "sensitive", "mb-report": "sensitive",
+    "ngr-report": "sensitive", "cloud-sync": "settings",
+    "power-admin": "settings", "power-insights": "sensitive",
+    "power-docs": "export"
   };
   function permOK(t) {
-    var perm = ROUTE_PERM[t];
+    var perm = ROUTE_PERM[t] ||
+      (typeof EXTRA !== "undefined" && EXTRA && EXTRA[t] && EXTRA[t].perm) || null;
     if (!perm) return !0;
     try {
-      if (!window.QSec || !window.QSec.can) return !0;
+      /* fail-closed: غياب/عطل QSec ما يفتحش شاشة حساسة لأي دور.
+         المالك بيعدّي من QSec.can نفسها (owner/bootstrap) لما الملف سليم؛
+         لو ملف الأمان ما اتحمّلش، الحساس يقفل برسالة واضحة بدل ما يتكشف. */
+      if (!window.QSec || !window.QSec.can) return !1;
       return !!window.QSec.can(perm);
-    } catch (e) { return !0; }
+    } catch (e) { return !1; }
   }
   var PERM_LABELS = {
     "owner-dash": "لوحة المالك", expenses: "المصاريف", money: "الفلوس",
@@ -876,6 +803,235 @@
     if (!permOK(t)) return !1;
     return inRole(t);
   }
+
+  /* ===== wave5: شاشة مفتوحة تتحدث مع البيانات من غير ما تضيّع مسودة =====
+     السبب الجذري للقدم (٢٩ فاتورة/١٥٤٨ فضلت بعد ما بقت ٣٠/١٦١٢):
+     QShellRefresh القديمة كانت بتعيد قراءة QD والتنقّل بس، ومش بترسم #view،
+     ومفيش بثّ مركزي لتغيّر البيانات أصلًا — فأي بيع/تعديل من مودال أو تاب
+     تانية أو مزامنة واردة كان بيبان بس بعد تنقّل يدوي.
+     هنا: حدث qarar:data (من QStore/هوك المزامنة) + storage (تاب تانية) +
+     QShellRefresh الصريحة بعد أي تعديل، كلها بتتجمّع debounce وترسم نفس
+     الـroute مع حفظ: الحقول المعدّلة (dirty) بس، التركيز وموضع المؤشر،
+     سكرول النافذة والحاويات المعروفة. مودال مفتوح أو تركيب IME شغال =
+     تأجيل لحد ما يخلص، مش رسم فوقه. منع الحلقة: رسم جوه رسم بيتلغي،
+     والتحديث التلقائي المتسلسل من غير تفاعل مستخدم بيقف بعد مرتين
+     (شاشة بتكتب timestamp كل رسم ما تعملش حلقة لا نهائية على موبايل ضعيف). */
+  var qsrTimer = null, qsrPending = false, qsrRendering = false,
+    qsrChain = 0, qsrModalTimer = null, qsrComposing = false,
+    qsrRestoring = false, qsrCount = 0;
+  function qsrModalOpen() {
+    /* مضيف المودال .qm-back موجود في DOM دايمًا وهو مخفي وفارغ —
+       مجرد وجوده كان false-positive بيجمّد أي تحديث مؤجل للأبد
+       (سبب جذري لشاشة قديمة). المودال المفتوح فعلًا = ظاهر وله محتوى. */
+    try {
+      var els = document.querySelectorAll(
+        ".qm-back, #setupHost, dialog[open], [data-qmodal-open]");
+      if (!els.length && document.querySelector) {
+        var one = document.querySelector(
+          ".qm-back, #setupHost, dialog[open], [data-qmodal-open]");
+        if (one && !(one.style && one.style.display === "none")) return true;
+      }
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (el.open) return true;
+        var disp = "";
+        try { disp = window.getComputedStyle(el).display; } catch (t) {}
+        if (disp === "none" || (el.style && el.style.display === "none")) continue;
+        if (el.innerHTML && el.innerHTML.trim()) return true;
+        if (el.offsetHeight > 0 && el.children && el.children.length) return true;
+      }
+      return false;
+    } catch (t) { return false; }
+  }
+  function qsrAppVisible() {
+    try {
+      var app = a("app");
+      return !(app && app.classList && app.classList.contains("hidden"));
+    } catch (t) { return true; }
+  }
+  function qsrFieldKey(el, idx) {
+    if (el.id) return "#" + el.id;
+    var d = el.getAttribute && el.getAttribute("data-qdraft");
+    if (d) return "d:" + d;
+    return "i:" + idx + ":" + (el.name || "") + ":" + (el.type || el.tagName || "");
+  }
+  function qsrFields(view) {
+    try {
+      return Array.prototype.slice.call(view.querySelectorAll(
+        "input, textarea, select, [contenteditable='true']"));
+    } catch (t) { return []; }
+  }
+  function qsrCapture() {
+    var cap = { fields: [], winY: 0, viewTop: 0, scrolls: [] };
+    try { cap.winY = window.scrollY || 0; } catch (t) {}
+    var view = a("view");
+    if (!view) return cap;
+    try { cap.viewTop = view.scrollTop || 0; } catch (t) {}
+    qsrFields(view).forEach(function (el, idx) {
+      var dirty = (el.dataset && el.dataset.qDirty === "1") ||
+        el === document.activeElement;
+      if (!dirty && el !== document.activeElement) return;
+      cap.fields.push({
+        key: qsrFieldKey(el, idx), id: el.id || "",
+        value: el.isContentEditable ? el.textContent : el.value,
+        checked: !!el.checked, type: el.type || "",
+        focused: el === document.activeElement,
+        selStart: typeof el.selectionStart === "number" ? el.selectionStart : null,
+        selEnd: typeof el.selectionEnd === "number" ? el.selectionEnd : null,
+        top: el.scrollTop || 0
+      });
+    });
+    try {
+      Array.prototype.forEach.call(
+        view.querySelectorAll(".tbl-wrap, .qpos-lines, .qpos-grid, [data-qscroll]"),
+        function (el, idx) {
+          if (el.scrollTop) cap.scrolls.push({ idx: idx, top: el.scrollTop });
+        });
+    } catch (t) {}
+    return cap;
+  }
+  function qsrRestore(cap) {
+    var view = a("view");
+    if (!view || !cap) return;
+    var fields = qsrFields(view), byKey = {};
+    fields.forEach(function (el, idx) { byKey[qsrFieldKey(el, idx)] = el; });
+    qsrRestoring = true;
+    try {
+      cap.fields.forEach(function (f) {
+        /* حقل الشاشة نفسها أولًا: id مكرر بره #view ما يسرقش المسودة */
+        var el = byKey[f.key] || (f.id && document.getElementById(f.id));
+        if (!el || (view.contains && !view.contains(el))) return;
+        if (el.type === "checkbox" || el.type === "radio") {
+          if (el.checked !== f.checked) el.checked = f.checked;
+        } else if (el.isContentEditable) {
+          if (el.textContent !== f.value) el.textContent = f.value;
+        } else if (typeof el.value !== "undefined" && el.value !== f.value) {
+          el.value = f.value;
+          /* بحث/فلتر معدّل: الشاشة رسمت بقيمتها الداخلية، فبنبلّغها بقيمة
+             المسودة مرة واحدة عشان القايمة تطابق النص — وكتابات المعالج
+             أثناء الاسترجاع ما بتعملش تحديث تاني (qsrRestoring). */
+          try {
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+          } catch (t) {}
+        }
+        if (f.top) try { el.scrollTop = f.top; } catch (t) {}
+        if (f.focused) {
+          try { el.focus({ preventScroll: true }); }
+          catch (t) { try { el.focus(); } catch (t2) {} }
+          if (f.selStart !== null && el.setSelectionRange) {
+            try { el.setSelectionRange(f.selStart, f.selEnd); } catch (t) {}
+          }
+        }
+      });
+    } finally { qsrRestoring = false; }
+    try {
+      var boxes = view.querySelectorAll(
+        ".tbl-wrap, .qpos-lines, .qpos-grid, [data-qscroll]");
+      cap.scrolls.forEach(function (sc) {
+        if (boxes[sc.idx]) boxes[sc.idx].scrollTop = sc.top;
+      });
+    } catch (t) {}
+    try { if (cap.viewTop) view.scrollTop = cap.viewTop; } catch (t) {}
+    try { if (cap.winY > 0) window.scrollTo(0, cap.winY); } catch (t) {}
+  }
+  function qsrWatchModal() {
+    if (qsrModalTimer) return;
+    var tries = 0;
+    qsrModalTimer = setInterval(function () {
+      tries++;
+      if (!qsrPending || tries > 750) { /* ~٥ دقايق سقف للمراقبة */
+        clearInterval(qsrModalTimer); qsrModalTimer = null; return;
+      }
+      if (!qsrModalOpen() && !qsrComposing) {
+        clearInterval(qsrModalTimer); qsrModalTimer = null;
+        qsrDoRefresh(true);
+      }
+    }, 400);
+  }
+  function qsrDoRefresh(force) {
+    if (qsrRendering) { qsrPending = true; return false; }
+    if (!qsrAppVisible()) { qsrPending = false; return false; }
+    if (qsrModalOpen() || qsrComposing) {
+      qsrPending = true; qsrWatchModal(); return false;
+    }
+    var route = e.route && e.route !== "denied" ? e.route
+      : (window.__lastRoute || "hub");
+    var cap = qsrCapture();
+    qsrPending = false;
+    qsrRendering = true;
+    try { et(route); } catch (t) {} finally { qsrRendering = false; }
+    qsrCount++;
+    qsrRestore(cap);
+    try { pendingRetChip(); } catch (t) {}
+    if (qsrPending) qsrSchedule({ force: !!force, delay: 120 });
+    return true;
+  }
+  function qsrSchedule(opts) {
+    opts = opts || {};
+    if (qsrRestoring) return;
+    if (!opts.force && qsrChain >= 2) { qsrPending = true; return; }
+    if (qsrTimer) clearTimeout(qsrTimer);
+    qsrTimer = setTimeout(function () {
+      qsrTimer = null;
+      if (!opts.force) qsrChain++;
+      qsrDoRefresh(!!opts.force);
+    }, opts.delay == null ? 600 : opts.delay);
+  }
+  function qsrKeyRelevant(k) {
+    k = String(k || "");
+    if (!k) return true;
+    if (/\.snapshot$/.test(k)) return false;
+    if (/^(qarar2\.(session|idsession|theme|lang|nav\.|sync\.|backup|audit|log\.|cmdlog|brief|lastplan|refresh|clock\.|setup\.|wizard)|qarar\.(staff\.session|staff\.lock))/.test(k))
+      return false;
+    if (/(pos\.cart|pos\.attempt|\.draft|ui\.state)/.test(k)) return false;
+    /* مفاتيح bookkeeping بتتكتب أثناء الرسم نفسه (gtypes بيتزرع كل render
+       ومعاه audit): اعتبارها تغيّر بيانات كان بيعمل رسمين زيادة لكل شاشة
+       وحلقة لحد سقف السلسلة. تعديلها الحقيقي بيبان مع أول تنقّل/رسم صريح. */
+    if (/\.kv\.(gtypes|audit|security|typeperms|ids\.|sub\.|extras\.|media\.|assistant\.|cmd\.|quickstart\.|testdata|wizard|setup\.|migrated|fixdigits|democleared|brief|lastplan|refresh|clock\.|catalog\.|ui\.|nav\.)/.test(k))
+      return false;
+    return /^(qarar2\.|qbk\.)/.test(k);
+  }
+  try {
+    document.addEventListener("input", function (ev) {
+      var el = ev && ev.target;
+      if (!el || !el.dataset) return;
+      var view = a("view");
+      if (view && view.contains && view.contains(el) &&
+          /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ""))
+        el.dataset.qDirty = "1";
+    }, true);
+    document.addEventListener("change", function (ev) {
+      var el = ev && ev.target;
+      if (el && el.dataset && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ""))
+        el.dataset.qDirty = "1";
+    }, true);
+    document.addEventListener("compositionstart", function () {
+      qsrComposing = true;
+    }, true);
+    document.addEventListener("compositionend", function () {
+      qsrComposing = false;
+      if (qsrPending) qsrSchedule({ force: true, delay: 120 });
+    }, true);
+    /* تفاعل حقيقي بيصفّر عدّاد السلسلة التلقائية */
+    ["pointerdown", "keydown"].forEach(function (type) {
+      document.addEventListener(type, function () { qsrChain = 0; }, true);
+    });
+    window.addEventListener("qarar:data", function (ev) {
+      var key = ev && ev.detail && ev.detail.key;
+      if (qsrKeyRelevant(key)) qsrSchedule({});
+    });
+    window.addEventListener("storage", function (ev) {
+      /* تاب تانية على نفس الجهاز باعت/عدّلت: الشاشة المفتوحة هنا تتحدث */
+      if (ev && qsrKeyRelevant(ev.key) && ev.oldValue !== ev.newValue)
+        qsrSchedule({});
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible" && qsrPending &&
+          !qsrModalOpen())
+        qsrSchedule({ force: true, delay: 120 });
+    });
+  } catch (t) {}
+
   ((m.ngr = "مشروع جديد"),
     (m["ngr-board"] = "المشاريع"),
     (m["ngr-mats"] = "الخامات والمخزون"),
@@ -904,6 +1060,68 @@
           et("settings");
         }));
     }
+  }
+  /* شارة المرتجعات المعلّقة: تنبيه gtype ما بيظهرش غير على شاشة النوع،
+     فالشل بيقرأ العدد بس (QRetail.pendingReturns().length) عند كل
+     تنقّل — وفتح التطبيق وتبديل الحساب بيعدّوا على et — وبيعرض شارة
+     في التوب بار توجّه لشاشة نوع نشاط المحل حيث أزرار الاستكمال.
+     قراءة وعرض بس: ممنوع resumePendingReturn تلقائيًا (حركة مخزون/
+     خزنة لازم فعل مستخدم واعٍ هناك) ومفيش أي كتابة تخزين من الشارة.
+     حد التوجيه: لو نوع المحل legacyView أو الدور مالوش صلاحية عرض
+     النوع، شاشة gtype بترجع بدري من غير أزرار الاستكمال — إصلاح ده
+     في gtype مش الشل. */
+  function pendingRetChip() {
+    var n = 0;
+    try {
+      var list =
+        window.QRetail && window.QRetail.pendingReturns
+          ? window.QRetail.pendingReturns()
+          : null;
+      n = list && list.length ? list.length : 0;
+    } catch (t) {
+      n = 0;
+    }
+    var chip = null;
+    try {
+      chip = a("pendingRetChip");
+    } catch (t) {}
+    if (!n) {
+      if (chip) {
+        chip.style.display = "none";
+        chip.textContent = "";
+      }
+      return;
+    }
+    if (!chip) {
+      try {
+        chip = document.createElement("span");
+        chip.id = "pendingRetChip";
+        chip.className = "chip";
+        chip.style.cssText =
+          "background:#FFEDD5;border:1px solid #B45309;color:#7C2D12;font-weight:800;cursor:pointer";
+        var anchor = a("demoChip") || a("trialChip");
+        if (anchor && anchor.parentElement)
+          anchor.parentElement.insertBefore(chip, anchor);
+        else {
+          var bar =
+            document.querySelector && document.querySelector(".topbar");
+          if (bar) bar.appendChild(chip);
+          else return;
+        }
+      } catch (t) {
+        return;
+      }
+    }
+    var typeId = "";
+    try {
+      typeId = (t && t.profile && t.profile.typeId) || window.__gtype || "";
+    } catch (e) {}
+    if (!/^[a-z0-9_-]+$/i.test(typeId)) typeId = "";
+    chip.setAttribute("data-go", typeId ? "gtype:" + typeId : "gtype");
+    chip.title =
+      "فيه مرتجعات اتسجلت وخطوة لاحقة وقفت. دوس تفتح شاشة نوع نشاطك حيث أزرار الاستكمال — مفيش حاجة هتتكمل لوحدها.";
+    chip.textContent = "⚠ مرتجعات معلّقة: " + s(n) + " — راجعها واستكملها";
+    chip.style.display = "";
   }
   function T() {
     var t = null;
@@ -1061,6 +1279,7 @@
       group: String(opt.group || "أدوات"),
       icon: opt.icon || "tools",
       when: typeof opt.when === "function" ? opt.when : null,
+      perm: opt.perm || null,
       render: typeof opt.render === "function" ? opt.render : function () { return ""; }
     };
     return true;
@@ -1861,7 +2080,7 @@
       k,
       M,
       S,
-      O = t.orders.slice(-8).reverse(),
+      O = (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).slice(-8).reverse(),
       D = [
         {
           id: "orders",
@@ -2004,7 +2223,7 @@
           d: "مبيعات بالفئة واتجاه 30 يوم",
           stats: function () {
             return [
-              [s(t.orders.length), "حركة مسجلة"],
+              [s((window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).length), "فاتورة بيع"],
               [msk(d(i.margin)), "هامش إجمالي"],
             ];
           },
@@ -2029,7 +2248,7 @@
         },
         {
           id: "nlu",
-          code: "وحدة ١٢",
+          code: "وحدة ١٠",
           t: "فهم الكلام",
           d: "لهجات وأرقام وإملاء غلط — يفهم من محلك",
           stats: function () {
@@ -2044,7 +2263,7 @@
         },
         {
           id: "decide",
-          code: "وحدة ١٠",
+          code: "وحدة ١١",
           t: "القرار",
           d: "قرار واحد محسوب بسببه",
           stats: function () {
@@ -2059,7 +2278,7 @@
         },
         {
           id: "settings",
-          code: "وحدة ١١",
+          code: "وحدة ١٢",
           t: "الإعدادات",
           d: "الحساب، البيانات، والتصدير",
           stats: function () {
@@ -2110,13 +2329,9 @@
     return (
       L(
         "نظرة عامة",
-        "كل وحدات التشغيل والقرار في شاشة واحدة — " +
+        "قرار واحد محسوب تحت كل قيود محلك — " +
           (window.QAr ? window.QAr.date(new Date()) : ""),
-        '<span class="chip gold" style="margin-inline-end:8px">' +
-          o(window.QMethods ? window.QMethods.badge() : "") +
-          '</span><span class="chip green" style="margin-inline-end:8px">' +
-          o(window.QGuard ? window.QGuard.badge() : "") +
-          '</span><button class="btn">تصدير</button><button class="btn primary" data-go="plan">خطة الشهر</button>',
+        "",
       ) +
       ((n = new Date()),
       (e = n.getFullYear()),
@@ -2182,6 +2397,10 @@
               }, 0),
             ) +
             (null !== g && null !== x ? " · عن الشهر اللي فات" : "")),
+      (function(){var gate=null;try{gate=window.QDataGate?window.QDataGate.evaluate(t):null}catch(e){}var canJudge=!gate||gate.canJudge;var head=i.lowCount?('اطلب '+s(i.lowCount)+' صنف قبل ما يخلصوا'):(canJudge?'محلك متوازن النهاردة':gate.headline);var body=i.lowCount?'قرار واحد تحت قيود الكاش والصلاحية والمساحة، وسببه مكتوب في العقل الذكي.':(canJudge?'مفيش نفاد قريب. راجع خطة الشراء قبل ما تزود مخزون.':(gate.detail+(gate.nextStep?' الخطوة الجاية: '+gate.nextStep:'')));return '<section class="decision-hero q-enter"><div class="dh-top"><span>01 · قرار اليوم</span><span class="dh-live">'+(canJudge?'محسوب من بيانات محلك':'لسه بنجمع بيانات كفاية')+'</span></div><h2>'+head+'</h2><p>'+body+'</p>'})() + '<div class="dh-chain"><span><b>01</b> طلب</span><i></i><span><b>02</b> شراء</span><i></i><span><b>03</b> تحضير</span><i></i><span><b>04</b> توصيل</span></div><div class="dh-foot"><div><small>مبيعات الشهر</small><strong>' + r(m) + '</strong></div><div><small>أصناف تحت الخطر</small><strong>' + s(i.lowCount) + '</strong></div><button class="btn primary" data-go="brain">شوف القرار وسببه</button></div></section>' +
+      ((!t.items.length && !(window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).length)
+        ? '<div class="panel" style="margin:0 0 14px;padding:18px;border-color:rgba(216,183,120,.45)"><div data-q-empty data-title="لسه مفيش أصناف" data-body="ضيف أول صنف عشان القرار يبقى مبني على بياناتك."></div><div style="font-size:17px;font-weight:800;margin-bottom:6px">ابدأ بأول صنف</div><div style="font-size:13.5px;line-height:1.9;color:var(--text-2);margin-bottom:12px">ضيف صنف واحد بسعره وتكلفته وكميته، وبعدها اعمل أول فاتورة من الكاشير. الأرقام هنا هتتحدث من نفس الفاتورة.</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-go="stock">ضيف أول صنف</button><button class="btn" data-go="cashier">افتح الكاشير</button></div></div>'
+        : "") +
       '<div class="kpis top">' +
         A(
           "مبيعات الشهر",
@@ -2236,7 +2455,8 @@
       (function () {
         var n = [],
           e = t.items.filter(function (t) {
-            return t.daily > 0 && t.stock <= t.daily * t.lead;
+            var dly = t.dailyCalc != null ? t.dailyCalc : t.daily, ld = t.leadCalc !== undefined ? t.leadCalc : t.lead;
+            return dly > 0 && ld != null && t.stock <= dly * ld;
           });
         e.length &&
           n.push({
@@ -2363,10 +2583,10 @@
             "</div>"
         );
       })() +
-      '<div class="page-head" style="margin:6px 0 12px"><div><h1 style="font-size:15px">الوحدات</h1></div><div class="actions"><span class="chip">11 وحدة</span></div></div><div class="mod-grid">' +
+      '<div class="page-head" style="margin:6px 0 12px"><div><h1 style="font-size:15px">الوحدات</h1></div><div class="actions"><span class="chip">12 وحدة</span></div></div><div class="mod-grid">' +
       D +
       '</div><div class="panel" style="margin-top:16px"><div class="panel-head"><h2>آخر الطلبات</h2><div class="spacer"></div><span class="chip">' +
-      s(t.orders.length) +
+      s((window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).length) +
       " إجمالي</span></div>" +
       (O.length
         ? '<div class="tbl-wrap" style="max-height:none"><table><thead><tr><th>رقم الطلب</th><th>التاريخ</th><th>العميل</th><th>الصنف</th><th>كمية</th><th>القيمة</th><th>الحالة</th></tr></thead><tbody>' +
@@ -2398,37 +2618,10 @@
             );
           }).join("") +
           "</tbody></table></div>"
-        : '<div style="padding:22px 18px;color:var(--muted);font-size:13px">لسه مفيش طلبات مسجلة. أول ما تسجّل طلب من شاشة الطلبات هيظهر هنا بالحسابات.</div>') +
+        : '<div style="padding:22px 18px;color:var(--muted);font-size:13px">لسه مفيش مبيعات. ضيف أول صنف وبعدين اعمل أول فاتورة من الكاشير، وهتظهر هنا على طول.</div>') +
       "</div>"
     );
   }
-  /* حذف مورد من شاشة الموردين: بيشيله من دفتر الموردين ومن بيانات المحل،
-     والأصناف المرتبطة بيه بتفضل باسمه لحد ما تتصلح (عشان مفيش بيانات تتوه). */
-  window.__qSupDel = function (btn) {
-    var nm = btn && btn.getAttribute ? String(btn.getAttribute('data-sup-del') || '').trim() : '';
-    if (!nm) return;
-    var ok = true;
-    try {
-      if (window.confirm) ok = window.confirm('تحذف المورد «' + nm + '»؟ الأصناف المرتبطة بيه هتفضل باسمه، وتربطها من جديد من نموذج الصنف.');
-    } catch (e) {}
-    if (!ok) return;
-    try {
-      var p = window.QPurchasing && window.QPurchasing.load ? window.QPurchasing.load() : null;
-      if (p && p.suppliers) {
-        p.suppliers = p.suppliers.filter(function (x) { return String(x.name || '').trim() !== nm; });
-        if (window.QPurchasing.save) window.QPurchasing.save(p);
-      }
-    } catch (e) {}
-    try {
-      var d = window.QD.load();
-      if (d && d.suppliers) {
-        d.suppliers = d.suppliers.filter(function (x) { return String(x.name || '').trim() !== nm; });
-        window.QD.save(d);
-      }
-    } catch (e) {}
-    try { window.QShell.go('suppliers'); } catch (e) {}
-  };
-
   function B() {
     var i = null;
     try {
@@ -2436,7 +2629,18 @@
     } catch (t) {
       i = null;
     }
-    if (!i || !i.suppliers || !i.suppliers.length) return t.suppliers || [];
+    /* عدد أصناف المورد حي من الأصناف نفسها (اسم أو رابط مورد)، مش رقم مخزن قديم (Origin) */
+    var supCount = function (nm) {
+      var want = String(nm || '').trim();
+      return ((t && t.items) || []).filter(function (x) {
+        if (String(x.supplier || '').trim() === want) return true;
+        return (x.supplierLinks || []).some(function (l) { return String(l && l.name || '').trim() === want; });
+      }).length;
+    };
+    if (!i || !i.suppliers || !i.suppliers.length)
+      return (t.suppliers || []).map(function (n) {
+        var c2 = {}; for (var k2 in n) c2[k2] = n[k2]; c2.items = supCount(n.name); return c2;
+      });
     return i.suppliers.map(function (n) {
       var e,
         a,
@@ -2453,7 +2657,7 @@
       return {
         id: n.id,
         name: n.name,
-        items: s.items || 0,
+        items: supCount(n.name),
         lead:
           ((e = n.lead),
           (a = Number(String(null == e ? "" : e).replace(/[^\d.-]/g, ""))),
@@ -2871,7 +3075,7 @@
           o((i && i.name) || "—") +
           '</b></div><div class="row"><span>البريد</span><b class="mono" style="letter-spacing:0">' +
           o((i && i.email) || "—") +
-          '</b></div><div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div><div class="row"><span>مكان التخزين</span><b>على جهازك — ومزامنة سحابية لو فعّلتها</b></div><div class="row"><span>مزامنة بين موبايلات</span><b style="color:var(--orange)">متاحة — من شاشة «المزامنة»</b></div><div class="row"><span>مزامنة حية مع جوجل شيت / السحابة</span><b style="color:var(--orange)">جوجل شيت: تصدير/استيراد — المزامنة الحية لسه مش متاحة</b></div><div class="row"><span>تطبيق أندرويد</span><b style="color:var(--muted)">بيتثبت من المتصفح</b></div><div class="row"><span>فهم الكلام</span><b style="color:var(--muted)">بالاحصاء من بيانات محلك — مش موديل متدرب</b></div><div class="row"><span>المحل</span><b>' +
+          '</b></div><div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div><div class="row"><span>مكان التخزين</span><b>على الجهاز — والمزامنة اختيارية</b></div><div class="row"><span>مزامنة بين موبايلات</span><b>اختيارية من «المزامنة والسحابة»</b></div><div class="row"><span>مزامنة حية مع جوجل شيت</span><b style="color:var(--orange)">مش متاحة لسه</b></div><div class="row"><span>تطبيق أندرويد</span><b style="color:var(--muted)">بيتثبت من المتصفح</b></div><div class="row"><span>فهم الكلام</span><b style="color:var(--muted)">بالاحصاء من بيانات محلك — مش موديل متدرب</b></div><div class="row"><span>المحل</span><b>' +
           o((t.profile && t.profile.shop) || "مش متسجل") +
           '</b></div><div class="row"><span>النشاط</span><b>' +
           o((t.profile && t.profile.activity) || ((window.QD && window.QD.load && (window.QD.load() || {}).profile) || {}).activity || "—") +
@@ -3019,12 +3223,27 @@
       } catch (t) {}
     }),
     (m.extras = "الإضافات"));
+  function missingPanel(title, detail) {
+    return '<div class="page-head"><div><h1>' + o(title || "الشاشة دي") + '</h1>' +
+      '<div class="desc">الشاشة دي مش متاحة في النسخة الحالية.</div></div></div>' +
+      '<div class="panel" style="padding:22px;line-height:1.95" role="alert">' +
+      '<b>مش هنعرض شاشة فاضية ونعمل نفسنا شغالين.</b><br>' + o(detail || "وحدة الشاشة دي مش محمّلة أو لسه ما اتبنتش. بياناتك زي ما هي ومفيش حاجة اتغيرت.") +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' +
+      '<button class="btn primary" data-go="hub" style="min-height:48px">ارجع للرئيسية</button>' +
+      '<button class="btn" data-go="cashier" style="min-height:48px">الكاشير</button>' +
+      '<button class="btn" data-go="stock" style="min-height:48px">المخزون</button></div></div>';
+  }
+  function mbUnavailable(title) {
+    return missingPanel(title, "شاشات صيانة الموبايل (استلام جهاز / تذاكر إصلاح / قطع / تقارير) لسه ما اتبنتش كوحدة شغالة في النسخة دي، فمش هنفتحها كأنها جاهزة. لحد ما تتبني: استخدم «الأجهزة» لاستلام وتتبع الأجهزة، أو «الورشة» لتذاكر الشغل، والمخزون للقطع.");
+  }
+
   var tt = {
       extras: function () {
         return window.QExtras ? window.QExtras.render() : "";
       },
       subscription: function () {
-        return window.QSub ? window.QSub.render() : "";
+        return (window.QSub ? window.QSub.render() : "") +
+          (window.QManualPay ? window.QManualPay.render() : "");
       },
       expenses: function () {
         return window.QExpenses ? window.QExpenses.render() : "";
@@ -3171,18 +3390,12 @@
       "ws-report": function () {
         return window.QWorkshop ? window.QWorkshop.render("report") : "";
       },
-      mb: function () {
-        return window.QMobile ? window.QMobile.render("intake") : "";
-      },
-      "mb-board": function () {
-        return window.QMobile ? window.QMobile.render("board") : "";
-      },
-      "mb-parts": function () {
-        return window.QMobile ? window.QMobile.render("parts") : "";
-      },
-      "mb-report": function () {
-        return window.QMobile ? window.QMobile.render("report") : "";
-      },
+      /* شاشات صيانة الموبايل (mb) ما عندهاش وحدة تنفيذ أصلًا — QMobile
+         بتاعة جداول الموبايل ومفيهاش render. بديل صريح بدل TypeError/فراغ. */
+      mb: function () { return mbUnavailable("استلام جهاز"); },
+      "mb-board": function () { return mbUnavailable("تذاكر الإصلاح"); },
+      "mb-parts": function () { return mbUnavailable("القطع والمخزون"); },
+      "mb-report": function () { return mbUnavailable("تقارير المحل"); },
       ngr: function () {
         return window.QCarpentry ? window.QCarpentry.render("new") : "";
       },
@@ -3253,7 +3466,7 @@
         return X("setup");
       },
       orders: function () {
-        var i = t.orders.slice(-120).reverse(),
+        var i = (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).slice(-120).reverse(),
           n = i.reduce(function (t, i) {
             return t + i.total;
           }, 0);
@@ -3264,7 +3477,7 @@
             '<button class="btn" onclick="window.QIO&&window.QIO.exportAll()">تصدير اكسل</button><button class="btn" onclick="window.QIO&&window.QIO.print()">اطبع / PDF</button><button class="btn primary" onclick="window.__qarar2.go(&quot;cashier&quot;)">طلب جديد</button>',
           ) +
           '<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
-          A("طلبات معروضة", s(i.length), "آخر 120 حركة") +
+          A("فواتير معروضة", s(i.length), "آخر 120 فاتورة بيع") +
           A("قيمتها", r(n), "قبل التحصيل") +
           A(
             "مدفوع",
@@ -3302,7 +3515,7 @@
           ) +
           '</div><div class="panel"><div class="panel-head"><h2>سجل الطلبات</h2><div class="spacer"></div><span class="chip">' +
           s(i.length) +
-          ' صف</span></div><div class="tbl-wrap"><table><thead><tr><th>رقم الطلب</th><th>التاريخ</th><th>العميل</th><th>الصنف</th><th>كمية</th><th>القيمة</th><th>التكلفة</th><th>هامش</th><th>الحالة</th><th>استحقاق</th></tr></thead><tbody>' +
+          ' صف</span></div><div class="tbl-wrap"><table><thead><tr><th>رقم الطلب</th><th>التاريخ</th><th>العميل</th><th>الصنف</th><th>كمية</th><th>القيمة</th><th>التكلفة</th><th>هامش</th><th>الحالة</th><th>المتبقي</th></tr></thead><tbody>' +
           i
             .map(function (t) {
               var i = t.total
@@ -3336,7 +3549,7 @@
                 '">' +
                 o(t.status) +
                 '</span></td><td class="num" style="color:var(--dim)">' +
-                o(t.due ? window.QAr.date(t.due) : "—") +
+                (t.due > 0 ? r(t.due) : "—") +
                 "</td></tr>"
               );
             })
@@ -3362,8 +3575,8 @@
           p,
           u,
           v,
-          w = qNormItems(t).sort(function (t, i) {
-            return (t.days == null ? 1e9 : t.days) - (i.days == null ? 1e9 : i.days);
+          w = t.items.slice().sort(function (t, i) {
+            return t.days - i.days;
           });
         return (
           L(
@@ -3382,7 +3595,7 @@
                مفيش ليه تغطية أصلًا، ولو دخل المتوسط بيرفع رقم مش حقيقي */
             var cov = w
               .filter(function (x) {
-                var d = x.daily;
+                var d = x.dailyCalc != null ? x.dailyCalc : x.daily;
                 return typeof d === "number" && isFinite(d) && d > 0;
               })
               .map(function (x) { return x.days; })
@@ -3396,7 +3609,7 @@
               cov.length ? "على " + cov.length + " صنف ليه مبيعات" : "مفيش مبيعات متسجلة لسه",
             );
           })() +
-          '</div><div class="panel"><div class="panel-head"><h2>أصناف مرتبة بالتغطية</h2><div class="spacer"></div><span class="chip">أقل تغطية الأول</span></div><div class="tbl-wrap"><table><thead><tr><th>الكود</th><th>الصنف</th><th>الفئة</th><th>المخزون</th><th>بيع/يوم</th><th>تغطية</th><th></th><th>تكلفة</th><th>سعر</th><th>مورد</th></tr></thead><tbody>' +
+          '</div><div class="panel"><div class="panel-head"><h2>أصناف مرتبة بالتغطية</h2><div class="spacer"></div><span class="chip">أقل تغطية الأول</span></div><div class="tbl-wrap"><table><thead><tr><th>الصنف</th><th>الكود</th><th>الفئة</th><th>المخزون</th><th>بيع/يوم</th><th>تغطية</th><th></th><th>تكلفة</th><th>سعر</th><th>مورد</th><th></th></tr></thead><tbody>' +
           w
             .map(function (t) {
               var i = Math.max(
@@ -3405,9 +3618,7 @@
                 ),
                 n = t.days < 7 ? "bad" : t.days < 14 ? "warn" : "ok";
               return (
-                '<tr><td class="num mono" style="font-size:11px">' +
-                o(t.id) +
-                "</td><td>" +
+                '<tr><td style="font-weight:700">' +
                 o(t.name) +
                 (t.extra && Object.keys(t.extra).length
                   ? '<div style="font-size:10.5px;color:var(--dim)">' +
@@ -3418,6 +3629,8 @@
                       .join(" · ") +
                     "</div>"
                   : "") +
+                '</td><td class="num mono" style="font-size:11px;color:var(--muted)">' +
+                o(t.id) +
                 '</td><td style="color:var(--muted)">' +
                 o(t.cat) +
                 '</td><td class="num">' +
@@ -3425,11 +3638,11 @@
                 '<span style="font-size:10px;color:var(--dim)"> ' +
                 o(t.unit || "") +
                 '</span></td><td class="num">' +
-                (t.daily == null ? "—" : Math.round(t.daily * 100) / 100) +
+                (t.dailyCalc != null ? t.dailyCalc : t.daily) +
                 '</td><td class="num"><span class="tag ' +
                 n +
                 '">' +
-                (t.days == null || t.days > 200 ? "—" : t.days + " يوم") +
+                (t.days > 200 ? "—" : t.days + " يوم") +
                 '</span></td><td><div class="bar' +
                 (t.days < 7 ? " gold" : "") +
                 '"><i style="width:' +
@@ -3440,115 +3653,109 @@
                 r(t.price) +
                 '</td><td style="color:var(--muted)">' +
                 o(t.supplier) +
-                "</td></tr>"
+                '</td><td><button type="button" class="btn sm ghost" data-id="' + o(t.id) +
+                '" aria-label="تعديل صنف ' + o(t.name) +
+                '" onclick="try{sessionStorage.setItem(\'qarar.editItemId\',this.dataset.id)}catch(e){};window.__qarar2&&window.__qarar2.go(\'items-pro\')">✎ تعديل</button></td></tr>'
               );
             })
             .join("") +
           "</tbody></table></div></div>" +
-          ((p = w
-            .map(function (t) {
-              /* المجهول مايتقريش «تمام»: معدل البيع أو المهلة لو مش معروفين الحالة «محتاج بيانات» */
-              var known = t.rateKnown && t.leadKnown && t.daily > 0,
-                i = known ? Math.round(t.daily * (t.lead + 7)) : null,
-                n = known ? Math.max(0, Math.round(t.daily * (t.lead + 14)) - t.stock) : null,
-                e = !known
-                  ? "محتاج بيانات"
-                  : t.stock <= 0
-                    ? "خلص من المخزون"
-                    : t.stock <= t.daily * t.lead
-                      ? "اطلب دلوقتي"
-                      : t.stock <= i
-                        ? "قرب يخلص"
-                        : "تمام";
-              return {
-                i: t,
-                point: i,
-                orderQty: n,
-                cost: n == null ? null : n * t.cost,
-                state: e,
-              };
-            })
-            .sort(function (t, i) {
-              var a = t.point == null ? 1e9 : t.i.stock - t.point,
-                b = i.point == null ? 1e9 : i.i.stock - i.point;
-              return a - b;
-            })),
+          ((p = (function () {
+            /* حاسبة إعادة طلب موصولة: بيع/يوم آخر 30 يوم من الفواتير ناقص
+               المرتجع، مدة توريد من الصنف/المورد، سقف صلاحية، وسقف كاش مؤكد
+               من الخزنة. بيانات ناقصة = حالة صريحة، عمرها ما تبقى «تمام». */
+            var budget = i && i.cashKnown ? Math.max(0, Math.round(i.cash)) : null;
+            var rows = t.items.map(function (it) {
+              var daily = it.dailyCalc != null ? it.dailyCalc : (Number(it.daily) || 0);
+              var lead = it.leadCalc !== undefined ? it.leadCalc : (it.lead == null || it.lead === "" ? null : Number(it.lead));
+              var stock = Number(it.stock) || 0, unitCost = Number(it.cost) || 0;
+              var missing = [];
+              if (!(daily > 0)) missing.push("مبيعات آخر 30 يوم");
+              if (lead == null || !isFinite(lead)) missing.push("مدة التوريد (صنف/مورد)");
+              var point = missing.length ? null : Math.round(daily * lead + 7 * daily);
+              var need = missing.length ? 0 : Math.max(0, Math.ceil(daily * (lead + 14)) - stock);
+              var qty0 = need, notes = [];
+              var exp = it.expiryDaysCalc !== undefined ? it.expiryDaysCalc : (typeof it.expiry === "number" ? it.expiry : null);
+              if (!missing.length && exp != null && need > 0) {
+                var sellable = Math.floor(daily * Math.max(0, exp));
+                /* سقف DIOS الموحد: يتباع في نافذة الصلاحية ناقص مخزون؛
+                   لا خصم lead مرة تانية حتى لا تخالف الحاسبة الذهبية 18. */
+                var cap = Math.max(0, sellable - stock);
+                if (cap < qty0) { qty0 = cap; notes.push("سقف صلاحية: يتباع ~" + sellable + " قبل انتهاء " + exp + " يوم"); }
+              }
+              var state, cls;
+              if (stock <= 0 && missing.length) { state = "نفد — بيانات ناقصة"; cls = "bad"; }
+              else if (stock <= 0) { state = "نفد — اطلب دلوقتي"; cls = "bad"; }
+              else if (missing.length) { state = "بيانات ناقصة"; cls = "warn"; }
+              else if (stock <= daily * lead) { state = "اطلب دلوقتي"; cls = "bad"; }
+              else if (stock <= point) { state = "قرب يخلص"; cls = "warn"; }
+              else { state = "تمام"; cls = "ok"; }
+              if (missing.length) notes.push("ناقص: " + missing.join(" + ") + " — كمّلها من تعديل الصنف/المورد أو سجّل مبيعات");
+              return { i: it, daily: daily, lead: lead, leadSource: it.leadSource || "", stock: stock,
+                point: point, need: need, qty0: qty0, orderQty: qty0, unitCost: unitCost,
+                cost: 0, state: state, cls: cls, missing: missing, notes: notes, exp: exp,
+                urgency: cls === "bad" ? 0 : cls === "warn" ? 1 : 2 };
+            }).sort(function (a, b) {
+              return a.urgency - b.urgency || (a.stock - (a.point || 0)) - (b.stock - (b.point || 0));
+            });
+            var rem = budget;
+            rows.forEach(function (row) {
+              if (budget != null && row.qty0 > 0) {
+                var afford = row.unitCost > 0 ? Math.floor(rem / row.unitCost) : row.qty0;
+                if (afford < row.qty0) { row.orderQty = Math.max(0, afford); row.notes.push("سقف ميزانية: الكاش المؤكد يكفي " + row.orderQty + " من " + row.qty0); }
+                rem -= row.orderQty * row.unitCost;
+              }
+              row.cost = row.orderQty * row.unitCost;
+            });
+            rows.budget = budget; rows.remaining = rem;
+            rows.needCost = rows.reduce(function (a, x) { return a + x.qty0 * x.unitCost; }, 0);
+            rows.missingCount = rows.filter(function (x) { return x.missing.length; }).length;
+            return rows;
+          })()),
           (u = p.filter(function (t) {
-            return "اطلب دلوقتي" === t.state || "خلص من المخزون" === t.state;
+            return t.cls !== "ok" && t.orderQty > 0;
           })),
-          (window.__qBuyNoRowsWhy = p.filter(function (t) { return t.state === "محتاج بيانات"; }).length ? "missing" : "covered"),
-          (window.__qBuyRows = p
-            .filter(function (t) { return t.orderQty > 0; })
-            .map(function (t) {
-              return { name: t.i.name, need: t.orderQty, cost: t.i.cost, stock: t.i.stock,
-                daily: t.i.daily, margin: Math.max(0, (t.i.price || 0) - (t.i.cost || 0)), state: t.state };
-            })),
           (v = u.reduce(function (t, i) {
             return t + i.cost;
           }, 0)),
-          '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>حاسبة إعادة الطلب</h2><div class="spacer"></div><span class="chip">مخزون أمان 7 أيام</span><span class="tag ' +
-            (u.length ? "bad" : "ok") +
+          '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>حاسبة إعادة الطلب</h2><div class="spacer"></div><span class="chip">بيع/يوم: آخر 30 يوم ناقص مرتجع</span><span class="chip">أمان 7 أيام</span><span class="tag ' +
+            (u.length ? "bad" : p.missingCount ? "warn" : "ok") +
             '">' +
             s(u.length) +
-            ' صنف محتاج طلب</span><span class="tag warn">تكلفة الطلب ' +
-            h(v) +
-            '</span></div>' +
-            (function () {
-              var noSup = w.filter(function (t) { return !String(t.supplier || "").trim(); }).length;
-              return noSup
-                ? '<div style="padding:10px 14px 0;font-size:12px;color:var(--muted)">' + s(noSup) +
-                  ' صنف من غير مورد — اربطهم عشان حاسبة إعادة الطلب تشتغل (حقل «المورد» في نموذج الصنف).</div>'
-                : '';
-            })() +
-            '<div class="tbl-wrap"><table><thead><tr><th>الصنف</th><th>المخزون</th><th>بيع/يوم</th><th>مدة التوريد</th><th>نقطة إعادة الطلب</th><th>الكمية المقترحة</th><th>تكلفة الطلب</th><th>الحالة</th></tr></thead><tbody>' +
-            p
-              .map(function (t) {
-                var i =
-                  "اطلب دلوقتي" === t.state || "خلص من المخزون" === t.state
-                    ? "bad"
-                    : "قرب يخلص" === t.state || "محتاج بيانات" === t.state
-                      ? "warn"
-                      : "ok";
-                return (
-                  "<tr><td>" +
-                  o(t.i.name) +
-                  '</td><td class="num">' +
-                  s(t.i.stock) +
-                  '</td><td class="num">' +
-                  (t.i.daily == null ? "—" : '<span title="مسحوب ' + (t.i.sold30 || 0) + ' وحدة في آخر 30 يوم = ' + (Math.round(t.i.daily * 1000) / 1000) + '/يوم">' + (Math.round(t.i.daily * 100) / 100) + '</span>') +
-                  '</td><td class="num">' +
-                  (t.i.leadKnown ? t.i.lead + " يوم" : '<span style="color:var(--dim)">اختار مورد</span>') +
-                  '</td><td class="num">' +
-                  (t.point == null ? "—" : s(t.point)) +
-                  '</td><td class="num"><b>' +
-                  (t.orderQty ? s(t.orderQty) : "—") +
-                  '</b></td><td class="num">' +
-                  (t.cost ? r(t.cost) : "—") +
-                  '</td><td><span class="tag ' +
-                  i +
-                  '">' +
-                  t.state +
-                  "</span></td></tr>"
-                );
-              })
-              .join("") +
-            '</tbody></table></div><div style="padding:0 14px 14px;color:var(--dim);font-size:11.5px">نقطة إعادة الطلب = (بيع/يوم × مدة التوريد) + مخزون أمان 7 أيام. الكمية المقترحة تغطي مدة التوريد + 14 يوم. اللي مكتوب جنبه «محتاج بيانات» ناقصه معدل بيع أو مورد بمهلة — مش «تمام».</div>' +
-            '<div style="padding:0 14px 16px"><div class="fl">ميزانية الشراء (ج)</div>' +
-            '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
-            '<input class="input" id="qBuyBudget" type="number" min="0" step="100" value="" placeholder="اكتب الميزانية" style="width:190px" oninput="window.__qBuyAlloc&&window.__qBuyAlloc(this.value)">' +
-            '<span style="font-size:11.5px;color:var(--dim)">التوزيع بالأولوية: اللي خلص من المخزون الأول، وبعده الأسرع نفادًا</span></div>' +
-            '<div id="qBuyAlloc" style="margin-top:10px"></div></div></div>') +
-          ((n = w
+            ' صنف محتاج طلب</span>' +
+            (p.missingCount ? '<span class="tag warn">' + s(p.missingCount) + ' بيانات ناقصة</span>' : "") +
+            '<span class="tag warn">تكلفة مقترحة بعد الصلاحية/الميزانية ' + h(v) + '</span>' +
+            (p.budget != null
+              ? '<span class="tag ' + (p.remaining >= 0 ? "ok" : "bad") + '">كاش مؤكد ' + h(p.budget) + ' · متبقي بعد الشراء ' + h(p.remaining) + '</span>'
+              : '<span class="tag warn">الكاش غير مؤكد — التوصية توضيحية ومش قابلة اعتماد لحد ما الخزنة تتسجل</span>') +
+            '</div><div class="tbl-wrap"><table><thead><tr><th>الصنف</th><th>المخزون</th><th>بيع/يوم (30 يوم)</th><th>مدة التوريد</th><th>نقطة إعادة الطلب</th><th>الكمية المقترحة</th><th>تكلفة الطلب</th><th>الحالة والسبب</th></tr></thead><tbody>' +
+            p.map(function (t) {
+              return (
+                "<tr><td>" + o(t.i.name) +
+                '</td><td class="num">' + s(t.stock) +
+                '</td><td class="num">' + (t.daily > 0 ? t.daily : "0 — مفيش مبيعات") +
+                '</td><td class="num">' + (t.lead == null ? "ناقصة" : t.lead + " يوم" + (t.leadSource ? " (" + o(t.leadSource) + ")" : "")) +
+                '</td><td class="num">' + (t.point == null ? "—" : s(t.point)) +
+                '</td><td class="num"><b>' + (t.orderQty ? s(t.orderQty) : "—") + "</b>" +
+                (t.qty0 > t.orderQty ? '<div style="font-size:10.5px;color:var(--dim)">الاحتياج قبل الميزانية ' + s(t.qty0) + "</div>" : "") +
+                '</td><td class="num">' + (t.cost ? r(t.cost) : "—") +
+                '</td><td><span class="tag ' + t.cls + '">' + t.state + "</span>" +
+                (t.notes.length ? '<div style="font-size:10.5px;color:var(--dim);max-width:220px">' + o(t.notes.join(" · ")) + "</div>" : "") +
+                "</td></tr>"
+              );
+            }).join("") +
+            '</tbody></table></div><div style="padding:0 14px 14px;color:var(--dim);font-size:11.5px">نقطة إعادة الطلب = (بيع/يوم × مدة التوريد) + أمان 7 أيام، والكمية تغطي التوريد + 14 يوم ثم تتسقف بالصلاحية (اللي يتباع قبل الانتهاء) وبالكاش المؤكد من الخزنة بالأولوية. صفر مبيعات أو مدة توريد ناقصة = «بيانات ناقصة» مش «تمام»، ورصيد صفر = نفد. الاعتماد الفعلي من شاشة قرار الشراء/أمر الشراء بعد مراجعة السبب.</div></div>') +
+          ((n = t.items
             .filter(function (t) {
-              return t.expiryDays != null && t.expiryDays <= 14;
+              return "number" == typeof t.expiry && t.expiry <= 14;
             })
             .sort(function (t, i) {
-              return t.expiryDays - i.expiryDays;
+              return t.expiry - i.expiry;
             })),
           (e = n.map(function (t) {
-            var i = Math.min(t.stock, Math.round((t.daily || 0) * t.expiryDays)),
+            var i = Math.min(t.stock, Math.round((t.dailyCalc != null ? t.dailyCalc : t.daily) * t.expiry)),
               n = Math.max(0, t.stock - i),
-              e = t.expiryDays <= 3 ? 0.3 : t.expiryDays <= 7 ? 0.2 : 0.1;
+              e = t.expiry <= 3 ? 0.3 : t.expiry <= 7 ? 0.2 : 0.1;
             return {
               i: t,
               stuck: n,
@@ -3566,7 +3773,7 @@
           (c = e.reduce(function (t, i) {
             return t + i.stuck;
           }, 0)),
-          (l = w.filter(function (t) {
+          (l = t.items.filter(function (t) {
             return t.price < t.cost;
           })),
           '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>خصم ذكي قبل انتهاء الصلاحية</h2><div class="spacer"></div><span class="chip">' +
@@ -3587,7 +3794,7 @@
                       '</td><td class="num">' +
                       s(i.stock) +
                       '</td><td class="num">' +
-                      s(Math.min(i.stock, Math.round(i.daily * i.expiry))) +
+                      s(Math.min(i.stock, Math.round((i.dailyCalc != null ? i.dailyCalc : i.daily) * i.expiry))) +
                       '</td><td class="num"><b>' +
                       s(t.stuck) +
                       '</b></td><td class="num"><span class="tag ' +
@@ -3710,38 +3917,45 @@
           ' مورد</span></div><div class="tbl-wrap"><table><thead><tr><th>الكود</th><th>المورد</th><th>أصناف</th><th>مهلة</th><th>التزام (OTIF)</th><th></th><th>رصيد</th><th>تقييم</th><th></th></tr></thead><tbody>' +
           B()
             .map(function (t) {
-              var i = !t.items && !t.otif,
-                n = t.otif >= 90 ? "ok" : t.otif >= 80 ? "warn" : "bad";
+              var otif = Number(t.otif),
+                hasOtif = t.otif != null && t.otif !== '' && isFinite(otif),
+                i = !hasOtif,
+                n = otif >= 90 ? "ok" : otif >= 80 ? "warn" : "bad";
               return (
                 '<tr><td class="num mono" style="font-size:11px">' +
                 o(t.id) +
                 "</td><td>" +
                 o(t.name) +
                 '</td><td class="num">' +
-                s(((window.QD && window.QD.load ? (window.QD.load().items || []) : [])).filter(function (x) { return String(x.supplier || "").trim() === String(t.name || "").trim(); }).length) +
+                s(t.items || 0) +
                 '</td><td class="num">' +
-                t.lead +
-                ' يوم</td><td class="num">' +
+                (isFinite(Number(t.lead)) && t.lead != null && t.lead !== '' ? Number(t.lead) + ' يوم' : '—') +
+                '</td><td class="num">' +
                 (i
                   ? '<span class="tag">لسه</span>'
-                  : '<span class="tag ' + n + '">' + t.otif + "٪</span>") +
+                  : '<span class="tag ' + n + '">' + otif + "٪</span>") +
                 "</td><td>" +
                 (i
                   ? '<span style="font-size:11px;color:var(--dim)">مفيش توريدات بعد</span>'
                   : '<div class="bar' +
-                    (t.otif >= 90 ? "" : " gold") +
+                    (otif >= 90 ? "" : " gold") +
                     '"><i style="width:' +
-                    t.otif +
+                    Math.max(0, Math.min(100, otif || 0)) +
                     '%"></i></div>') +
                 '</td><td class="num">' +
                 r(t.balance) +
                 '</td><td class="num">' +
                 (t.rating ? t.rating + " / 5" : "—") +
-                '</td><td><button class="btn sm ghost" data-sup-del="' + o(t.name) + '" title="احذف المورد">✕</button></td></tr>'
+                '</td><td><button type="button" class="btn sm ghost" data-sup-del="' + o(t.name) +
+                '" aria-label="احذف المورد ' + o(t.name) + '" title="احذف المورد" onclick="window.__qSupDel&&window.__qSupDel(this)">✕</button></td></tr>'
               );
             })
             .join("") +
-          "</tbody></table></div></div>"
+          "</tbody></table></div>" +
+          (B().length
+            ? ""
+            : '<div class="empty"><b>لسه مفيش موردين</b><p>ضيف أول مورد عشان مهل التوريد والالتزام والأرصدة تتحسب من بيانات حقيقية، أو استورد قايمتك من Excel.</p><button class="btn primary" onclick="window.__qNewSupplier&&window.__qNewSupplier()">ضيف أول مورد</button></div>') +
+          "</div>"
         );
       },
       money: function () {
@@ -4239,14 +4453,14 @@
           (t.team.length
             ? ""
             : '<tr><td colspan="6" style="color:var(--muted);font-size:12.5px">مفيش أعضاء مسجلين. أضف أعضاء المحل وأدوارهم من هنا.</td></tr>') +
-          '</tbody></table></div></div><div class="panel" style="margin-top:14px"><div class="panel-head"><h2>المزامنة</h2></div><div style="padding:14px;color:var(--muted);font-size:12.5px">الحسابات والبيانات على جهازك. فعّل المزامنة عشان تشتغل على أكتر من جهاز — ولو مش فعّلتها، مفيش حاجة بتطلع من الجهاز.</div></div>'
+          '</tbody></table></div></div><div class="panel" style="margin-top:14px"><div class="panel-head"><h2>المزامنة</h2></div><div style="padding:14px;color:var(--muted);font-size:12.5px">الحساب وكلمة السر على الجهاز ده. بيانات المحل محلية افتراضيًا، والمزامنة بين الأجهزة اختيارية وبتتفعّل من شاشة «المزامنة والسحابة» — لو مش مفعّلها، مفيش حاجة بتخرج من الجهاز.</div></div>'
         );
       },
       analytics: function () {
         return (
           (function () {
             var n = {};
-            t.orders.forEach(function (i) {
+            (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).forEach(function (i) {
               var e = t.items.filter(function (t) {
                   return t.id === i.itemId;
                 })[0],
@@ -4279,37 +4493,37 @@
             return (
               L(
                 "التحليلات",
-                "توزيع المبيعات على الفئات — محسوب من الطلبات المسجلة",
+                "توزيع المبيعات على الفئات — محسوب من فواتير البيع المسجلة",
                 "",
               ) +
               '<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
               A(
                 "إجمالي المبيعات",
                 r(
-                  t.orders.reduce(function (t, i) {
+                  (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).reduce(function (t, i) {
                     return t + i.total;
                   }, 0),
                 ),
-                s(t.orders.length) + " طلب",
+                s((window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).length) + " فاتورة",
               ) +
-              A("الهامش", t.orders.length ? d(i.margin) : "—", t.orders.length ? "بعد تكلفة البضاعة" : "مفيش مبيعات مسجلة") +
+              A("الهامش", (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).length ? d(i.margin) : "—", (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).length ? "بعد تكلفة البضاعة" : "مفيش مبيعات مسجلة") +
               A(
                 "متوسط الطلب",
-                t.orders.length
+                (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).length
                   ? r(
-                      t.orders.reduce(function (t, i) {
+                      (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).reduce(function (t, i) {
                         return t + i.total;
-                      }, 0) / t.orders.length,
+                      }, 0) / (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).length,
                     )
                   : "—",
-                t.orders.length ? "لكل طلب" : "مفيش طلبات مسجلة",
+                (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).length ? "لكل فاتورة" : "مفيش مبيعات مسجلة",
               ) +
               A("فئات", s(Object.keys(n).length), "في الكتالوج") +
               '</div><div class="panel"><div class="panel-head"><h2>المبيعات بالفئة</h2></div>' +
               (c || '<div style="padding:16px 14px;color:var(--muted);font-size:12.5px">مفيش مبيعات مسجلة بالفئة لسه. أول ما تسجّل طلبات هتتوزّع هنا على الفئات.</div>') +
               "</div>" +
               (function () {
-                var i = t.orders.filter(function (t) {
+                var i = (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).filter(function (t) {
                     return t.time && /^\d{1,2}:/.test(t.time);
                   }),
                   n = new Array(24).fill(0);
@@ -4318,7 +4532,7 @@
                   i >= 0 && i < 24 && (n[i] += t.total);
                 });
                 var e = [0, 0, 0, 0, 0, 0, 0];
-                t.orders.forEach(function (t) {
+                (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).forEach(function (t) {
                   var i = new Date(t.date + "T00:00:00");
                   isNaN(i) || (e[i.getDay()] += t.total);
                 });
@@ -4391,7 +4605,7 @@
               })() +
               (function () {
                 var i = {};
-                t.orders.forEach(function (t) {
+                (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).forEach(function (t) {
                   t.seller && (i[t.seller] = (i[t.seller] || 0) + t.total);
                 });
                 var n = Object.keys(i),
@@ -4434,7 +4648,7 @@
               })() +
               (function () {
                 var i = {};
-                t.orders.forEach(function (t) {
+                (window.QD && window.QD.salesRows ? window.QD.salesRows(t) : t.orders).forEach(function (t) {
                   var n = t.branch || "غير محدد",
                     e = i[n] || (i[n] = { rev: 0, cost: 0, n: 0 });
                   ((e.rev += t.total), (e.cost += t.cost || 0), e.n++);
@@ -4857,6 +5071,9 @@
       mytasks: function () {
         return window.QTeam ? window.QTeam.viewMine() : "";
       },
+      staffhub: function () {
+        return window.QStaffUI ? window.QStaffUI.view() : "";
+      },
     },
     it = {
       growth: "خطط النمو الشهرية",
@@ -4881,11 +5098,20 @@
     })(m[t] || "", i, n);
   }
   function et(r) {
+    /* alias موثق لمكرر منخفض الخطر: nlu سطح تجريبي لنفس مساعد الكلام */
+    if ("nlu" === r) r = "assistant";
     (0 === r.indexOf("gtype:") &&
       ((window.__gtype = r.slice(6)), (r = "gtype")),
       0 === r.indexOf("expenses:") &&
         ((window.__expType = r.slice(9)), (r = "expenses")),
       tt[r] || EXTRA[r] || "settings" === r || (r = "hub"));
+    window.__lastRoute = r; /* من أول التنقل: شاشات بترندر نفسها/كسولة ما تسيبش route قديم */
+    if (!qsrRendering) { qsrPending = false; qsrChain = 0; }
+    /* كل تنقّل بيقرا البيانات من جديد — اللوحة ماتفضلش على أرقام قبل آخر فاتورة */
+    try { (t = window.QD.load()), (i = window.QD.metrics(t)); } catch (e2) {}
+    /* شارة المرتجعات المعلّقة تتحدث مع كل تنقّل (وفتح التطبيق وتبديل
+       الحساب بيوصلوا هنا عبر et) — قراءة عدد بس، بلا استكمال ولا كتابة */
+    try { pendingRetChip(); } catch (e2) {}
     if (!permOK(r)) {
       try { window.QUI && window.QUI.closeAll && window.QUI.closeAll(); } catch (t) {}
       e.route = "denied";
@@ -4912,9 +5138,12 @@
       }
     } catch (t) {}
     a("crumb").innerHTML =
-      "<span>قرار</span> / <b>" + o(m[r] || "نظرة عامة") + "</b>";
+      "<span>قرار</span> / <b>" +
+      o(m[r] || (EXTRA[r] && EXTRA[r].label) || "نظرة عامة") +
+      "</b>";
     try {
-      ("teamtasks" === r && window.QTeam && setTimeout(window.QTeam.bind, 30),
+      ("staffhub" === r && window.QStaffUI && setTimeout(window.QStaffUI.bind, 30),
+        "teamtasks" === r && window.QTeam && setTimeout(window.QTeam.bind, 30),
         "mytasks" === r &&
           window.QTeam &&
           setTimeout(window.QTeam.bindMine, 30));
@@ -4934,11 +5163,19 @@
       );
     if ("settings" === r) a("view").innerHTML = Y(window.QAuth.session());
     else {
-      var _ownHtml = tt[r]
-        ? tt[r]()
-        : EXTRA[r] && EXTRA[r].render
-          ? EXTRA[r].render()
-          : "";
+      var _ownHtml;
+      try {
+        _ownHtml = tt[r]
+          ? tt[r]()
+          : EXTRA[r] && EXTRA[r].render
+            ? EXTRA[r].render()
+            : "";
+      } catch (_renderErr) {
+        _ownHtml = missingPanel(m[r] || "الشاشة دي", "حصل خطأ أثناء فتح الشاشة دي فوقفناها بدل ما نسيبها فاضية. بياناتك زي ما هي — جرّب تاني، ولو اتكرر ابعت للدعم اسم الشاشة.");
+        try { console.error("[qarar] render failed:", r, _renderErr); } catch (_e) {}
+      }
+      if ("string" == typeof _ownHtml && !_ownHtml.trim() && "hub" !== r)
+        _ownHtml = missingPanel(m[r] || (EXTRA[r] && EXTRA[r].label) || "الشاشة دي");
       if ("string" == typeof _ownHtml) a("view").innerHTML = _ownHtml;
     }
     try {
@@ -4949,22 +5186,17 @@
         var t = document.getElementById("stOpen");
         t &&
           (t.onclick = function () {
-            window.QQuick.wizard(1);
+            /* إعداد واحد بس: «ابدأ من هنا» بتفتح معالج إعداد المحل، مش معالج تاني */
+            window.QSetup && window.QSetup.open(window.QAuth && window.QAuth.session());
           });
       }, 80),
-      window.QQuick &&
-        window.QStore &&
-        !window.QStore.kv("wizard.done") &&
-        setTimeout(function () {
-          try {
-            (window.QQuick.wizard(1), window.QStore.setKv("wizard.done", "1"));
-          } catch (t) {}
-        }, 500),
+      /* مفيش نافذة إعداد بتفتح لوحدها فوق الشاشات — الإعداد الواحد هو QSetup وبيفتح مرة عند الحاجة */
       "hub" === r &&
         window.QBrain &&
         (a("view").insertAdjacentHTML("beforeend", window.QBrain.panel()),
         window.QBrain.bind()),
       "subscription" === r && window.QSub && window.QSub.bind(),
+      "subscription" === r && window.QManualPay && window.QManualPay.bind(),
       "extras" === r && window.QExtras && window.QExtras.bind(),
       "settings" === r && window.QTheme && window.QTheme.bind(),
       "settings" === r &&
@@ -5002,7 +5234,7 @@
       0 === r.indexOf("rest") && window.QRest && window.QRest.bind(),
       0 === r.indexOf("wear") && window.QWear && window.QWear.bind(),
       0 === r.indexOf("ws") && window.QWorkshop && window.QWorkshop.bind(),
-      0 === r.indexOf("mb") && window.QMobile && window.QMobile.bind(),
+      0 === r.indexOf("mb") && window.QMobile && window.QMobile.bind && window.QMobile.bind(),
       0 === r.indexOf("dv") && window.QDevices && window.QDevices.bind(),
       0 === r.indexOf("ngr") && window.QCarpentry && window.QCarpentry.bind(),
       "brain" === r && window.QBrainMath && window.QBrainMath.bind(),
@@ -5258,21 +5490,17 @@
                 );
               })
               .join("") +
-            '</select></label></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><label><div class="fl">المورد (اختياري)</div><select class="input" id="niSup">' +
-            '<option value="">من غير مورد</option>' +
+            '</select></label></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><label><div class="fl">المورد (اختياري)</div><input class="input" id="niSup" placeholder="' +
+            o(a[0] || "") +
+            '" list="niSupList"><datalist id="niSupList">' +
             a
               .map(function (t) {
-                return '<option value="' + o(t) + '"' + (d && String(d.sup || "") === String(t) ? " selected" : "") + '>' + o(t) + '</option>';
+                return '<option value="' + o(t) + '"></option>';
               })
               .join("") +
-            '</select>' +
-            (a.length
-              ? '<div style="font-size:11.5px;color:var(--dim);margin-top:4px">مهلة التوريد بتتقرا من ملف المورد اللي تختاره هنا.</div>'
-              : '<div style="font-size:11.5px;color:var(--dim);margin-top:4px">مفيش موردين مسجلين — سجّل الموردين من شاشة الموردين الأول، وبعدها مهلة التوريد هتتحسب لوحدها.</div>') +
-            "</label></div>" +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><label><div class="fl">تاريخ الصلاحية (اختياري)</div><input class="input" id="niExp" type="date" value="' +
-            o(d && d.ex ? d.ex : "") +
-            '"></label><div style="font-size:11.5px;color:var(--dim);align-self:end;padding-bottom:8px">بيستخدم في «قرب ينتهي» وفي منع شراء اللي هيخلص قبل ما يتباع.</div></div>' +
+            "</datalist></label></div>" +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><label><div class="fl">تاريخ الصلاحية (اختياري)</div><input class="input" id="niExp" type="date"></label>' +
+            '<div style="font-size:11.5px;color:var(--dim);align-self:end;padding-bottom:8px">بيستخدم في «قرب ينتهي» وفي منع شراء اللي هيخلص قبل ما يتباع. المورد اختياري واسم «مش في القايمة» بيتخزن زي ما هو.</div></div>' +
             (function () {
               var t = null;
               try {
@@ -5515,7 +5743,7 @@
               return (e.msg("الصنف مش موجود", !0), !1);
             var c = d - o.stock;
             ((o.stock = d),
-              (o.days = o.daily > 0 ? Math.round(d / o.daily) : 999),
+              (o.days = (o.dailyCalc != null ? o.dailyCalc : o.daily) > 0 ? Math.round(d / (o.dailyCalc != null ? o.dailyCalc : o.daily)) : 999),
               QD.save(t));
             try {
               i = QD.metrics(t);
@@ -5719,11 +5947,18 @@
         }, 0));
     }),
     (window.__qarar2 = { go: et }),
-    (window.QShellRefresh = function () {
+    (window.QShellRefresh = function (opts) {
+      /* wave5: قبل كده كانت بتحدّث التنقّل بس والشاشة تفضل قديمة.
+         دلوقتي إعادة رسم آمنة لنفس الـroute (مسودة/تركيز/سكرول محفوظة،
+         مودال مفتوح = تأجيل) بعد تجميع قصير يلمّ كتابات العملية الواحدة. */
       try {
         ((t = window.QD.load()), (i = window.QD.metrics(t)), _());
       } catch (t) {}
+      try { pendingRetChip(); } catch (t) {}
+      qsrSchedule({ force: true, delay: opts && opts.delay != null ? opts.delay : 30 });
+      return true;
     }),
+    (window.QShellRefreshNow = function () { return qsrDoRefresh(true); }),
     (window.__sideOpen = at),
     (window.__sideClose = st),
     window.addEventListener("popstate", function () {
@@ -5741,7 +5976,9 @@
           : t.target.closest("#sideClose") || t.target.closest("#sideBackdrop")
             ? st(!1)
             : t.target.closest("#btnOut") &&
-              (window.QAuth.clear(),
+              (st(!1),
+              clearAccountDom(),
+              window.QAuth.clear(),
               window.QIDs && window.QIDs.clear(),
               window.QAuth.showAuth());
     }),
@@ -5755,9 +5992,6 @@
       go: function (t) {
         et(t);
       },
-      /* هل الدور الحالي مسموح له يفتح الشاشة دي؟ (نفس جدول صلاحيات المسارات) */
-      canOpen: function (t) { return permOK(t); },
-      routePerms: ROUTE_PERM,
       registerScreen: function (id, opt) {
         opt = opt || {};
         if (!id) return false;
@@ -5767,12 +6001,24 @@
           group: String(opt.group || "أدوات"),
           icon: opt.icon || "tools",
           when: typeof opt.when === "function" ? opt.when : null,
+          perm: opt.perm || null,
           render: typeof opt.render === "function" ? opt.render : function () { return ""; }
         };
         try { _(); } catch (e) {}
         return true;
       },
       screens: function () { return Object.keys(EXTRA); },
+      refresh: function (opts) { return window.QShellRefresh(opts); },
+      refreshNow: function () { return qsrDoRefresh(true); },
+      refreshState: function () {
+        return { pending: qsrPending, rendering: qsrRendering,
+          chain: qsrChain, count: qsrCount, modal: qsrModalOpen() };
+      },
+      _routePerms: ROUTE_PERM,
+      _permOK: permOK,
+      /* أسماء Origin لنفس جدول الصلاحيات */
+      canOpen: function (t) { return permOK(t); },
+      routePerms: ROUTE_PERM,
       catHint: W,
       unitFor: V,
       start: function (e) {
@@ -5916,6 +6162,7 @@
           (r = a("view")) &&
             window.QVerticals &&
             (_(),
+            pendingRetChip(),
             (a("crumb").innerHTML = "<span>قرار</span> / <b>نوع النشاط</b>"),
             (r.innerHTML =
               '<div class="page-head"><div><h1>اختار نوع نشاطك</h1><div class="desc">التطبيق كله بيتبني على النشاط: الشاشات، الأصناف، الوحدات، والأسعار. اختاره مرة واحدة، وتقدر تغيّره بعدين من «بياناتي».</div></div></div><div class="panel"><div style="padding:14px">' +
@@ -5933,4 +6180,119 @@
             }));
       },
     }));
+  /* ===== تبديل حساب (qarar:account): إعادة رسم بعد التبديل =====
+     الوحدات بتصفّر ذاكرتها عند الحدث، بس اللي ما بيلمسش DOM كان بيسيب
+     محتوى/حقول فورم الحساب السابق باينة بصريًا تحت الحساب الجديد لحد
+     أول تنقّل. المسار الفعلي للدخول: auth بيطلق الحدث قبل setSession
+     وshowApp/start، وstart بيرسم hub (أو اختيار النشاط) — فإعادة الرسم
+     هنا لازمة لما التبديل يحصل والتطبيق ظاهر أصلًا، وممنوعة لما لسه
+     على شاشة الدخول عشان ما نقفلش معالج إعداد/ملخص فتحه start.
+     التنضيف فوري ومتزامن (مفيش لحظة يبان فيها السابق)، وإعادة رسم
+     المسار الحالي مؤجلة microtask: كل مستمعي الوحدات يصفّروا ذاكرتهم
+     الأول مهما كان ترتيب تحميل السكربتات، والجلسة الجديدة تكون
+     اتكتبت. عرض بس — مفيش أي كتابة بيانات هنا. */
+  var acctSwitchGen = 0;
+  function clearAccountDom() {
+    try {
+      window.QUI && window.QUI.closeAll && window.QUI.closeAll();
+    } catch (t) {}
+    try {
+      st(!0);
+    } catch (t) {}
+    try {
+      var qs = a("qsearch");
+      if (qs && qs.remove) qs.remove();
+    } catch (t) {}
+    /* كاميرا مسح مفتوحة لحظة التبديل (posVid/pdCamVideo/sp-camera):
+       أوقف tracks أي video معروض قبل مسح DOM — مسارات الإيقاف
+       الداخلية للوحدات (watcher الكاشير مثلًا) بتكمّل تنضيف حالتها.
+       كاميرا لسه بتتفتح (getUserMedia ما ردّش) مسؤولية وحدتها. */
+    try {
+      if (document.querySelectorAll)
+        Array.prototype.forEach.call(
+          document.querySelectorAll("video"),
+          function (v) {
+            try {
+              var s = v.srcObject;
+              if (s && s.getTracks)
+                s.getTracks().forEach(function (tr) {
+                  try {
+                    tr.stop();
+                  } catch (e) {}
+                });
+              v.srcObject = null;
+            } catch (e) {}
+          },
+        );
+    } catch (t) {}
+    try {
+      var view = a("view");
+      if (view) view.innerHTML = "";
+      var nav = a("navList");
+      if (nav) nav.innerHTML = "";
+    } catch (t) {}
+    try {
+      NAVQ = "";
+      var q = a("q");
+      if (q) q.value = "";
+      var ns = a("navSearch");
+      if (ns) ns.value = "";
+      var nsc = a("navSearchClear");
+      if (nsc && nsc.style) nsc.style.display = "none";
+    } catch (t) {}
+    /* هوية الشريط ما تفضلش باسم/إيميل السابق لو start ما حدّثهاش
+       (فرع اختيار النشاط ما بيكتبش whoName/whoMail/avatar) */
+    try {
+      ["whoName", "whoMail", "avatar"].forEach(function (id) {
+        var el = a(id);
+        if (el) el.textContent = "";
+      });
+    } catch (t) {}
+    /* عدد مرتجعات الحساب السابق المعلّقة ما يبانش تحت الجديد ولا على
+       شاشة الدخول — et اللي بعد التبديل/الدخول بيعيد قراءته من الحساب
+       الحالي وبيعرضه لو فيه */
+    try {
+      var chip = a("pendingRetChip");
+      if (chip) {
+        chip.style.display = "none";
+        chip.textContent = "";
+      }
+    } catch (t) {}
+  }
+  try {
+    window.addEventListener("qarar:account", function () {
+      var gen = ++acctSwitchGen;
+      var app = null;
+      try {
+        app = a("app");
+      } catch (t) {}
+      var appVisible = !(
+        app &&
+        app.classList &&
+        app.classList.contains("hidden")
+      );
+      clearAccountDom();
+      if (!appVisible) return; /* دخول جديد: start() هو اللي هيرسم */
+      var defer =
+        window.queueMicrotask ||
+        function (f) {
+          setTimeout(f, 0);
+        };
+      defer(function () {
+        if (gen !== acctSwitchGen) return; /* تبديلة أحدث سبقتنا */
+        try {
+          var app2 = a("app");
+          if (app2 && app2.classList && app2.classList.contains("hidden"))
+            return;
+        } catch (t) {}
+        try {
+          et(e.route || "hub");
+        } catch (t) {
+          try {
+            et("hub");
+          } catch (e2) {}
+        }
+      });
+    });
+  } catch (t) {}
 })();

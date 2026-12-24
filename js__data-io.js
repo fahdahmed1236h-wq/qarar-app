@@ -52,7 +52,19 @@
     workdays: ['أيام', 'ايام', 'أيام العمل', 'days', 'workdays', 'schedule'],
     attDays: ['حضور', 'أيام الحضور', 'attendance', 'present', 'days present'],
     deduction: ['خصم', 'خصومات', 'deduction', 'deductions', 'penalty'],
-    loan: ['سلف', 'سلفة', 'سلفة', 'loan', 'advance', 'advances']
+    loan: ['سلف', 'سلفة', 'سلفة', 'loan', 'advance', 'advances'],
+    price: ['سعر', 'السعر', 'سعر البيع', 'بيع', 'price', 'sell'],
+    cost: ['تكلفة', 'التكلفة', 'شراء', 'سعر الشراء', 'cost', 'buy'],
+    stock: ['كمية', 'الكمية', 'مخزون', 'المخزون', 'رصيد المخزون', 'stock', 'qty', 'quantity'],
+    cat: ['فئة', 'الفئة', 'تصنيف', 'قسم', 'category', 'cat'],
+    supplier: ['مورد', 'المورد', 'supplier'],
+    barcode: ['باركود', 'الباركود', 'barcode', 'code'],
+    daily: ['بيع/يوم', 'بيع يومي', 'معدل البيع', 'daily'],
+    lead: ['مهلة', 'مهلة التوريد', 'توريد', 'lead'],
+    expiry: ['صلاحية', 'أيام الصلاحية', 'انتهاء', 'expiry'],
+    due: ['مستحق', 'المستحق', 'دين', 'due', 'debt'],
+    balance: ['رصيد', 'الرصيد', 'balance'],
+    amount: ['مبلغ', 'المبلغ', 'قيمة', 'amount', 'value']
   };
 
   /* تطبيع النص العربي: نشيل التشكيل والهمزات والمسافات الزيادة */
@@ -84,7 +96,8 @@
   function downloadTemplate(type) {
     if (window.QSec && !window.QSec.can('export')) { alert('التصدير والطباعة محتاجين صلاحية «تصدير وطباعة» — كلّم المالك.'); return; }
 
-    var t = TYPES[type]; if (!t || !window.XLSX) return false;
+    var t = TYPES[type]; if (!t) return false;
+    if (!window.XLSX) { window.QEnsureXLSX().then(function () { downloadTemplate(type); }).catch(function () { alert('مقدرناش نحمّل مكتبة إكسل — جرّب CSV أو اتأكد من النت أول مرة.'); }); return false; }
     var head = t.fields.map(function (f) { return f[1]; });
     var ws = XLSX.utils.aoa_to_sheet([head, t.sample]);
     ws['!cols'] = head.map(function () { return { wch: 20 }; });
@@ -98,7 +111,7 @@
   function exportAll() {
     if (window.QSec && !window.QSec.can('export')) { alert('التصدير والطباعة محتاجين صلاحية «تصدير وطباعة» — كلّم المالك.'); return; }
 
-    if (!window.XLSX) return false;
+    if (!window.XLSX) { window.QEnsureXLSX().then(function () { exportAll(); }).catch(function () { alert('مقدرناش نحمّل مكتبة إكسل — جرّب CSV أو اتأكد من النت أول مرة.'); }); return false; }
     var D = window.QD.load();
     var wb = XLSX.utils.book_new();
     function add(name, rows, head) {
@@ -160,13 +173,27 @@
       '<input type="file" id="impFile" accept=".xlsx,.xls,.csv" style="display:none">' +
       '<button class="btn primary" id="impPick">اختار ملف إكسل أو CSV</button>' +
       '<span id="impName" style="font-size:12px;color:var(--text-2)">مفيش ملف</span></div>' +
+      '<div style="margin-bottom:12px"><div style="font-size:12px;color:var(--text-2);margin-bottom:6px">أو الصق من إكسل مباشرة (انسخ الصفوف والصقها هنا):</div>' +
+      '<textarea id="impPaste" rows="4" placeholder="الصنف&#9;التكلفة&#9;السعر&#9;الكمية" style="width:100%;background:var(--surface-2);border:1px solid var(--border-strong);border-radius:10px;padding:10px;color:var(--text);font:inherit;font-size:16px"></textarea>' +
+      '<button class="btn" id="impPasteGo" style="margin-top:8px">راجع الملصوق قبل الحفظ</button></div>' +
       '<div id="impPreview"></div>';
     $('impPick').onclick = function () { $('impFile').click(); };
+    $('impPasteGo').onclick = function () {
+      if (!window.QDecision) return;
+      var parsed = window.QDecision.parsePaste($('impPaste').value);
+      if (parsed.errors.length) { $('impPreview').innerHTML = '<div class="tag bad">' + esc(parsed.errors[0]) + '</div>'; return; }
+      state.head = parsed.head; state.rows = parsed.rows; state.map = {};
+      t.fields.forEach(function (f) { state.map[f[0]] = guessCol(state.head, f[0]); });
+      /* من غير رأس واضح: ترتيب القالب نفسه (اسم، سعر، كمية...) كتخمين أخير يتراجع في المعاينة */
+      if (state.map.name < 0) t.fields.forEach(function (f, i) { if (i < state.head.length) state.map[f[0]] = i; });
+      $('impName').textContent = 'بيانات ملصوقة · ' + state.rows.length + ' صف';
+      preview();
+    };
     $('impFile').onchange = function (e) {
       var f = e.target.files && e.target.files[0]; if (!f) return;
       $('impName').textContent = f.name + ' · ' + Math.round(f.size / 1024) + 'KB';
       var fr = new FileReader();
-      fr.onload = function (ev) {
+      fr.onload = function (ev) { window.QEnsureXLSX().then(function () {
         try {
           var wb = null;
           var isCsv = /\.csv$/i.test(f.name || '');
@@ -196,6 +223,7 @@
           renderBody(); $('impName').textContent = f.name;
           preview();
         } catch (err) { $('impPreview').innerHTML = '<div class="tag bad">الملف مش مقروء: ' + esc(err.message) + '</div>'; }
+        }).catch(function () { var host = $('impPreview'); host.textContent = ''; var msg = document.createElement('div'); msg.className = 'tag bad'; msg.textContent = 'مقدرناش نحمّل مكتبة إكسل — جرّب CSV أو اتأكد من النت أول مرة.'; host.appendChild(msg); });
       };
       fr.readAsArrayBuffer(f);
     };
@@ -222,17 +250,33 @@
           '</select></label>';
       }).join('') + '</div>' +
       '<div style="padding:0 14px 14px">' + (function () {
-        var bad = 0;
-        state.rows.forEach(function (r) {
-          var nm = state.map.name >= 0 ? String(r[state.map.name] || '').trim() : '';
-          if (!nm) bad++;
-        });
-        return '<div style="margin-bottom:10px;font-size:13px;color:var(--text)">لقينا <b>' + state.rows.length + '</b> ' + esc(TYPES[state.type].label) + '، فيهم <b style="color:' + (bad ? 'var(--red)' : 'var(--green)') + '">' + bad + '</b> صف ناقص الاسم ومش هيتحفظ.</div>' +
-          '<button class="btn primary" id="impGo">أكّد واستورد ' + (state.rows.length - bad) + ' صف</button>';
+        /* معاينة أخطاء قبل الحفظ: أخطاء تمنع الصف، تحذيرات تعدي بعلم صاحب المحل */
+        var v;
+        if (state.type === 'items' && window.QDecision) {
+          var existing = [];
+          try { existing = (window.QD.load().items || []).map(function (i) { return i.name; }); } catch (e) {}
+          v = window.QDecision.validateItems(state.rows, state.map, existing);
+        } else {
+          var errs = [];
+          state.rows.forEach(function (r, ri) {
+            var nm = state.map.name >= 0 ? String(r[state.map.name] || '').trim() : '';
+            if (!nm) errs.push('صف ' + (ri + 2) + ': الاسم فاضي');
+          });
+          v = { ok: state.rows.length - errs.length, errors: errs, warnings: [] };
+        }
+        function list(title, arr, color) {
+          return arr.length ? '<div style="margin-bottom:10px;font-size:12.5px"><b style="color:' + color + '">' + title + ' (' + arr.length + ')</b>' +
+            '<ul style="margin:6px 0 0;padding-right:18px;color:' + color + ';line-height:1.9">' +
+            arr.slice(0, 20).map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul></div>' : '';
+        }
+        return '<div style="margin-bottom:10px;font-size:13px;color:var(--text)">لقينا <b>' + state.rows.length + '</b> ' + esc(TYPES[state.type].label) +
+          '، الجاهز للحفظ <b style="color:var(--green)">' + v.ok + '</b>، والمرفوض <b style="color:' + (v.errors.length ? 'var(--red)' : 'var(--green)') + '">' + v.errors.length + '</b>. مفيش حاجة اتحفظت لسه.</div>' +
+          list('أخطاء هتمنع الصف', v.errors, 'var(--red)') + list('تحذيرات هتعدي', v.warnings, 'var(--gold)') +
+          '<button class="btn primary" id="impGo"' + (v.ok ? '' : ' disabled') + '>أكّد واستورد ' + v.ok + ' صف</button>';
       })() + '</div></div>' +
       '<div id="impReport" style="margin-top:12px"></div>';
     Array.prototype.forEach.call(host.querySelectorAll('[data-map]'), function (s) {
-      s.onchange = function () { state.map[s.getAttribute('data-map')] = parseInt(s.value, 10); };
+      s.onchange = function () { state.map[s.getAttribute('data-map')] = parseInt(s.value, 10); preview(); };
     });
     $('impGo').onclick = doImport;
   }

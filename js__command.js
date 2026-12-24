@@ -23,16 +23,46 @@
   }
 
   /* ---------- التراجع ---------- */
-  var undoSlot = null, undoTimer = null;
+  var undoSlot = null, undoTimer = null, acctGen = 0;
+  /* تعرف صوتي بنفس جيل الحساب بتاع التراجع + رقم محاولة لكل بدء: نتيجة
+     بدأت تحت حساب أو اتلغت يدويًا أو اتستبدلت ببدء جديد ما تكتبش أمر ولا
+     تنفذ ولا تعرض رسالة تحت الحساب الجديد، والتبديل بيوقف الميكروفون
+     الشغال فورًا حتى لو الواجهة مش معروضة. الإبطال قبل abort/stop عشان
+     أي onerror/onend متزامن من الإيقاف نفسه يبقى قديم وصامت. */
+  var micAttempt = 0, micRec = null, micBtn = null;
+  function stopMic() {
+    micAttempt++; /* إبطال أي نتيجة/خطأ/نهاية لسه معلّقة من المحاولة دي */
+    var r = micRec; micRec = null;
+    if (micBtn) { try { micBtn.style.color = ''; } catch (e) {} }
+    if (r) { try { if (r.abort) r.abort(); else if (r.stop) r.stop(); } catch (e2) {} }
+  }
+  /* تبديل الحساب: لقطة المستند الكاملة بتاعة الحساب اللي فات تتمسح فورًا —
+     تراجعها بعد التبديل كان هيكتب مستند A فوق حساب B. والمؤقّت بيتلغي عشان
+     ما يعرضش عنوان عملية A على سطح B، وخانة النتيجة بتتفضى من أي أثر لـ A.
+     صفر كتابة في مخزن الحساب الجديد هنا. */
+  try {
+    window.addEventListener('qarar:account', function () {
+      acctGen++;
+      stopMic(); /* ميكروفون حساب A ما يكملش استماع تحت B، ونتيجته المتأخرة صامتة */
+      undoSlot = null;
+      clearTimeout(undoTimer); undoTimer = null;
+      var host = $('cmdOut'); if (host) host.innerHTML = '';
+    });
+  } catch (e) {}
   function snapshot() { try { return JSON.parse(JSON.stringify(window.QOps.load())); } catch (e) { return null; } }
   function offerUndo(prev, label) {
     clearTimeout(undoTimer);
-    undoSlot = { prev: prev, label: label };
+    var gen = acctGen;
+    undoSlot = { prev: prev, label: label, gen: gen };
     renderToast(label, true);
-    undoTimer = setTimeout(function () { undoSlot = null; renderToast(label, false); }, 10000);
+    undoTimer = setTimeout(function () {
+      if (gen !== acctGen) return; /* اتبدل الحساب: لا عرض ولا لمس لحالة B */
+      undoSlot = null; renderToast(label, false);
+    }, 10000);
   }
   function doUndo() {
     if (!undoSlot) return false;
+    if (undoSlot.gen !== acctGen) { undoSlot = null; clearTimeout(undoTimer); undoTimer = null; return false; }
     var s = undoSlot;
     clearTimeout(undoTimer);
     undoSlot = null;
@@ -58,9 +88,10 @@
   function confirmBox(question, onYes) {
     var host = $('cmdOut');
     if (!host) return;
+    var gen = acctGen; /* التأكيد إغلاق على كيان الحساب الحالي: بعد التبديل «أكد» ما تنفذش على B */
     host.innerHTML = '<div class="cmd-toast danger"><span>' + esc(question) + '</span>' +
       '<button class="btn sm primary" id="cmdYes">أكد</button><button class="btn sm" id="cmdNo">إلغاء</button></div>';
-    $('cmdYes').onclick = function () { host.innerHTML = ''; onYes(); };
+    $('cmdYes').onclick = function () { host.innerHTML = ''; if (gen === acctGen) onYes(); };
     $('cmdNo').onclick = function () { host.innerHTML = ''; };
   }
 
@@ -301,22 +332,39 @@
       if (note) note.textContent = 'الميكروفون مقفول: ' + m.why;
       return;
     }
+    micBtn = b;
     b.onclick = function () {
+      stopMic(); /* بدء جديد يقفل السابق: نتيجته المتأخرة مهملة، فلا نتيجتين */
+      var gen = acctGen, attempt = ++micAttempt;
+      function stale() { return gen !== acctGen || attempt !== micAttempt; }
       var r = new m.SR();
+      micRec = r; micBtn = b;
       r.lang = 'ar-EG';
-      r.interimResults = false;
+      r.interimResults = false; /* مفيش نتائج مؤقتة؛ والحارس بيغطي أي onresult مهما كان نوعه */
       r.maxAlternatives = 1;
       b.style.color = 'var(--gold)';
       r.onresult = function (ev) {
+        if (stale()) return; /* نتيجة حساب/محاولة قديمة: صفر كتابة/تنفيذ/رسالة تحت B */
+        micAttempt++; if (micRec === r) micRec = null;
         var txt = ev.results[0][0].transcript || '';
         var q = $('q');
         if (q) q.value = txt;
         b.style.color = '';
         if (!run(txt)) { search(txt); }
       };
-      r.onerror = function () { b.style.color = ''; renderToast('المايك مقدرش يسمع — جرّب تاني أو اكتب الأمر.'); };
-      r.onend = function () { b.style.color = ''; };
-      try { r.start(); } catch (e) { b.style.color = ''; }
+      r.onerror = function () {
+        if (stale()) return; /* خطأ بعد التبديل/الإيقاف صامت */
+        micAttempt++; if (micRec === r) micRec = null;
+        b.style.color = ''; renderToast('المايك مقدرش يسمع — جرّب تاني أو اكتب الأمر.');
+      };
+      r.onend = function () {
+        if (stale()) return; /* نهاية قديمة ما تلمسش زر/حالة المحاولة الحالية */
+        micAttempt++; if (micRec === r) micRec = null;
+        b.style.color = '';
+      };
+      try { r.start(); } catch (e) {
+        if (!stale()) { micAttempt++; if (micRec === r) micRec = null; b.style.color = ''; }
+      }
     };
   }
 
@@ -354,7 +402,8 @@
       '</div></div>';
   }
 
-  window.QCmd = { parse: parse, run: run, log: log, logPanel: logPanel, undo: doUndo, micSupport: micSupport };
+  window.QCmd = { parse: parse, run: run, log: log, logPanel: logPanel, undo: doUndo, micSupport: micSupport,
+    stopMic: stopMic /* إيقاف يدوي للتعرف الصوتي: يبطل المحاولة قبل abort/stop */ };
 
   document.addEventListener('DOMContentLoaded', function () {
     var host = document.getElementById('cmdOut');

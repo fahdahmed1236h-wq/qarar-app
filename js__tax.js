@@ -25,6 +25,41 @@
   }
   function dayOf(iso) { return String(iso || '').slice(0, 10); }
 
+  /* بوابة تصدير/طباعة التقرير الضريبي (موجة 3): مستند مالي بيروح للمحاسب/
+     مصلحة الضرائب، فبيانات وهمية/تجريبية أو تالفة = قفل فعلي جوه المعالج
+     نفسه (النقر القسري أو إزالة disabled ما يتجاوزهوش، وصفر Blob/print).
+     الإشارات: علم demo/corrupt على مستند QD (نفس ما QDataGate بيقراه) +
+     أصناف موسومة demo بلا علم + QTestData.active() إن توفر + بذرة
+     quickstart.demo احتياطيًا. مفيش قفل canJudge: دي سجلات فواتير فعلية
+     مسجلة، مش توصية ولا حكم كفاية. ملحوظة حدّ: مخزن فواتير الكاشير نفسه
+     ما بيعرّضش علم corrupt، فإشارة التلف المتاحة هنا هي علم مستند QD. */
+  function exportBlockReason(what) {
+    var d = {};
+    try { d = (window.QD && window.QD.load) ? (window.QD.load() || {}) : {}; } catch (e) { d = {}; }
+    var corrupt = !!(d && d.corrupt === true);
+    var demo = !!(d && (d.demo === true ||
+      (Array.isArray(d.items) && d.items.some(function (x) { return x && x.demo === true; }))));
+    if (!demo) {
+      try { demo = !!(window.QTestData && window.QTestData.active && window.QTestData.active()); } catch (e) {}
+    }
+    if (!demo) {
+      try {
+        var made = (window.QStore && window.QStore.kv) ? window.QStore.kv('quickstart.demo') : null;
+        demo = !!(made && Array.isArray(made.items) && made.items.length);
+      } catch (e) {}
+    }
+    var label = what || 'التصدير';
+    if (corrupt) return label + ' مقفول: بيانات المحل تالفة ومش مقروءة سليم — صلّح البيانات أو استرجع نسخة احتياطية الأول، عشان ما يطلعش تقرير ضريبي ناقص أو غلط للمحاسب.';
+    if (demo) return label + ' مقفول: دي بيانات وهمية/تجريبية مش أرقام محلك الحقيقي — امسح التجريبي من الإعدادات ودخّل أرقامك الأول، عشان ما يطلعش تقرير ضريبي بأرقام وهمية للمحاسب.';
+    return '';
+  }
+  function exportBlocked(what) {
+    var r = exportBlockReason(what);
+    if (!r) return false;
+    if (window.QUI && window.QUI.toast) window.QUI.toast(r); else alert(r);
+    return true;
+  }
+
   function invoices() { try { return (window.QRetail && window.QRetail.invoices()) ? window.QRetail.invoices() : []; } catch (e) { return []; } }
   function notes() { try { return (window.QRetail && window.QRetail.creditNotes()) ? window.QRetail.creditNotes() : []; } catch (e) { return []; } }
 
@@ -188,7 +223,8 @@
     var head = ['النوع', 'الرقم', 'التاريخ', 'العميل', 'قبل الضريبة', 'الضريبة', 'خصم منبع', 'الإجمالي'];
     var lines = [head.join(',')];
     r.docs.forEach(function (d) {
-      lines.push([d.kind, d.no, dayOf(d.at), String(d.party || '').replace(/,/g, ' '),
+      var cell = function (v) { var s = String(v == null ? '' : v).replace(/,/g, ' '); if (typeof v !== 'number' && (/^[ \t\r\n]*[=+\-@]/.test(s) || /^[\t\r]/.test(s))) s = "'" + s; return s; };
+      lines.push([cell(d.kind), cell(d.no), dayOf(d.at), cell(d.party || ''),
         Math.round(d.base * 100) / 100, Math.round(d.vat * 100) / 100, Math.round(d.wht * 100) / 100, Math.round(d.total * 100) / 100].join(','));
     });
     lines.push('');
@@ -206,6 +242,7 @@
     if (sel) sel.onchange = function () { window.__taxMonth = this.value; window.__qarar2.go('tax'); };
     var c = document.getElementById('taxCsv');
     if (c) c.onclick = function () {
+      if (exportBlocked('تصدير ملف الضريبة')) return;
       var m = selMonth(months(13), monthKey(today()));
       var range = rangeOf(m);
       var r = compute(range.from, range.to);
@@ -221,11 +258,12 @@
     };
     var p = document.getElementById('taxPrint');
     if (p) p.onclick = function () {
+      if (exportBlocked('طباعة تقرير الضريبة')) return;
       var v = document.getElementById('view');
       if (window.QUI && window.QUI.print) window.QUI.print(v);
       else window.print();
     };
   }
 
-  window.QTax = { render: view, bind: bind, compute: compute, csv: csvText };
+  window.QTax = { render: view, bind: bind, compute: compute, csv: csvText, exportBlockReason: exportBlockReason };
 })();

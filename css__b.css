@@ -166,7 +166,7 @@
 [data-theme="b"] #authScreen .auth-brand h1 span{color:#FB923C}
 [data-theme="b"] #authScreen .auth-brand p.lead{color:#94A3B8}
 [data-theme="b"] #authScreen .auth-brand .wordmark b{color:#F8FAFC}
-[data-theme="b"] #authScreen .auth-brand .wordmark .mark{background:#C2410C!important;background-image:none!important;color:#fff!important;box-shadow:none!important}
+[data-theme="b"] #authScreen .auth-brand .wordmark .mark{background:#EA580C!important;background-image:none!important;color:#fff!important;box-shadow:none!important}
 [data-theme="b"] #authScreen .telemetry{background:rgba(255,255,255,.04)!important;border-color:#1E293B!important}
 [data-theme="b"] #authScreen .telemetry .row{border-bottom:1px dashed #1E293B!important;color:#94A3B8!important}
 [data-theme="b"] #authScreen .telemetry .row b{color:#F1F5F9!important}
@@ -194,7 +194,7 @@
 
 /* ===== بلوك الحساب في الإعدادات (نفس كلاس .telemetry بتاع شاشة الدخول) ===== */
 [data-theme="b"] #view .telemetry{background:#FAFAF9!important;border:1px solid var(--border)!important;border-radius:10px!important}
-[data-theme="b"] #view .telemetry .row{border-bottom:1px dashed var(--border)!important;color:var(--text-2)!important;font-size:0.78125rem}
+[data-theme="b"] #view .telemetry .row{border-bottom:1px dashed var(--border)!important;color:var(--text-2)!important;font-size:12.5px}
 [data-theme="b"] #view .telemetry .row b{color:var(--text)!important}
 [data-theme="b"] #view .telemetry .row:last-child{border-bottom:0!important}
 
@@ -205,8 +205,8 @@
 [data-theme="b"] .tcard span{color:var(--text-2)!important}
 
 /* ===== شارة «بيانات تجريبية»: لازم تبان شارة تحذير واضحة، مش شيب عادي ===== */
-#demoChip{background:#F59E0B!important;border:1px solid #B45309!important;color:#1F1300!important;font-weight:800!important;box-shadow:0 1px 2px rgba(180,83,9,.25)}
-#demoChip:hover{background:#D97706!important;color:#fff!important}
+#demoChip{background:#FDEEE6!important;border:1.5px solid #E4572E!important;color:#12233F!important;font-weight:800!important;box-shadow:0 1px 2px rgba(228,87,46,.18)}
+#demoChip:hover{background:#FBD9C8!important;color:#12233F!important}
 
 /* ===== خلفية متدرجة + تلوين خفيف لكل قسم (فهد: الواجهة من ورا مش أبيض) ===== */
 [data-theme="b"]{--sky:#0284C7;--amber:#D97706;--lime:#65A30D}

@@ -90,20 +90,31 @@
   }
 
   /* ================= مصادر الأرقام ================= */
-  /* شاشة الفروع بتحسب كل الفروع مع بعض — مش الفرع النشط بس */
   function invoices() {
+    /* شاشة الفروع بتحسب كل الفروع مع بعض — مش الفرع النشط بس (Origin) */
     try {
       if (!window.QInvoices || !window.QInvoices.all) return [];
       try { return window.QInvoices.all({ allBranches: true }) || []; } catch (e1) { return window.QInvoices.all() || []; }
     } catch (e) { return []; }
+  }
+  function dayLocal(v) {
+    if (v == null || v === '') return '';
+    try { if (window.QDay && window.QDay.local) return window.QDay.local(v) || ''; } catch (e) {}
+    var s = String(v).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    var d = new Date(v);
+    if (!isFinite(d.getTime())) return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : '';
+    try { return window.QDay.iso(d); } catch (e2) {
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    }
   }
   function invTotal(x) {
     try { if (window.QInvoices && window.QInvoices.calc) return num(window.QInvoices.calc(x).total); } catch (e) {}
     return num(x && x.total);
   }
   function invDay(x) {
-    var d = x && (x.date || String(x.at || '').slice(0, 10));
-    return String(d || '').slice(0, 10);
+    if (x && window.QInvoices && window.QInvoices.dayOf && (x.at || x.no)) return window.QInvoices.dayOf(x);
+    return dayLocal(x && (x.date || x.at || ''));
   }
   function orderIndex() {
     var o = {}, l = [];
@@ -243,26 +254,32 @@
     moves.forEach(function (x) {
       if (!x) return;
       if (x.type !== 'مصروف' && x.type !== 'مصروف ثابت') return;
-      if (String(x.ts || '').slice(0, 7) !== mk) return;
+      if (dayLocal(x.ts).slice(0, 7) !== mk) return;
       var amt = num(x.amount);
       allExp += amt;
       var bid = matchBranch(x.branch, l);
       if (bid && index[bid]) index[bid].expenses += amt;
     });
 
-    /* المخزون: كل صنف بيتحسب على فرعه — واللي من غير فرع يفضل «غير منسوب» */
+    /* المخزون (Origin): كل صنف بيتحسب على فرعه، واللي من غير فرع يفضل «غير منسوب»
+       بدل ما يتلخبط في فرع. مستند items@<فرع> بيضيف بس الأصناف اللي مش في
+       القايمة المركزية (بالـid) عشان مراية نفس الصنف ما تتحسبش مرتين. */
     var branchInvSum = 0, unscopedInv = 0;
-    var byBranchItems = {};
+    var byBranchItems = {}, centralIds = {};
     stats.forEach(function (s) { byBranchItems[s.id] = []; });
     items.forEach(function (it) {
-      var bid = window.QScope ? window.QScope.idOf(it) : (it.branchId || '');
+      if (it && it.id != null) centralIds[String(it.id)] = 1;
+      var bid = '';
+      try { bid = window.QScope ? window.QScope.idOf(it) : ''; } catch (e) {}
+      if (!bid) bid = matchBranch(it && (it.branch || it.branchId || it.bid), l);
       if (bid && byBranchItems[bid]) byBranchItems[bid].push(it);
-      else unscopedInv += num(it.stock) * num(it.cost);
+      else unscopedInv += num(it && it.stock) * num(it && it.cost);
     });
     stats.forEach(function (s) {
       var doc = kv('items@' + s.id);
-      var keyed = (doc && Array.isArray(doc.items)) ? stockValue(doc.items) : 0;
-      s.inv = stockValue(byBranchItems[s.id]) + keyed;
+      var keyedOnly = (doc && Array.isArray(doc.items))
+        ? doc.items.filter(function (it) { return !(it && it.id != null && centralIds[String(it.id)]); }) : [];
+      s.inv = stockValue(byBranchItems[s.id]) + stockValue(keyedOnly);
       branchInvSum += s.inv;
     });
 
@@ -283,19 +300,19 @@
     if (stats.length === 1) {
       stats[0].sales += un.sales; stats[0].expenses += un.expenses; stats[0].invCount += unInvCount;
       stats[0].net = stats[0].sales - stats[0].expenses;
-      if (stats[0].inv == null) stats[0].inv = globalInv;
+      stats[0].inv = (stats[0].inv || 0) + un.inv; /* فرع واحد: غير المنسوب بتاعه */
       un.sales = 0; un.expenses = 0; un.net = 0; un.inv = 0; unInvCount = 0;
     }
 
     var pending = expenseItems().filter(function (x) {
       if (x.paid) return false;
-      return String(x.due || '').slice(0, 7) === mk;
+      return dayLocal(x.due || '').slice(0, 7) === mk;
     }).reduce(function (a, x) { return a + num(x.amount); }, 0);
 
     var totals = {
       sales: stats.reduce(function (a, s) { return a + s.sales; }, 0) + un.sales,
       expenses: stats.reduce(function (a, s) { return a + s.expenses; }, 0) + un.expenses,
-      inv: globalInv,
+      inv: stats.reduce(function (a, s) { return a + (s.inv || 0); }, 0) + un.inv, /* مركزي + فرعي فقط، من غير مرايا */
       count: stats.length
     };
     totals.net = totals.sales - totals.expenses;

@@ -22,6 +22,17 @@
     if (t.ids[kind].indexOf(id) < 0) t.ids[kind].push(id);
     set(TRACK, t);
   }
+  function untrack(kind, ids) {
+    var t = tracked();
+    if (t.ids && Array.isArray(t.ids[kind])) {
+      var drop = ids || [];
+      t.ids[kind] = t.ids[kind].filter(function (id) { return drop.indexOf(id) === -1; });
+      if (!t.ids[kind].length) delete t.ids[kind];
+      if (!Object.keys(t.ids).length) t.at = '';
+      set(TRACK, t);
+    }
+    return t;
+  }
   function count() {
     var t = tracked(), n = 0;
     Object.keys(t.ids || {}).forEach(function (k) { n += (t.ids[k] || []).length; });
@@ -30,7 +41,21 @@
   function demoDataset() {
     try { var d = window.QD.load(); return !!(d && d.demo === true); } catch (e) { return false; }
   }
-  function active() { return demoDataset() || count() > 0; }
+  /* بذرة quickstart وحالة قديمة بأصناف موسومة بلا علم: تجريبي معلن برضه */
+  function quickstartDemo() {
+    try {
+      var made = kv('quickstart.demo', null);
+      if (made && Array.isArray(made.items) && made.items.length) return made;
+    } catch (e) {}
+    return null;
+  }
+  function demoItems() {
+    try {
+      var d = window.QD.load() || {};
+      return (d.items || []).filter(function (x) { return x && x.demo === true; });
+    } catch (e) { return []; }
+  }
+  function active() { return demoDataset() || count() > 0 || !!quickstartDemo() || demoItems().length > 0; }
 
   /* تفاصيل اللي هيتشال — عشان الشاشة تقول للمستخدم بالظبط قبل ما يمسح */
   function details() {
@@ -47,12 +72,40 @@
       var n = ((t.ids || {})[k] || []).length;
       if (n) out.stores.push({ key: k, n: n });
     });
+    var qs = quickstartDemo();
+    out.quickstartItems = qs ? qs.items.length : 0;
+    out.demoItems = demoItems().length;
     return out;
   }
 
   function purge() {
     var res = { dataset: false, rows: 0 };
-    try { if (demoDataset()) { window.QD.blank(); res.dataset = true; } } catch (e) {}
+    /* بذرة quickstart: المتتبع بالIDs بس، وبيانات حقيقية أُضيفت أثناء
+       التجريبي تفضل. QD.blank الشامل فقط لو مفيش أي صف غير تجريبي —
+       غير كده تصفيره يمسح شغل حقيقي، وده ممنوع. */
+    try {
+      var d = window.QD.load() || {};
+      var qs = quickstartDemo();
+      var qsIds = qs ? (qs.items || []) : [];
+      var trackedItemIds = ((tracked().ids || {})['quickstart.items'] || []);
+      var removeIds = qsIds.concat(trackedItemIds.filter(function (id) { return qsIds.indexOf(id) === -1; }));
+      var items = Array.isArray(d.items) ? d.items : [];
+      var realRows = items.filter(function (x) {
+        return x && x.demo !== true && removeIds.indexOf(x.id) === -1;
+      }).length + (d.orders || []).length + (d.customers || []).length +
+        (d.suppliers || []).length + (d.projects || []).length + (d.team || []).length;
+      if (demoDataset() && realRows === 0 && removeIds.length === 0) {
+        window.QD.blank(); res.dataset = true;
+      } else if (removeIds.length || demoDataset()) {
+        var beforeN = items.length;
+        d.items = items.filter(function (x) { return x && removeIds.indexOf(x.id) === -1; });
+        res.rows += beforeN - d.items.length;
+        var stillDemo = d.items.some(function (x) { return x && x.demo === true; });
+        if (!stillDemo) { d.demo = false; delete d.demoSeededBy; }
+        if (window.QD.save) window.QD.save(d);
+      }
+      if (qs) set('quickstart.demo', null);
+    } catch (e) {}
     var t = tracked(), ids = t.ids || {};
     STORES.forEach(function (k) {
       var list = ids[k] || [];
@@ -60,7 +113,7 @@
       var d = kv(k, null);
       if (!d || !d.items) return;
       var before = d.items.length;
-      d.items = d.items.filter(function (x) { return list.indexOf(x.id) < 0; });
+      d.items = d.items.filter(function (x) { return list.indexOf(x.id) < 0 && list.indexOf(x.no) < 0; });
       if (d.items.length !== before) { set(k, d); res.rows += before - d.items.length; }
     });
     /* مصاريف اتفتحت في وضع الاختبار */
@@ -76,6 +129,6 @@
     return res;
   }
 
-  window.QTestData = { begin: begin, record: record, count: count, active: active, details: details, purge: purge,
+  window.QTestData = { begin: begin, record: record, untrack: untrack, count: count, active: active, details: details, purge: purge,
     isDemoDataset: demoDataset, TRACK_KEY: TRACK };
 })();

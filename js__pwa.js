@@ -98,7 +98,7 @@
 
     var st = swState === 'active' || swState === 'ready';
     box.appendChild(row('حالة الشغل أوفلاين: <b>' + (st ? 'مفعّل — ملفات التطبيق محفوظة على الجهاز' : swState === 'unsupported' ? 'المتصفح مش بيدعمه' : 'بيتجهّز') + '</b>', 'background:#F1F5F9 !important;border-radius:10px !important;padding:9px 12px !important;'));
-    box.appendChild(row('التطبيق مش بيتحمّل من سيرفر، فمفيش إشعارات ولا مزامنة بين الأجهزة — دي محتاجة سيرفر ولسه «قريب».', 'color:#64748B !important;font-size:12.5px !important;'));
+    box.appendChild(row('الإشعارات الفورية لسه مش متاحة. المزامنة بين الأجهزة اختيارية وبتتفعّل من الإعدادات بعد الدخول.', 'color:#64748B !important;font-size:12.5px !important;'));
 
     var acts = document.createElement('div');
     acts.style.cssText = 'display:flex !important;gap:8px !important;margin-top:6px !important;';
@@ -168,19 +168,32 @@
 
   /* نبعتها للـ service worker عشان يحفظ ملفات الصفحة دي من أول زيارة */
   function precache() {
-    try {
+    var run = function () { try {
       navigator.serviceWorker.ready.then(function (reg) {
         var sw = reg.active;
         if (!sw) return;
-        var urls = [location.origin + location.pathname, location.origin + '/manifest.json',
-          location.origin + '/icons/icon-192.png', location.origin + '/icons/icon-512.png'];
+        var base = location.href;
+        var urls = [location.origin + location.pathname,
+          new URL('manifest.json', base).href,
+          new URL('icon-192.png', base).href,
+          new URL('icon-512.png', base).href];
         document.querySelectorAll('script[src],link[rel=stylesheet]').forEach(function (n) {
           var u = n.src || n.href;
           if (u && u.indexOf(location.origin) === 0) urls.push(u);
         });
+        /* ملفات المجموعات الكسولة مش وسوم في الصفحة، بس لازم تتحفظ من أول زيارة
+           عشان شاشاتها تفتح أوفلاين حتى لو ما اتفتحتش قبل كده */
+        try {
+          if (window.QLazyGroups && window.QLazyGroups.urls) {
+            window.QLazyGroups.urls().forEach(function (u) { urls.push(new URL(u, base).href); });
+          }
+        } catch (eL) {}
         sw.postMessage({ type: 'precache', urls: urls.filter(function (v, i, a) { return a.indexOf(v) === i; }) });
       });
-    } catch (e) {}
+    } catch (e) {} };
+    /* لا ننافس أول رسم/تنفيذ: الحفظ الكامل وقت الخمول، وSW يطلب الناقص فقط */
+    if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 5000 });
+    else setTimeout(run, 2500);
   }
 
   function bind() {

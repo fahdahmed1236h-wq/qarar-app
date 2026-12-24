@@ -172,7 +172,7 @@
     var host = $('branchHost');
     if (!host) return;
     var L = branches(), a = active(), cur = activeObj();
-    host.innerHTML = '<select id="branchSel" class="input" style="height:30px;font-size:12px;padding:0 8px;min-width:140px">' +
+    host.innerHTML = '<select id="branchSel" class="input" aria-label="اختيار الفرع" style="height:30px;font-size:12px;padding:0 8px;min-width:140px">' +
       '<option value="">كل الفروع</option>' +
       L.map(function (b) { return '<option value="' + b.id + '"' + (b.id === a ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select>' +
       (cur ? '<span class="chip gold">' + esc(cur.name) + '</span>' : '');

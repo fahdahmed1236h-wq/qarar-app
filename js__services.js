@@ -201,7 +201,9 @@
     var q = num(qty);
     if (q <= 0) return { ok: false, msg: 'الكمية لازم تكون أكبر من صفر' };
     if (num(it.stock) < q) return { ok: false, msg: 'رصيد المخزن ' + it.stock + ' بس' };
-    window.QItems.adjust(it.id, -q, 'صرف لمخزون العربية — ' + technician, '');
+    var adjVan = window.QItems.adjust(it.id, -q, 'صرف لمخزون العربية — ' + technician, '',
+      { kind: 'transfer' });
+    if (!adjVan.ok) return adjVan;
     var d = vanDb();
     d.items.push({ id: uid('VN'), technician: technician, sku: it.sku, label: window.QItems.label(it), qty: q, direction: 'صرف', at: nowIso(), by: me().name });
     save('service.van', d);

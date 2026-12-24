@@ -270,16 +270,21 @@
     var invs = (window.QRetail && window.QRetail.invoices) ? window.QRetail.invoices() : [];
     var clients = {};
     invs.forEach(function (x) { if (x.client) clients[x.client] = 1; });
+    try {
+      ((window.QInvoices && window.QInvoices.all) ? window.QInvoices.all() : []).forEach(function (x) {
+        if (x && x.src !== 'retail' && x.customer && x.customer.name) clients[x.customer.name] = 1;
+      });
+    } catch (e) {}
     var cl = Object.keys(clients);
-    var body = '<div class="qm-note"><b>الدفعة بتتوزع على أقدم فاتورة مستحقة — والزيادة عن المستحق مرفوضة</b></div>' +
+    var body = '<div class="qm-note"><b>الدفعة بتتوزع على أقدم فاتورة مستحقة وبتدخل الخزنة بوسيلتها (كاش للدرج ومحفظة لحساب المحفظة، وكارت/تحويل بيتسجل على الفاتورة من غير درج) — والزيادة عن المستحق فكة راجعة للعميل مش بتدخل الخزنة</b></div>' +
       '<div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:6px;align-items:end;margin-top:6px">' +
       '<label><div class="fl">العميل</div><select class="input" id="aClient">' + cl.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
       '<label><div class="fl">المبلغ</div><input class="input num" id="aAmt" inputmode="decimal"></label>' +
-      '<label><div class="fl">الوسيلة</div><select class="input" id="aMethod"><option>كاش</option><option>كارت</option><option>تحويل</option></select></label></div>' +
+      '<label><div class="fl">الوسيلة</div><select class="input" id="aMethod"><option>كاش</option><option>محفظة</option><option>كارت</option><option>تحويل</option></select></label></div>' +
       '<button class="btn sm primary" id="aGo" style="margin-top:6px">خصّص الدفعة</button><div id="aMsg" class="qdate-hint"></div>' +
       '<div id="aState" class="qm-note" style="margin-top:10px"></div>';
     window.QUI.modal({
-      title: 'تخصيص الدفعات', sub: 'كشف حساب العميل وتوزيع الدفعة على الفواتير', okText: 'تمام', body: body,
+      title: 'تخصيص الدفعات', sub: 'كشف حساب العميل وتوزيع الدفعة على الفواتير', okText: 'إغلاق', okPrimary: false, hideCancel: true, body: body,
       onMount: function (h) {
         var pre = (def && def.client) ? String(def.client) : '';
         if (pre && q(h, '#aClient')) {
@@ -289,16 +294,40 @@
         var render = function () {
           var c = (q(h, '#aClient') || {}).value; if (!c) { q(h, '#aState').textContent = 'مفيش عملاء عليهم فواتير'; return; }
           var st = D.clientStatement(c);
+          var amt = q(h, '#aAmt');
+          /* اقتراح المستحق مرة واحدة عند الفتح/تبديل العميل بس: إعادة الرسم
+             بعد كتابة المستخدم ما ترجعش الرقم للمستحق الكامل */
+          if (amt && !amt.__qTouched &&
+              (String(amt.value || '') === '' || String(amt.value) === String(amt.__qPrefilledValue || ''))) {
+            amt.value = st.due > 0 ? String(Math.round(st.due * 100) / 100) : '';
+            amt.__qPrefilled = 1; amt.__qPrefilledValue = amt.value;
+            if (amt.dataset) amt.dataset.prefilled = '1';
+          }
+          if (amt) amt.placeholder = st.due > 0 ? 'المستحق ' + Math.round(st.due) : 'المبلغ';
           q(h, '#aState').innerHTML = '<b>' + esc(c) + ': إجمالي ' + money(st.total) + ' · مدفوع ' + money(st.paid) + ' · مستحق ' + money(st.due) + '</b>' +
             (st.invoices.length ? ' · فواتير: ' + st.invoices.map(function (x) { return esc(x.no) + ' (' + money(x.due) + ')'; }).join(' · ') : '');
         };
-        if (q(h, '#aClient')) { q(h, '#aClient').onchange = render; render(); }
+        /* مفتاح محاولة ثابت طول ما المدخلات ما اتغيرتش: إعادة النقر بعد
+           النجاح duplicate بلا خزنة/ختم تاني، وإعادة المحاولة بعد فشل خزنة
+           بتكمل المعلّق بس. تغيير العميل/المبلغ/الوسيلة = محاولة جديدة. */
+        var attemptKey = 'alloc-ui-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1679616).toString(36);
+        var newAttempt = function () {
+          attemptKey = 'alloc-ui-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1679616).toString(36);
+        };
+        if (q(h, '#aClient')) { q(h, '#aClient').onchange = function () { var a=q(h,'#aAmt'); if(a) { a.__qTouched = 0; if (a.dataset) { delete a.dataset.touched; delete a.dataset.prefilled; } } newAttempt(); render(); }; render(); }
+        if (q(h, '#aAmt')) q(h, '#aAmt').oninput = function () { var a2 = q(h, '#aAmt'); a2.__qTouched = 1; if (a2.dataset) a2.dataset.touched = '1'; newAttempt(); };
+        if (q(h, '#aMethod')) q(h, '#aMethod').onchange = newAttempt;
         q(h, '#aGo').onclick = function () {
-          var r = D.allocate({ client: q(h, '#aClient').value, amount: num(q(h, '#aAmt').value), method: q(h, '#aMethod').value });
-          if (!r.ok) { q(h, '#aMsg').textContent = r.msg; q(h, '#aMsg').className = 'qdate-hint bad'; return; }
-          q(h, '#aMsg').textContent = 'اتخصص ' + Math.round(r.allocated) + ' على ' + r.plan.length + ' فاتورة: ' +
-            r.plan.map(function (x) { return x.invoiceNo + ' ' + Math.round(x.amount); }).join(' · ');
-          q(h, '#aMsg').className = 'qdate-hint ok';
+          var r = D.allocate({ client: q(h, '#aClient').value, amount: num(q(h, '#aAmt').value),
+            method: q(h, '#aMethod').value, idemKey: attemptKey });
+          if (!r.ok) { q(h, '#aMsg').textContent = r.msg; q(h, '#aMsg').className = 'qdate-hint bad'; render(); return; }
+          q(h, '#aMsg').textContent = (r.duplicate
+              ? 'دي نفس المحاولة اللي اتنفذت قبل كده — مفيش تحصيل ولا خزنة تانية. لو دي دفعة جديدة غيّر المبلغ أو العميل أو الوسيلة الأول. '
+              : 'اتخصص ' + Math.round(r.allocated) + ' (' + r.method + ') على ' + r.plan.length + ' فاتورة: ' +
+                r.plan.map(function (x) { return x.invoiceNo + ' ' + Math.round(x.amount); }).join(' · ') + '. ') +
+            (r.change > 0 ? 'فكة راجعة للعميل ' + Math.round(r.change) + ' (ما دخلتش الخزنة). ' : '') +
+            (r.warning || '');
+          q(h, '#aMsg').className = 'qdate-hint ' + (r.warning ? 'bad' : 'ok');
           render();
         };
       }
@@ -313,6 +342,13 @@
     var last = invs.slice(-1)[0];
     var dc = S.dayClose();
     var byM = Object.keys(dc.byMethod).map(function (k) { return esc(k) + ' ' + money(dc.byMethod[k]); }).join(' · ') || '—';
+    /* تحصيلات الآجل بتاريخ دخولها الخزنة: فاتورة من يوم فات واتحصّلت النهاردة
+       ما بتظهرش في byMethod (بيجمع دفعات فواتير اليوم بس)، فبنعرضها صراحة */
+    var colToday = (window.QDocs && window.QDocs.collectionsOn) ? window.QDocs.collectionsOn(dc.day) : null;
+    var colTxt = colToday && colToday.total > 0
+      ? ' · تحصيلات آجل دخلت الخزنة النهاردة ' + money(colToday.total) +
+        ' (درج ' + money(colToday.cash) + ' · محفظة ' + money(colToday.wallet) + ')'
+      : '';
     var body = '<div class="qm-note"><b>أول ساعة: الإعدادات والاستيراد والأرصدة الافتتاحية</b></div>' +
       '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;align-items:end;margin-top:6px">' +
       '<label><div class="fl">اسم المحل</div><input class="input" id="oSName" value="' + esc(st.name) + '"></label>' +
@@ -336,7 +372,7 @@
       '<label><div class="fl">مستحق للموردين</div><input class="input num" id="oPay" value="' + fmt(op.payables) + '"></label></div>' +
       '<button class="btn sm" id="oOpSave" style="margin-top:6px">احفظ الأرصدة</button>' +
       '<div class="qm-note" style="margin-top:10px"><b>آخر يوم (' + esc(dc.day) + '): فواتير ' + fmt(dc.invoices) + ' · بعت ' + money(dc.sales) +
-      ' (' + byM + ') · صافي بعد المرتجعات ' + money(dc.net) + ' · المفروض في الدرج ' + money(dc.shiftExpected) +
+      ' (' + byM + ')' + colTxt + ' · صافي بعد المرتجعات ' + money(dc.net) + ' · المفروض في الدرج ' + money(dc.shiftExpected) +
       ' · المعدود ' + money(dc.shiftCounted) + ' · الفرق ' + money(dc.difference) + '</b></div>' +
       '<div style="display:flex;gap:6px;margin-top:8px"><button class="btn sm" id="oPrint">اطبع آخر إيصال</button>' +
       '<button class="btn sm ghost" id="oWa">نص واتساب لآخر إيصال</button></div>' +
@@ -372,7 +408,10 @@
 
         q('#oWa').onclick = function () {
           var out = q('#oWaOut'); out.style.display = 'block';
-          out.textContent = S.waText(last) || 'مفيش فاتورة بعد';
+          /* waText بيرجع فاضي عند قفل وهمي/تالف — اعرض سبب القفل نفسه
+             بدل «مفيش فاتورة بعد» المضللة لو فيه فاتورة فعلًا */
+          var gate = (last && S.receiptGate) ? S.receiptGate('إرسال الإيصال واتساب', last) : null;
+          out.textContent = gate ? gate.msg : (S.waText(last) || 'مفيش فاتورة بعد');
         };
       }
     });

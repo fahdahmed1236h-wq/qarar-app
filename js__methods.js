@@ -73,8 +73,9 @@
       calc: function (c) {
         var soon = c.items.filter(function (i) { return i.days < 7; }).sort(function (a, b) { return a.days - b.days; })[0] || c.items[0];
         if (!soon) return null;
-        var rop = Math.round(soon.daily * soon.lead), safe = Math.round(soon.daily * 3);
-        return { line: '«' + soon.name + '»: اطلب لما توصل ' + fmt(rop) + '، ومخزون الأمان ' + fmt(safe) + ' (توريد ' + (soon.lead == null ? 0 : soon.lead) + ' يوم).', v: rop, u: 'نقطة الطلب' };
+        var lead = soon.lead == null ? 0 : soon.lead;
+        var rop = Math.round(soon.daily * (lead + 7)), safe = Math.round(soon.daily * 7);
+        return { line: '«' + soon.name + '»: اطلب لما توصل ' + fmt(rop) + ' = معدل ' + fmt(soon.daily) + '/يوم × (توريد ' + lead + ' يوم + أمان 7 أيام ' + fmt(safe) + ').', v: rop, u: 'نقطة الطلب' };
       } },
     { n: 5, id: 'minmax', fam: 'inv', name: 'حد أدنى وأقصى', why: 'حد أدنى وحد أقصى بسيط: لما توصل للحد الأدنى اطلب لحد الأقصى — أسهل طريقة للمحلات الصغيرة.',
       calc: function (c) {

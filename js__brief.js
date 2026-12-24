@@ -10,7 +10,107 @@
 
   function isClinic() { try { return !!(window.QVerticals && window.QVerticals.current().core === 'appointments'); } catch (e) { return false; } }
 
-  function clinicLines() {
+  /* بوابة توصية الشراء في الموجز: الخطة المحفوظة (qarar2.lastplan/__lastPlan)
+     والـfallback من الأصناف الاتنين توصية شراء، فمايتعرضوش من بيانات محل
+     وهمية/demo (QTestData.active أو علم demo أو صنف موسوم demo) أو تالفة
+     (corrupt) أو ناقصة للحكم (QDataGate.canJudge=false عند توفره؛ ولو
+     التقييم نفسه فشل فالحالة «مش متحققة» وتتقفل، مش تتفتح).
+     خطة قديمة بلا source (قبل وسم plan.js) أو source مجهول: مش موثوقة
+     لوحدها — تتعرض بس لو بيانات المحل الحالية سليمة وقابلة للحكم، وإلا
+     رسالة قفل صريحة بلا أي رقم شراء، ومفيش سقوط للـfallback بعدها.
+     قرار source='file': خطة ملف رفعه المستخدم مصدرها ملفه هو، وplan.js
+     بيحفظها قصدًا حتى لو بيانات المحل وهمية، فقفلها يضيّع تحليل ملفه؛
+     الأصدق عرضها موسومة صراحة «من ملف رفعته، مش من بيانات محلك» وبصيغة
+     «الخطة بتقول» مش «أفضل قرار النهاردة»، مع تنبيه يراجعها على أرقام
+     محله قبل التنفيذ. ملحوظة: __lastPlan في الذاكرة من حساب لسه حاصل
+     مالوش source، فبيتعامل كقديم/مجهول المصدر (محافظ) لو مفيش نسخة
+     محفوظة موسومة في localStorage. */
+  function shopGate(D) {
+    var demo = false, corrupt = false, insufficient = false;
+    try { demo = !!(window.QTestData && window.QTestData.active && window.QTestData.active()); } catch (e) {}
+    if (D) {
+      if (D.demo === true) demo = true;
+      if (D.corrupt === true) corrupt = true;
+      if (!demo && Array.isArray(D.items)) {
+        demo = D.items.some(function (x) { return x && x.demo === true; });
+      }
+    }
+    if (!demo && !corrupt && window.QDataGate && window.QDataGate.evaluate) {
+      try {
+        var salesRows = [];
+        try { salesRows = (window.QD && window.QD.salesRows) ? (window.QD.salesRows(D) || []) : []; } catch (e2) {}
+        var g = window.QDataGate.evaluate({
+          items: (D && D.items) || [], suppliers: (D && D.suppliers) || [],
+          salesRows: salesRows, demo: !!(D && D.demo === true), corrupt: !!(D && D.corrupt === true)
+        }, {});
+        if (g) {
+          if (g.isDemo) demo = true;
+          if (g.isCorrupt) corrupt = true;
+          if (g.canJudge === false) insufficient = true;
+        } else insufficient = true;
+      } catch (e3) { insufficient = true; }
+    }
+    return {
+      demo: demo, corrupt: corrupt, insufficient: insufficient,
+      ok: !demo && !corrupt && !insufficient,
+      reason: corrupt ? 'corrupt' : (demo ? 'demo' : (insufficient ? 'insufficient' : ''))
+    };
+  }
+  /* صدق عرض الموجز كله (مش توصية الشراء بس): على وهمي/تالف السطور
+     الرقمية كلها (قرب النفاد، التحصيل، العهدة، حارس الفلوس، وقرار
+     العيادة) بتتقفل برسالة واحدة صريحة بلا أرقام ولا أسماء — وسم كل
+     سطر «تجريبي» كان هيفضل ينطق أسماء عملاء ومبالغ وهمية بصوت عالٍ
+     ويعرّض صاحب المحل يتصرّف عليها، و«تجريبي» على التالف كذبة أصلًا؛
+     القفل الواحد أصدق وأقل إزعاجًا من خمسة سطور موسومة. الاستثناء
+     الوحيد خطة ملف المستخدم (source='file') بتفضل موسومة بمصدرها.
+     على «ناقص للحكم» بس (canJudge=false من غير وهمي/تالف) سطور
+     السجلات الفعلية بتفضل (تحصيل مستحق مسجل، عهدة سواقين مسجلة،
+     حجوزات/أقساط عيادة مسجلة) وسطور التنبؤ والتوصية بتتقفل بتنبيه
+     صريح (قرب النفاد مبني على معدل بيع، حارس الفلوس حكم خطر، قرار
+     العيادة توصية سعر/ساعة) بدل ما تختفي ساكتة فيبان إن مفيش خطر.
+     show() والصوت بياخدوا نفس السطور المقفولة، فمفيش نطق لأرقام
+     وهمية كحقيقية. السليم بيشتغل زي قبل بالحرف. مفيش في الملف ده
+     نسخ/تصدير/طباعة/مشاركة تانية: صوت ونص وتنقّل لشاشة الخطة بس،
+     وspeak(text) العامة بتنطق نص اللي بيناديها مش بيانات محل. */
+  function briefLockLine(reason) {
+    if (reason === 'corrupt') return 'الموجز مقفول: البيانات الحالية تالفة ومش مقروءة سليم، فمش هعرض أرقامها أو أسماءها كأنها حقيقية. صلّح البيانات أو استرجع نسخة سليمة الأول.';
+    return 'الموجز مقفول: البيانات الحالية تجريبية وهمية، فمش هعرض أرقامها أو أسماءها كأنها حقيقية. امسح التجريبي وادخل أرقامك الحقيقية الأول.';
+  }
+  /* قفل كامل بلا خطة ملف: رسالة واحدة بتغطي الموجز وتوصية الشراء */
+  function briefFullLockLine(reason) {
+    if (reason === 'corrupt') return 'الموجز مقفول: البيانات الحالية تالفة ومش مقروءة سليم، فمش هعرض أرقامها أو أسماءها كأنها حقيقية — وتوصية الشراء مقفولة لنفس السبب. صلّح البيانات أو استرجع نسخة سليمة وبعدين أعد حساب الخطة.';
+    return 'الموجز مقفول: البيانات الحالية تجريبية وهمية، فمش هعرض أرقامها أو أسماءها كأنها حقيقية — وتوصية الشراء مقفولة لنفس السبب. امسح التجريبي وادخل أرقامك الحقيقية وبعدين أعد حساب الخطة.';
+  }
+  function insufficientNote() {
+    return 'تنبيه: سطور التنبؤ والتوصية مقفولة لأن البيانات ناقصة للحكم — اللي ظاهر ده سجلات مسجلة بس، مش حكم على المحل. كمّل بياناتك عشان ترجع.';
+  }
+  /* رسالة القفل: سبب عربي صريح وخطوة تالية، بلا اسم صنف ولا أي رقم شراء */
+  function buyLockLine(reason) {
+    if (reason === 'corrupt') return 'توصية الشراء مقفولة: بيانات المحل الحالية تالفة ومش مقروءة سليم، فمش هعرض خطة محفوظة كأنها قرار لمحلك. صلّح البيانات أو استرجع نسخة سليمة وبعدين أعد حساب الخطة.';
+    if (reason === 'demo') return 'توصية الشراء مقفولة: بيانات المحل الحالية تجريبية وهمية، فمش هعرض خطة محفوظة كأنها قرار لمحلك. امسح التجريبي وادخل أرقامك الحقيقية وبعدين أعد حساب الخطة.';
+    return 'توصية الشراء مقفولة: بيانات المحل الحالية ناقصة أو مش متحققة كفاية للحكم، فمش هخمّن تشتري إيه. كمّل بيانات الأصناف والمبيعات وبعدين أعد حساب الخطة.';
+  }
+  function validPlanEntry(x) {
+    return !!(x && typeof x.name === 'string' && x.name.trim() &&
+      isFinite(Number(x.qty)) && Number(x.qty) > 0 &&
+      isFinite(Number(x.margin)) && Number(x.margin) > 0);
+  }
+  function buyLine(f) {
+    if (f.buyState === 'locked') return buyLockLine(f.buyLockReason);
+    if (f.buyName && f.buyQty > 0) {
+      if (f.buyState === 'file') return 'من ملف رفعته (مش من بيانات محلك): الخطة بتقول اشتري ' + fmt(f.buyQty) + ' ' + f.buyName +
+        '، وربحها المحسوب من الملف ' + money(f.profit) + ' — راجعها على أرقام محلك الحقيقية قبل ما تنفذ.';
+      return 'أفضل قرار النهاردة: اشتري ' + fmt(f.buyQty) + ' ' + f.buyName + '، هتكسبك ' + money(f.profit) + '.';
+    }
+    if (f.hasItems) return 'مفيش توصية شراء محسوبة النهاردة من بياناتك الحالية — يا المخزون مغطي الاحتياج يا مفيش صنف بطلب وهامش واضحين.';
+    return 'مفيش أصناف في المخزن لسه — ضيف أصنافك الأول عشان أقدر أقولك تشتري إيه.';
+  }
+
+  function clinicLines(f) {
+    /* وهمي/تالف: قفل قبل ما نقرا إحصاءات العيادة أصلًا، فلا أسماء
+       مرضى ولا أقساط ولا قرار سعر يتقالوا كأنهم حقيقيين */
+    if (f && (f.gateDemo || f.gateCorrupt)) return [briefLockLine(f.gateCorrupt ? 'corrupt' : 'demo')];
+    var insufficient = !!(f && f.gateInsufficient);
     var S = window.QClinic.stats();
     var L = ['صباح الفل يا دكتور، النهاردة ' + dayName() + '.'];
     if (S.todayCount > 0) {
@@ -22,8 +122,12 @@
     if (S.waiting + S.inside > 0) L.push('مستني دلوقتي ' + fmt(S.waiting + S.inside) + ' ' + (S.inside ? '(واحد جوه)' : '') + '.');
     if (S.dues > 0) L.push('عليك ' + money(S.dues) + ' أقساط متبقية على المرضى.');
     else L.push('ومفيش أقساط متأخرة على حد.');
+    /* قرار العيادة توصية/تنبؤ: على ناقص للحكم ما يتحسبش ولا يتعرض،
+       والحجوزات والأقساط والعهدة المسجلة بتفضل زي ما هي */
     var d = null;
-    try { d = window.QClinicDecision ? window.QClinicDecision() : null; } catch (e) { d = null; }
+    if (!insufficient) {
+      try { d = window.QClinicDecision ? window.QClinicDecision() : null; } catch (e) { d = null; }
+    }
     if (d && d.best) {
       var txt = 'أفضل قرار: ' + (d.best.f > 0 ? 'زوّد سعر الكشف ' + fmt(d.best.f) + ' ج' : 'خلّي سعر الكشف زي ما هو') +
         (d.best.r > 0 ? ' والإعادة ' + fmt(d.best.r) + ' ج' : '') +
@@ -32,12 +136,18 @@
       L.push(txt);
     }
     var cl = custodyLine(); if (cl) L.push(cl);
-    var gl = guardLine(); if (gl) L.push(gl);
+    if (insufficient) L.push(insufficientNote());
+    else { var gl = guardLine(); if (gl) L.push(gl); }
     return L;
   }
 
   function facts() {
-    var D = window.QD.load(), M = window.QD.metrics(D);
+    var D = null;
+    try { D = window.QD.load() || {}; } catch (e) { D = { corrupt: true }; }
+    if (!Array.isArray(D.items)) { if (D.items != null) D.corrupt = true; D.items = []; }
+    if (!Array.isArray(D.customers)) D.customers = [];
+    var M = null;
+    try { M = window.QD.metrics(D) || {}; } catch (e2) { M = { cash: 0 }; }
     var soon = D.items.filter(function (i) { return i.days < 1.5; });
     var soonLabel = 'هتخلص النهاردة';
     if (!soon.length) { soon = D.items.filter(function (i) { return i.days < 7; }).sort(function (a, b) { return a.days - b.days; }); soonLabel = 'قربت تخلص'; }
@@ -48,46 +158,95 @@
     try { rcv = (window.QShop && window.QShop.receivables) ? (window.QShop.receivables() || []) : []; } catch (e) { rcv = []; }
     rcv.sort(function (a, b) { return b.due - a.due; });
     var topRcv = rcv[0] || null;
+    var gate = shopGate(D);
     var lp = null;
     try { var raw = localStorage.getItem('qarar2.lastplan'); lp = raw ? JSON.parse(raw) : null; } catch (e) {}
     if (!lp && window.__lastPlan) lp = window.__lastPlan;
-    var plan = lp && lp.plan && lp.plan.length ? lp.plan.slice().sort(function (a, b) { return b.margin - a.margin; })[0] : null;
-    var best = plan;
-    if (!best) {
-      var cand = D.items.map(function (i) {
-        var q = Math.max(1, Math.ceil((i.daily || 1) * ((i.lead || 7) + 14) - i.stock));
-        var margin = Math.max(0, i.price - i.cost);
-        return { name: i.name, qty: q, profit: q * margin, cost: q * i.cost, score: q * margin };
-      }).sort(function (a, b) { return b.score - a.score; })[0];
-      best = cand ? { name: cand.name, qty: cand.qty, margin: cand.profit, cost: cand.cost } : { name: '', qty: 0, margin: 0, cost: 0 };
+    var src = (lp && typeof lp.source === 'string') ? lp.source : '';
+    var plan = (lp && Array.isArray(lp.plan))
+      ? lp.plan.filter(validPlanEntry).sort(function (a, b) { return Number(b.margin) - Number(a.margin); })[0] || null
+      : null;
+    var best = null, buyState = 'none', buySource = '';
+    if (plan && src === 'file') {
+      /* ملف المستخدم: يتعرض موسومًا كمصدر ملف حتى لو المحل وهمي/تالف/ناقص */
+      best = plan; buyState = 'file'; buySource = 'file';
+    } else if (plan && gate.ok) {
+      /* shop سليم، أو قديمة بلا source/مجهولة والبيانات الحالية سليمة قابلة للحكم */
+      best = plan; buyState = 'ok'; buySource = (src === 'shop') ? 'shop' : 'legacy';
+    } else if (plan || !gate.ok) {
+      /* خطة محفوظة على بيانات وهمية/تالفة/ناقصة، أو مفيش خطة والبيانات
+         نفسها مش صالحة: قفل صريح، ومفيش fallback يلف حوالين القفل */
+      buyState = 'locked';
+    } else {
+      /* fallback الأصناف على بيانات سليمة بس، وبأرقام معلومة فعلًا:
+         طلب يومي موجب ومخزون وتكلفة وسعر بهامش موجب واحتياج موجب —
+         المجهول ما يتحولش لطلب مخترع ولا شراء قسري بواحد */
+      var cand = D.items.filter(function (i) {
+        return i && typeof i.name === 'string' && i.name.trim() &&
+          isFinite(Number(i.daily)) && Number(i.daily) > 0 &&
+          isFinite(Number(i.stock)) && Number(i.stock) >= 0 &&
+          isFinite(Number(i.cost)) && Number(i.cost) >= 0 &&
+          isFinite(Number(i.price)) && Number(i.price) > Number(i.cost);
+      }).map(function (i) {
+        var lead = (isFinite(Number(i.lead)) && Number(i.lead) > 0) ? Number(i.lead) : 7;
+        var q = Math.ceil(Number(i.daily) * (lead + 14) - Number(i.stock));
+        var margin = Number(i.price) - Number(i.cost);
+        return { name: i.name, qty: q, profit: q * margin, cost: q * Number(i.cost), score: q * margin };
+      }).filter(function (c) { return c.qty > 0 && c.profit > 0; })
+        .sort(function (a, b) { return b.score - a.score; })[0];
+      if (cand) {
+        best = { name: cand.name, qty: cand.qty, margin: cand.profit, cost: cand.cost };
+        buyState = 'ok'; buySource = 'fallback';
+      }
     }
     return {
       lowCount: soon.length, lowNames: soon.slice(0, 3).map(function (i) { return i.name; }), soonLabel: soonLabel,
       custName: topRcv ? topRcv.client : (cust ? cust.name : ''), custDue: topRcv ? topRcv.due : (cust ? cust.due : 0),
       custDays: topRcv ? topRcv.oldestDays : null, custCount: topRcv ? topRcv.count : 0,
-      buyName: best.name, buyQty: best.qty, profit: best.margin || 0, buyCost: best.cost || 0,
+      buyName: best ? best.name : '', buyQty: best ? Number(best.qty) : 0,
+      profit: best ? (Number(best.margin) || 0) : 0, buyCost: best ? (Number(best.cost) || 0) : 0,
+      buyState: buyState, buySource: buySource,
+      buyLockReason: buyState === 'locked' ? gate.reason : '',
+      gateDemo: gate.demo, gateCorrupt: gate.corrupt,
+      gateInsufficient: gate.insufficient, gateReason: gate.reason,
+      shopOk: gate.ok, hasItems: D.items.length > 0,
       cash: M.cash
     };
   }
 
   function lines(f) {
-    if (isClinic()) return clinicLines();
-    var L = ['صباح الفل يا مدير، النهاردة ' + dayName() + '.'];
-    if (f.lowCount > 0) {
-      L.push('عندك ' + fmt(f.lowCount) + ' ' + plural(f.lowCount) + ' ' + f.soonLabel + ': ' + f.lowNames.join('، ') + '.');
-    } else {
-      L.push('مفيش صنف قرب يخلص.');
+    if (isClinic()) return clinicLines(f);
+    /* وهمي/تالف: رسالة قفل واحدة بلا أرقام/أسماء، وخطة ملف المستخدم
+       بس بتفضل موسومة بمصدرها بعدها — لا قرب نفاد ولا تحصيل ولا
+       عهدة ولا حارس فلوس من بيانات مش حقيقية */
+    if (f.gateDemo || f.gateCorrupt) {
+      var reason = f.gateCorrupt ? 'corrupt' : 'demo';
+      if (f.buyState === 'file') return [briefLockLine(reason), buyLine(f)];
+      return [briefFullLockLine(reason)];
     }
+    var L = ['صباح الفل يا مدير، النهاردة ' + dayName() + '.'];
+    /* قرب النفاد تنبؤ بمعدل البيع: على ناقص للحكم بيقفل (والتنبيه
+       تحت بيقول كده صراحة) بدل «مفيش صنف قرب يخلص» المضللة */
+    if (!f.gateInsufficient) {
+      if (f.lowCount > 0) {
+        L.push('عندك ' + fmt(f.lowCount) + ' ' + plural(f.lowCount) + ' ' + f.soonLabel + ': ' + f.lowNames.join('، ') + '.');
+      } else {
+        L.push('مفيش صنف قرب يخلص.');
+      }
+    }
+    /* التحصيل المستحق سجل فعلي: بيبقى حتى على ناقص للحكم */
     if (f.custDue > 0) {
       L.push('عليك تحصيل ' + money(f.custDue) + ' من ' + (f.custName || 'عميل') +
         (f.custCount > 1 ? ' (' + fmt(f.custCount) + ' فاتورة)' : '') +
         (f.custDays > 0 ? '، أقدمها من ' + fmt(f.custDays) + ' يوم' + (f.custDays >= 30 ? ' — متأخرة' : '') : '') + '.');
     }
     else L.push('ومفيش تحصيل متأخر على العملاء.');
-    if (f.buyName && f.buyQty > 0) L.push('أفضل قرار النهاردة: اشتري ' + fmt(f.buyQty) + ' ' + f.buyName + '، هتكسبك ' + money(f.profit) + '.');
-    else L.push('مفيش أصناف في المخزن لسه — ضيف أصنافك الأول عشان أقدر أقولك تشتري إيه.');
+    L.push(buyLine(f));
+    /* عهدة السواقين سجل فعلي: بتبقى على ناقص، وحارس الفلوس حكم
+       خطر/توفير فبيقفل مع باقي التنبؤ */
     var c = custodyLine(); if (c) L.push(c);
-    var g = guardLine(); if (g) L.push(g);
+    if (f.gateInsufficient) L.push(insufficientNote());
+    else { var g = guardLine(); if (g) L.push(g); }
     return L;
   }
   /* الفلوس اللي مع السواقين: مش في الدرج، ولسه ما اتسوّتش */
@@ -131,10 +290,17 @@
   function show(opts) {
     if (document.getElementById('briefModal')) return;
     var f = facts(), L = lines(f), canSpeak = 'speechSynthesis' in window;
-    var body = quiet(f) && f.lowCount === 0 && f.custDue === 0
-      ? (f.buyName && f.buyQty > 0
-        ? ['الدنيا تمام، مفيش حاجة مستعجلة النهاردة.', 'أفضل قرار لو حبيت تتحرك: اشتري ' + fmt(f.buyQty) + ' ' + f.buyName + '.']
-        : ['الدنيا تمام، مفيش حاجة مستعجلة النهاردة.', 'لسه مفيش أصناف في المخزن — أول ما تضيف أصناف هحسبلك أفضل قرار شراء.'])
+    /* الصوت والعرض بياخدوا نفس حكم lines(): أي حالة مش سليمة
+       (وهمي/تالف/ناقص) جسمها هو السطور المقفولة/المسجلة نفسها،
+       فمفيش رقم وهمي يتنطق كحقيقي ولا «الدنيا تمام» من بيانات
+       مش صالحة، وخطة الملف بتتوسم كمصدر ملف حتى هنا. مسار الهدوء
+       المختصر للسليم بس زي قبل. */
+    var body = !f.shopOk ? L
+      : quiet(f) && f.lowCount === 0 && f.custDue === 0
+      ? (f.buyState === 'locked'
+        ? [buyLine(f)]
+        : [f.shopOk ? 'الدنيا تمام، مفيش حاجة مستعجلة النهاردة.' : 'دي خطة من ملفك، وبيانات المحل الحالية مش أساس الحكم عليها.',
+           buyLine(f)])
       : L;
     var el = document.createElement('div');
     el.id = 'briefModal';
@@ -165,7 +331,7 @@
   }
 
   window.QBrief = {
-    show: show, speak: speak, lines: function () { return isClinic() ? clinicLines() : lines(facts()); },
+    show: show, speak: speak, lines: function () { return lines(facts()); },
     shouldShow: function () {
       try { if (localStorage.getItem('qarar2.brief') === today()) return false; } catch (e) {}
       return inWindow();

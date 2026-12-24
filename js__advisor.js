@@ -7,45 +7,70 @@
   function pct(n) { return (Math.round((Number(n) || 0) * 10) / 10) + '%'; }
   function dayISO(d) { try { return window.QDay.iso(d); } catch (e) { return d.toISOString().slice(0, 10); } }
 
-  function toDate(v) {
-    if (v == null || v === '') return null;
-    if (v instanceof Date) return isNaN(v) ? null : v;
-    var s = String(v).trim();
-    if (!s) return null;
-    var m = s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
-    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
-    m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
-    if (m) { var y = +m[3]; if (y < 100) y += 2000; return new Date(y, +m[2] - 1, +m[1]); }
-    var t = Date.parse(s);
-    return isFinite(t) ? new Date(t) : null;
+  /* بوابة كفاية البيانات: مفيش نصيحة ولا طمأنة («مفيش قرار عاجل») من غير بيانات تكفي للحكم.
+     لو سكربت البوابة لسه ما اتربطش في index، فحص محلي محافظ: أصناف + طلبات مسجلة. */
+  function gateOf(D) {
+    try { if (window.QDataGate) return window.QDataGate.evaluate(D); } catch (e) {}
+    var ok = !!D && (D.items || []).length > 0 && (D.orders || []).length > 0;
+    return { level: ok ? 'usable' : 'insufficient', canJudge: ok, canRecommend: false,
+      isDemo: !!(D && D.demo), missing: [], checks: null,
+      headline: 'البيانات الحالية مش كفاية لحكم موثوق', detail: '',
+      nextStep: 'سجّل أصنافك بالتكلفة وسعر البيع والكمية، وسجّل مبيعات حديثة، وبعدين ارجع للنصيحة.' };
   }
-  /* عدد الأيام الفاضلة للصلاحية: رقم صغير = أيام فاضلة، نص = تاريخ */
+  function gateBlock(A, what) {
+    var body;
+    try { body = window.QDataGate ? window.QDataGate.text(A.gate) : A.gate.headline + '\n• ' + A.gate.nextStep; }
+    catch (e) { body = A.gate.headline + '\n• ' + A.gate.nextStep; }
+    return '**مش قادر أديك ' + what + ' موثوقة لسه**\n' + body +
+      '\n\nمن غير البيانات دي أي رقم أو طمأنة هيبقى تخمين، فمش هخترعه.';
+  }
+  function gateCaveat(A) {
+    if (!A.gate || !A.gate.missing || !A.gate.missing.length) return '';
+    return '⚠️ تنبيه بيانات: ' + A.gate.missing.slice(0, 3).map(function (m) { return m.label; }).join(' · ') + '.\n\n';
+  }
+
+  /* أيام الصلاحية الفاضلة: رقم صغير = أيام، نص = تاريخ (Origin) */
   function expDays(v) {
     if (v == null || v === '') return null;
     var n = Number(v);
     if (isFinite(n) && String(v).trim() !== '' && n < 20000) return Math.floor(n);
-    var d = toDate(v);
-    if (!d) return null;
+    var s = String(v).trim(), d = null, m;
+    if ((m = s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/))) d = new Date(+m[1], +m[2] - 1, +m[3]);
+    else if ((m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/))) { var y = +m[3]; if (y < 100) y += 2000; d = new Date(y, +m[2] - 1, +m[1]); }
+    else { var t = Date.parse(s); if (isFinite(t)) d = new Date(t); }
+    if (!d || !isFinite(d.getTime())) return null;
     var t0 = new Date(new Date().toDateString());
     return Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - t0) / 86400000);
   }
-
   var SAFETY_DAYS = 14;
 
   function data() {
     var D = {};
     try { D = window.QD.load() || {}; } catch (e) {}
+    /* DIOS: dailyCalc/leadCalc/expiryDaysCalc من المبيعات والمورد، مش الحقول الخام الصفرية */
+    try { if (window.QD && window.QD.metrics) window.QD.metrics(D); } catch (e) {}
     var items = (D.items || []).map(function (i) {
-      var price = num(i.price), cost = num(i.cost), daily = num(i.daily), qty = num(i.stock);
-      var lead = num(i.lead) || 7;
-      var exp = expDays(i.expiry);
-      var sellable = (exp !== null && daily > 0) ? Math.max(0, Math.floor(daily * (exp - lead))) : null;
-      var expiring = exp !== null && (daily > 0 ? sellable < 1 : exp <= 30);
-      /* نقطة إعادة الطلب = استهلاك مهلة التوريد + 20% أمان. كمية الطلب = استهلاك (المهلة + 14 يوم أمان) ناقص اللي عندك */
+      var price = num(i.price), cost = num(i.cost), qty = num(i.stock);
+      var daily = i.dailyCalc != null && isFinite(Number(i.dailyCalc)) ? Number(i.dailyCalc) : num(i.daily);
+      var lead = i.leadCalc != null && isFinite(Number(i.leadCalc)) && Number(i.leadCalc) > 0 ? Number(i.leadCalc)
+        : (num(i.lead) > 0 ? num(i.lead) : 7);
+      var exp = i.expiryDaysCalc != null && isFinite(Number(i.expiryDaysCalc)) ? Math.floor(Number(i.expiryDaysCalc))
+        : i.expiryDays != null && isFinite(Number(i.expiryDays)) ? Math.floor(Number(i.expiryDays))
+        : expDays(i.expiry);
+      /* نقطة إعادة الطلب = استهلاك مهلة التوريد + 20% أمان.
+         كمية الطلب = استهلاك (المهلة + 14 يوم أمان) ناقص اللي عندك،
+         وبسقف صلاحية: اللي يتباع قبل الانتهاء ناقص المخزون الحالي —
+         اللي قرب ينتهي ما نشتريش منه، نبيعه الأول (Origin + سقف DIOS). */
       var ropUnits = daily * lead * 1.2;
       var targetUnits = daily * (lead + SAFETY_DAYS);
       var buyQty = Math.max(0, Math.ceil(targetUnits - qty));
-      if (sellable !== null) buyQty = Math.min(buyQty, sellable);
+      /* سقف DIOS الموحد: اللي يتباع في نافذة الصلاحية ناقص المخزون.
+         لا نخصم lead مرة تانية هنا؛ مخاطرة الوصول بعد انتهاء الحالي
+         تظهر في expiring، وسقف exp-lead كان بيخالف حاسبة إعادة الطلب. */
+      var sellableCap = (exp !== null && daily > 0)
+        ? Math.max(0, Math.floor(daily * exp) - qty) : null;
+      var expiring = exp !== null && (daily > 0 ? (exp <= lead || sellableCap < 1) : exp <= 30);
+      if (sellableCap !== null) buyQty = Math.min(buyQty, sellableCap);
       if (expiring) buyQty = 0;
       return {
         n: i.name || 'صنف', cat: i.cat || 'أصنافك', unit: i.unit || 'قطعة',
@@ -84,7 +109,7 @@
       sales: sales, cogs: cogs, gross: sales - cogs,
       expenses: expenses, dues: dues, emps: active, payroll: payroll,
       dayOfMonth: dayOfMonth, daysInMonth: new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate(),
-      perDay: sales / Math.max(1, dayOfMonth),
+      perDay: sales / Math.max(1, dayOfMonth), gate: gateOf(D),
       peak: hourKeys.slice(0, 3).map(function (h) { return { h: h, v: hours[h] }; })
     };
   }
@@ -99,7 +124,7 @@
       i.share = totalRev > 0 ? i.revDay / totalRev : 0;
       i.abc = acc <= totalRev * 0.7 ? 'A' : (acc <= totalRev * 0.9 ? 'B' : 'C');
     });
-    var needOrder = A.items.filter(function (i) { return i.daily > 0 && i.qty < i.ropUnits; });
+    var needOrder = A.items.filter(function (i) { return i.daily > 0 && i.qty < i.ropUnits; }); /* تحت نقطة إعادة الطلب شاملة الأمان */
     var outSoon = needOrder.slice().sort(function (a, b) { return a.cover - b.cover; });
     var lostPerDay = needOrder.reduce(function (a, i) { return a + i.profitDay; }, 0);
     var dead = A.items.filter(function (i) { return i.daily <= 0 && i.qty > 0; });
@@ -143,7 +168,9 @@
 
   /* ===== الخطط ===== */
   function planMonth() {
-    var A = data(), I = inventory(A), P = pricing(A), K = cash(A), L = labor(A);
+    var A = data();
+    if (!A.gate.canJudge) return gateBlock(A, 'خطة شهر');
+    var I = inventory(A), P = pricing(A), K = cash(A), L = labor(A);
     var out = [];
     out.push('**الوضع الحالي بالأرقام**');
     out.push('مبيعات الشهر: ' + money(A.sales) + ' من ' + fmt(A.ordersMonth) + ' طلب · متوسط اليوم: ' + money(A.perDay));
@@ -155,7 +182,7 @@
     if (I.needOrder.length) {
       var lost = Math.round(I.lostPerDay * 30);
       impact += lost;
-      var buyList = I.needOrder.filter(function (i) { return !i.expiring; });
+      var buyList = I.needOrder.filter(function (i) { return !i.expiring && i.buyQty > 0; });
       var expList = I.needOrder.filter(function (i) { return i.expiring; });
       if (buyList.length) steps.push('اطلب بضاعة دلوقتي (' + fmt(buyList.length) + ' صنف تحت نقطة الطلب): ' +
         buyList.slice(0, 5).map(function (i) { return i.n + ' (' + fmt(i.buyQty) + ' ' + i.unit + ')'; }).join(' · ') +
@@ -168,7 +195,7 @@
       impact += P.gainMonth;
       steps.push('راجع سعر ' + fmt(P.thin.length) + ' صنف هامشهم أقل من ٢٠٪: ' +
         P.thin.slice(0, 3).map(function (i) { return i.n + ' (هامش ' + pct(i.margin * 100) + ')'; }).join(' · ') +
-        '. لو رفعتهم لهامش ٢٥٪ تدخل ' + money(P.gainMonth) + ' في الشهر.');
+        '. لو رفعتهم لهامش ٢٥٪ وثبت حجم البيع، الزيادة التقديرية ' + money(P.gainMonth) + ' في الشهر — متوقعة مش محققة.');
     }
     if (I.dead.length) {
       steps.push('مخزون راكد: ' + fmt(I.dead.length) + ' صنف بضاعة بـ ' + money(I.deadCash) +
@@ -193,28 +220,31 @@
     out.push('');
     out.push('**الأثر المتوقع بالجنيه**');
     out.push('ده اللي أرقامك بتقوله: ' + money(impact) + ' في الشهر لو نفّذت اللي فوق. الحساب: مبيعات ضايعة من نقص المخزون ' +
-      money(I.lostPerDay * 30) + ' + تحسين هامش ' + money(P.gainMonth) + ' + تحصيل ' + money(A.dues) + '.');
+      money(I.lostPerDay * 30) + ' + تحسين هامش تقديري ' + money(P.gainMonth) + ' + تحصيل ' + money(A.dues) + ' — أرقام متوقعة على افتراض ثبات الطلب والأسعار، مش ربح محقق.');
     out.push('');
     out.push('**المخاطرة**');
     out.push('رفع السعر ممكن يقلل الكمية — ارفعه على ٣ أصناف الأول وقيس أسبوع. شراء بضاعة زيادة بيحبس كاش: التزم بكمية ١٤ يوم بس. لو المبيعات مش منتظمة، توقع الـ٣٠ يوم ممكن يطلع أعلى من الحقيقة.');
     if (!A.ordersMonth) out.push('\n⚠️ مفيش طلبات مسجلة الشهر ده — الخطة دي مبنية على المخزون بس، والأرقام المالية ناقصة.');
-    return out.join('\n');
+    return gateCaveat(A) + out.join('\n');
   }
 
   function planWeek() {
-    var A = data(), I = inventory(A);
-    if (!I.needOrder.length) return 'مفيش حاجة لازم تجيبها الأسبوع ده: كل الأصناف فوق نقطة إعادة الطلب. راجع تاني بعد أسبوع أو لما تسجل مبيعات أكتر.';
+    var A = data();
+    if (!A.gate.canJudge) return gateBlock(A, 'خطة أسبوع');
+    var I = inventory(A);
+    if (!I.needOrder.length) return gateCaveat(A) + 'مفيش حاجة لازم تجيبها الأسبوع ده على البيانات المسجلة: الأصناف اللي ليها معدل بيع فوق نقطة إعادة الطلب. راجع تاني بعد أسبوع أو لما تسجل مبيعات أكتر.';
     var rows = I.needOrder.slice(0, 10).map(function (i, k) {
       if (i.expiring) return (k + 1) + ') ' + i.n + ' — قرب ينتهي — ابيعه الأول: فاضل ' + fmt(i.exp) + ' يوم للصلاحية، المخزون بيكفي ' +
         (i.cover === 999 ? '—' : fmt(i.cover) + ' يوم') + '، ومهلة التوريد ' + fmt(i.lead) + ' يوم. مفيش شراء منه.';
       return (k + 1) + ') ' + i.n + ' — هتخلص بعد ' + (i.cover === 999 ? '—' : fmt(i.cover) + ' يوم') +
         '، والتوريد بياخد ' + fmt(i.lead) + ' يوم (+20٪ أمان). عندك ' + fmt(i.qty) + ' ' + i.unit +
         '، ونقطة إعادة الطلب ' + fmt(i.ropUnits) + ' وحدة. اطلب ' + fmt(i.buyQty) + ' ' + i.unit +
-        ' = استهلاك ' + fmt(i.lead + i.safetyDays) + ' يوم (' + fmt(i.daily) + ' في اليوم) ناقص اللي عندك (تكلفة ' + money(i.buyQty * i.cost) + ').';
+        ' = استهلاك ' + fmt(i.lead + i.safetyDays) + ' يوم ناقص اللي عندك (تكلفة ' + money(i.buyQty * i.cost) + ').';
     });
-    var cost = I.needOrder.slice(0, 10).filter(function (i) { return !i.expiring; }).reduce(function (a, i) { return a + i.buyQty * i.cost; }, 0);
+    var cost = I.needOrder.slice(0, 10).filter(function (i) { return !i.expiring; })
+      .reduce(function (a, i) { return a + i.buyQty * i.cost; }, 0);
     var nExp = I.needOrder.filter(function (i) { return i.expiring; }).length;
-    return '**الوضع الحالي بالأرقام**\n' + fmt(I.needOrder.length) + ' صنف تحت نقطة إعادة الطلب (الكمية أقل من اللي يكفي لمدة التوريد).' +
+    return gateCaveat(A) + '**الوضع الحالي بالأرقام**\n' + fmt(I.needOrder.length) + ' صنف تحت نقطة إعادة الطلب (الكمية أقل من استهلاك التوريد + أمان).' +
       (nExp ? ' منهم ' + fmt(nExp) + ' قرب ينتهي — مش بنشتري منهم.' : '') + '\n\n' +
       '**القرار المقترح**\nاطلب دول الأسبوع ده — مش أكتر. قيمة الطلب حوالي ' + money(cost) + '.' +
       (nExp ? ' والأصناف اللي قرب تنتهي: ابيعها الأول قبل أي شراء جديد.' : '') + '\n\n' +
@@ -225,11 +255,17 @@
 
   function planPrice() {
     var A = data(), P = pricing(A);
-    if (!P.thin.length) return 'مفيش صنف بهامش أقل من ٢٠٪ عندك دلوقتي. متوسط هامشك ' + pct(P.avgMargin * 100) + ' — ده كويس، متلمسش الأسعار.';
+    /* حكم التسعير محتاج تكلفة/سعر معروفين ومعدل بيع — مش كاش مؤكد */
+    var pricingOk = A.gate.checks
+      ? (A.items.length > 0 && A.gate.checks.pricing.coverage >= 0.7 &&
+         (A.gate.checks.sales.recentRows > 0 || A.gate.checks.sales.demandCoverage >= 0.7))
+      : A.gate.canJudge;
+    if (!pricingOk) return gateBlock(A, 'نصيحة تسعير');
+    if (!P.thin.length) return gateCaveat(A) + 'مفيش صنف معروف التكلفة والسعر بهامش أقل من ٢٠٪ عندك دلوقتي. متوسط هامش الأصناف المعروفة ' + pct(P.avgMargin * 100) + ' — على البيانات دي متلمسش الأسعار.';
     var rows = P.thin.slice(0, 6).map(function (i, k) {
       var np = Math.round(i.cost / 0.75);
       return (k + 1) + ') ' + i.n + ': سعر ' + money(i.price) + ' · تكلفة ' + money(i.cost) + ' · هامش ' + pct(i.margin * 100) +
-        ' → ارفعه لـ ' + money(np) + ' (هامش ٢٥٪) = +' + money((np - i.price) * i.daily * 30) + ' في الشهر.';
+        ' → ارفعه لـ ' + money(np) + ' (هامش متوقع ٢٥٪) = زيادة تقديرية +' + money((np - i.price) * i.daily * 30) + ' في الشهر لو ثبت حجم البيع.';
     });
     return '**الوضع الحالي بالأرقام**\n' + fmt(P.thin.length) + ' صنف هامشهم أقل من ٢٠٪. متوسط هامش المحل ' + pct(P.avgMargin * 100) + '.\n\n' +
       '**القرار المقترح**\nارفع سعر الأصناف دي بهدوء — مش كلهم مرة واحدة.\n\n**الخطوات بالترتيب**\n' + rows.join('\n') + '\n\n' +
@@ -240,10 +276,12 @@
   function planStaff() {
     var A = data(), L = labor(A);
     if (!L.has) return 'مفيش موظفين مسجلين، فمفيش إنتاجية أحسبها. سجّلهم من شاشة الموظفين (أو استورد إكسل) وأنا أحسب.';
+    if (!(A.sales > 0)) return '**مش قادر أحكم على إنتاجية الفريق لسه**\nالموظفين مسجلين (' + fmt(L.n) +
+      ') ومرتباتهم ' + money(A.payroll) + '، بس مفيش مبيعات مسجلة الشهر ده — نسبة المرتبات من المبيعات وإنتاجية الفرد مش هيتحكم عليهم من صفر مبيعات، ومش هقولك التوزيع متوازن أو النسبة مقبولة من غير بيع فعلي.\nالخطوة الجاية: سجّل مبيعات الشهر من الكاشير وارجع هنا.';
     var rows = L.over.length ? L.over.map(function (e, k) {
       return (k + 1) + ') ' + e.name + (e.role ? ' (' + e.role + ')' : '') + ': مرتب ' + money(e.salary) + ' — أعلى من متوسط ' +
         money(L.avgSalary) + ' بـ ' + money(e.extra) + ' في الشهر.';
-    }) : ['مفيش حد مرتبه أعلى من المتوسط بـ٣٠٪ — التوزيع متوازن.'];
+    }) : ['مفيش حد مرتبه أعلى من المتوسط بـ٣٠٪ على المرتبات المسجلة — توزيع المرتبات متوازن، وده مش حكم على إنتاجية كل فرد.'];
     return '**الوضع الحالي بالأرقام**\nمرتبات: ' + money(L.payroll) + ' على ' + fmt(L.n) + ' موظف = ' + pct(L.payrollShare * 100) +
       ' من المبيعات. إنتاجية الفرد: ' + money(L.revPerHead) + ' مبيعات في الشهر.\n\n' +
       '**القرار المقترح**\n' + (L.payrollShare > 0.35 ? 'المرتبات عالية على مبيعاتك — راجع فرد واحد بالأرقام قبل أي تعيين جديد.' : 'النسبة تحت ٣٥٪ — مقبولة، ركّز على زيادة المبيعات مش تقليل الناس.') + '\n\n' +
@@ -254,6 +292,9 @@
 
   function planCash() {
     var A = data(), K = cash(A), I = inventory(A);
+    if (!(A.sales > 0)) return '**مش قادر أتوقع كاش ٣٠ يوم لسه**\nمفيش مبيعات مسجلة الشهر ده، فمعدل البيع اللي التوقع بيتبني عليه مجهول — مش صفر ومش موجب. اللي معروف فعلًا: مصاريف مسجلة ' +
+      money(A.expenses) + ' · مرتبات ' + money(A.payroll) + ' · مستحقات عند العملاء ' + money(A.dues) +
+      '.\nالخطوة الجاية: سجّل مبيعاتك من الكاشير أسبوع على الأقل وارجع هنا.';
     return '**الوضع الحالي بالأرقام**\nمعدل الشهر: ' + money(K.runRate) + ' مبيعات · هامش إجمالي ' + pct(K.grossRate * 100) + '.\n\n' +
       '**القرار المقترح**\n' + (K.net < 0 ? 'الشهر جاي سلبي — لازم تحصيل وبيع مخزون راكد قبل أي شراء جديد.' : 'الشهر جاي موجب — خلي جزء من الكاش احتياطي.') + '\n\n' +
       '**الخطوات بالترتيب**\n' +
@@ -268,13 +309,14 @@
   function planBlockers() {
     var A = data(), I = inventory(A), L = labor(A), P = pricing(A);
     var rows = [];
-    if (I.needOrder.length) rows.push('• نقص مخزون: ' + fmt(I.needOrder.length) + ' صنف — بيكلفك ربح ' + money(I.lostPerDay * 30) + ' في الشهر.');
+    if (I.needOrder.length) rows.push('• نقص مخزون: ' + fmt(I.needOrder.length) + ' صنف — ربح مهدد تقديريًا ' + money(I.lostPerDay * 30) + ' في الشهر على معدل البيع الحالي.');
     if (I.deadCash > 0) rows.push('• مخزون راكد: ' + money(I.deadCash) + ' محبوس في ' + fmt(I.dead.length) + ' صنف مش بيتباع.');
     if (A.dues > 0) rows.push('• مستحقات: ' + money(A.dues) + ' عند العملاء — مش في الدرج.');
     if (P.thin.length) rows.push('• هوامش ضعيفة: ' + fmt(P.thin.length) + ' صنف تحت ٢٠٪ — بتشتغل وبتكسب قليل.');
     if (L.has && L.payrollShare > 0.35) rows.push('• مرتبات: ' + (L.payrollShare > 1 ? (Math.round(L.payrollShare * 10) / 10) + ' ضعف المبيعات' : pct(L.payrollShare * 100) + ' من المبيعات') + ' — أعلى من الحد الصحي.');
     if (!A.ordersMonth) rows.push('• مفيش طلبات مسجلة الشهر ده — كل الأرقام ناقصة.');
-    return '**إيه اللي بيوقّف فلوسي**\n' + (rows.length ? rows.join('\n') : 'مفيش عائق واضح دلوقتي بأرقامك.') +
+    if (!rows.length && !A.gate.canJudge) return gateBlock(A, 'حكم على عوائق الفلوس');
+    return gateCaveat(A) + '**إيه اللي بيوقّف فلوسي**\n' + (rows.length ? rows.join('\n') : 'مفيش عائق واضح دلوقتي على البيانات المسجلة الكافية للحكم.') +
       '\n\nأكبر واحد فيهم ابدأ بيه النهاردة.';
   }
 
@@ -283,7 +325,7 @@
     if (!I.a.length) return 'مفيش أصناف ليها حركة مسجلة، فمفيش تحليل قائمة. سجّل «بيع/يوم» لكل صنف الأول.';
     var stars = I.a.slice(0, 5).map(function (i) { return i.n + ' (' + money(i.revDay) + ' إيراد/يوم، ' + pct(i.margin * 100) + ' هامش)'; });
     var dogs = I.c.length ? I.c.slice(0, 5).map(function (i) { return i.n + ' (' + money(i.revDay) + ' إيراد/يوم)'; }) : [];
-    return '**الوضع الحالي بالأرقام**\n' + fmt(I.a.length) + ' صنف بيعملوا ٧٠٪ من إيرادك اليومي.\n\n' +
+    return gateCaveat(A) + '**الوضع الحالي بالأرقام**\n' + fmt(I.a.length) + ' صنف بيعملوا ٧٠٪ من إيرادك اليومي المحسوب من «بيع/يوم» المسجل.\n\n' +
       '**القرار المقترح**\nنجوم القائمة: ' + stars.join(' · ') + '.\n' +
       (dogs.length ? 'كلاب القائمة (إيراد ضعيف): ' + dogs.join(' · ') + ' — قلل الكمية أو شيلهم.\n' : '') +
       '\n**الخطوات بالترتيب**\n١) خلّي النجوم متوفرة دايمًا (دي اللي بتجيب الفلوس).\n٢) اوقف شراء الكلاب.\n٣) جرّب عرض على ٣ أصناف من الكلاب.\n\n' +
@@ -302,7 +344,9 @@
   function overview() {
     var A = data();
     return { activity: (window.QD.load() || {}).profile ? (window.QD.load().profile.activity || '') : '', sales: A.sales, perDay: A.perDay,
-      gross: A.gross, payroll: A.payroll, dues: A.dues, items: A.items.length, orders: A.ordersMonth };
+      gross: A.gross, payroll: A.payroll, dues: A.dues, items: A.items.length, orders: A.ordersMonth,
+      dataGate: { level: A.gate.level, canJudge: A.gate.canJudge, canRecommend: A.gate.canRecommend,
+        missing: (A.gate.missing || []).map(function (m) { return m.key; }) } };
   }
 
   window.QAdvisor = {

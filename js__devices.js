@@ -371,6 +371,41 @@
 
 
   /* ---------- إيصال استلام ---------- */
+  /* بوابة موجة 3 الموحدة للإيصال (طباعة/PDF + رابط واتساب): وهمي/demo
+     (QTestData.active أو علم demo على بيانات المحل أو صنف موسوم demo
+     أو على مخزن الأجهزة/التذكرة نفسها) أو تالف/corrupt (علم corrupt
+     أو QD.load بيقع) = قفل فعلي: الإيصال ما يتعرضش أصلًا ولا يتبني
+     رابط wa.me، والمعالجان بيعيدوا الفحص لحظة النقر ضد النقر القسري
+     وضد تبدّل الحالة بعد الفتح، بصفر طباعة/فتح واتساب/تسجيل إرسال
+     أو نسخة. «ناقص للحكم» (canJudge=false) لوحده ما يقفلش: الإيصال
+     سجل تذكرة فعلية مش توصية، فالبوابة ما بتسألش QDataGate أصلًا.
+     مفيش في الملف نسخ/تصدير/مشاركة تانية: دول المساران الخارجيان
+     الوحيدان (print وwa.me)، وباقي الأفعال سجلات داخلية. */
+  function receiptGate(p, t) {
+    var demo = false, corrupt = false;
+    try { demo = !!(window.QTestData && window.QTestData.active && window.QTestData.active()); } catch (e) {}
+    if (p && p.demo === true) demo = true;
+    if (p && p.corrupt === true) corrupt = true;
+    if (t && t.demo === true) demo = true;
+    if (t && t.corrupt === true) corrupt = true;
+    try {
+      var d = (window.QD && window.QD.load) ? window.QD.load() : null;
+      if (d) {
+        if (d.demo === true) demo = true;
+        if (d.corrupt === true) corrupt = true;
+        if (!demo && Array.isArray(d.items)) {
+          demo = d.items.some(function (x) { return x && x.demo === true; });
+        }
+      }
+    } catch (e2) { corrupt = true; }
+    if (corrupt) return { ok: false, reason: 'corrupt', msg: 'إيصال الاستلام مقفول: بيانات المحل تالفة ومش مقروءة سليم، فمش هطبع الإيصال ولا أفتح واتساب بأرقام مش موثوقة. صلّح البيانات أو استرجع نسخة سليمة الأول.' };
+    if (demo) return { ok: false, reason: 'demo', msg: 'إيصال الاستلام مقفول: دي بيانات تجريبية وهمية مش تذكرة حقيقية، فمش هطبع الإيصال ولا أفتح واتساب بيه. امسح التجريبي وادخل بياناتك الحقيقية الأول.' };
+    return { ok: true, reason: '', msg: '' };
+  }
+  function notifyGate(msg) {
+    try { if (window.QUI && window.QUI.toast) { window.QUI.toast(msg); return; } } catch (e) {}
+    try { alert(msg); } catch (e2) {}
+  }
   function receiptHTML(t) {
     var p = load(), st = p.settings;
     var rows = [
@@ -440,6 +475,26 @@
     if (!t) return;
     var host = document.createElement('div');
     host.className = 'rcp-host';
+    var g = receiptGate(p, t);
+    if (!g.ok) {
+      /* مقفول: لا محتوى إيصال ولا رابط واتساب يتبني، ولا سجل «طبع»
+         يتكتب — رسالة السبب وزر طباعة معطّل معالجه بيقفل برضه */
+      host.innerHTML = '<div class="rcp-card">' +
+        '<div style="font-size:13.5px;line-height:1.9">' + esc(g.msg) + '</div>' +
+        '<div style="display:flex;gap:8px;margin-top:14px">' +
+        '<button class="btn primary" id="rcpPrint" disabled aria-disabled="true" title="' + esc(g.msg) + '">طباعة / PDF</button>' +
+        '<button class="btn" id="rcpClose">إغلاق</button></div></div>';
+      document.body.appendChild(host);
+      host.querySelector('#rcpClose').onclick = function () { host.remove(); };
+      host.querySelector('#rcpPrint').onclick = function () {
+        var pp = load(), tt = pp.tickets.filter(function (x) { return x.id === id; })[0];
+        var gg = receiptGate(pp, tt);
+        notifyGate(gg.ok ? 'الإيصال كان مقفول وقت فتحه — اقفله وافتحه تاني عشان يظهر بالبيانات السليمة.' : gg.msg);
+        return false;
+      };
+      host.onclick = function (e) { if (e.target === host) host.remove(); };
+      return;
+    }
     host.innerHTML = '<div class="rcp-card">' + receiptHTML(t) +
       '<div style="display:flex;gap:8px;margin-top:14px">' +
       '<button class="btn primary" id="rcpPrint">طباعة / PDF</button>' +
@@ -448,7 +503,11 @@
     document.body.appendChild(host);
     host.querySelector('#rcpClose').onclick = function () { host.remove(); };
     host.querySelector('#rcpPrint').onclick = function () {
+      /* إعادة فحص لحظة النقر: الحالة ممكن تتبدل بعد فتح الإيصال */
       var pp = load(), tt = pp.tickets.filter(function (x) { return x.id === id; })[0];
+      if (!tt) return;
+      var gg = receiptGate(pp, tt);
+      if (!gg.ok) { notifyGate(gg.msg); return false; }
       tt.rcpHistory = tt.rcpHistory || [];
       tt.rcpHistory.push({ ver: tt.rcpVer || 1, ts: new Date().toISOString() });
       tt.rcpVer = (tt.rcpVer || 1) + 1;
@@ -456,8 +515,14 @@
       window.print();
     };
     var wa = host.querySelector('a.btn');
-    if (wa) wa.onclick = function () {
+    if (wa) wa.onclick = function (e) {
       var pp = load(), tt = pp.tickets.filter(function (x) { return x.id === id; })[0];
+      var gg = receiptGate(pp, tt);
+      if (!tt || !gg.ok) {
+        if (e && e.preventDefault) e.preventDefault();
+        if (!gg.ok) notifyGate(gg.msg);
+        return false;
+      }
       tt.sentLog = tt.sentLog || [];
       tt.sentLog.push({ ts: new Date().toISOString(), to: tt.phone || '', via: 'واتساب', ver: tt.rcpVer || 1 });
       save(pp);
@@ -908,5 +973,7 @@
   }
 
   window.QDevices = { render: function (r) { return r === 'board' ? viewBoard() : r === 'parts' ? viewParts() : r === 'report' ? viewReport() : viewIntake(); },
-    bind: bind, stats: stats, rules: rules, load: load, save: save, viewHub: viewHub, openTicket: openTicket, setStatus: setStatus, draft: draft, addPart: addPart, approveEstimate: approveEstimate, deliver: deliver, warrantyClaim: warrantyClaim, storageFee: storageFee, overCap: overCap, addNotif: addNotif, signReceipt: signReceipt, changeFees: changeFees };
+    bind: bind, stats: stats, rules: rules, load: load, save: save, viewHub: viewHub, openTicket: openTicket, setStatus: setStatus, draft: draft, addPart: addPart, approveEstimate: approveEstimate, deliver: deliver, warrantyClaim: warrantyClaim, storageFee: storageFee, overCap: overCap, addNotif: addNotif, signReceipt: signReceipt, changeFees: changeFees,
+    openReceipt: openReceipt,
+    receiptGate: function (id) { var p = load(); return receiptGate(p, p.tickets.filter(function (x) { return x.id === id; })[0]); } };
 })();

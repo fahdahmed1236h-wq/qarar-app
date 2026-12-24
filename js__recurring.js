@@ -6,6 +6,10 @@
   var KEY = 'recurring.v1';
   var OPEN = null;   /* قالب مفتوح للتعديل */
 
+  /* تبديل حساب: قالب مفتوح للتعديل من حساب ما يترسمش ولا يتحفظ في مخزن غيره.
+     تصفير ذاكرة بس — صفر كتابة في مخزن الحساب الجديد أثناء التصفير. */
+  try { window.addEventListener('qarar:account', function () { OPEN = null; }); } catch (e) {}
+
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
   function r2(n) { return Math.round(num(n) * 100) / 100; }
   function fmt(n) { return (Math.round(num(n)) || 0).toLocaleString('en-US'); }
