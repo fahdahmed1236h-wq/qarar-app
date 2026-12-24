@@ -307,9 +307,11 @@
     var amt = r2(num(amount));
     if (!(amt > 0)) return { ok: false, msg: 'اكتب مبلغ أكبر من صفر' };
     if (amt > c.due) amt = c.due;
-    inv.paid = r2(num(inv.paid) + amt);
+    var idem = String(o.idem || ('ui-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7)));
     inv.payments = inv.payments || [];
-    inv.payments.push({ at: nowIso(), amount: amt, method: o.method || 'كاش', by: me().name || '' });
+    if (inv.payments.filter(function (p) { return p && p.idem === idem; }).length) return { ok: true, duplicate: true, invoice: inv };
+    inv.paid = r2(num(inv.paid) + amt);
+    inv.payments.push({ at: nowIso(), amount: amt, method: o.method || 'كاش', by: me().name || '', idem: idem });
     var moved = { ok: false, msg: 'مش مطلوب' };
     if (o.toCashbox) {
       try {
