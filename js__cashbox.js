@@ -88,7 +88,8 @@
     if (window.QSec) { var _g = window.QSec.guard('cashbox', 'فتح وردية'); if (!_g.ok) return _g; }
     if (window.QPeriod) { var _gp = window.QPeriod.guardDate(window.QDay.iso(), 'فتح وردية'); if (!_gp.ok) return _gp; }
     var p = load();
-    p.shifts.unshift({ id: uid('SH'), opened: new Date().toISOString(), closed: null, openingCash: Number(opening) || 0, counted: null, diff: null, reason: '' });
+    var open = Number(String(opening == null ? '' : opening).replace(/[^\d.\-]/g, ''));
+    p.shifts.unshift({ id: uid('SH'), opened: new Date().toISOString(), closed: null, openingCash: isFinite(open) ? open : 0, counted: null, diff: null, reason: '' });
     save(p);
     return p.shifts[0];
   }
@@ -107,15 +108,19 @@
     return { ok: true, shift: sh, expected: T.expected, diff: sh.diff };
   }
   function shiftMath(p, sh) {
-    var d = localDay(sh.opened), mv = dayMoves(p, d), S = salesToday();
+    /* حركات الوردية = اللي اتسجلت بعد لحظة الفتح بس. قبل كده كان بياخد حركات اليوم كله،
+       ورصيد الدرج أصلاً جواه مبيعات اليوم — فالـ83 كانت بتتحسب مرتين (166 بدل 83). */
+    var openedAt = sh.opened ? new Date(sh.opened).getTime() : 0;
+    var mv = scoped(p.moves).filter(function (m) {
+      var t = m.ts ? new Date(m.ts).getTime() : 0;
+      return t && (!openedAt || t >= openedAt);
+    });
     var salesCash = 0, credit = 0, exp = 0;
     mv.forEach(function (m) {
       if (m.type === 'مبيعات كاش') salesCash += Number(m.amount) || 0;
       if (m.type === 'تحصيل آجل') credit += Number(m.amount) || 0;
-      if (m.type === 'مصروف' || m.type === 'مصروف ثابت') exp += Number(m.amount) || 0;
+      if (m.type === 'مصروف' || m.type === 'مصروف ثابت' || m.type === 'سحب مالك' || m.type === 'تحويل صادر') exp += Number(m.amount) || 0;
     });
-    /* لو مفيش حركة مبيعات مسجلة، نستخدم طلبات اليوم */
-    if (!salesCash && S.ok) salesCash = S.cash;
     var expected = (Number(sh.openingCash) || 0) + salesCash + credit - exp;
     return { opening: Number(sh.openingCash) || 0, salesCash: salesCash, credit: credit, exp: exp, expected: Math.round(expected) };
   }
@@ -165,10 +170,13 @@
 
     var shiftBox;
     if (!open) {
-      shiftBox = '<div style="padding:14px;display:flex;gap:10px;align-items:end;flex-wrap:wrap">' +
-        '<label><div class="fl">كاش افتتاحي في الدرج</div><input class="input" id="cbOpenCash" inputmode="decimal" value="' + fmt(bal > 0 ? bal : 0) + '" style="width:180px"></label>' +
-        '<button class="btn primary" id="cbOpenShift">افتح وردية</button>' +
-        '<div style="font-size:11.5px;color:var(--text-2)">مفيش وردية مفتوحة — الوردية بتبدأ بكاش الدرج الفعلي.</div></div>';
+      shiftBox = '<div style="padding:14px">' +
+        '<div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">' +
+        '<label><div class="fl">١) الكاش اللي عدّيته في الدرج دلوقتي — <b>رقم</b></div><input class="input num" id="cbOpenCash" inputmode="decimal" placeholder="مثال: 83" style="width:180px;font-size:16px;font-weight:700"></label>' +
+        '<button class="btn primary" id="cbOpenShift">افتح وردية</button></div>' +
+        '<div style="font-size:11.5px;color:var(--text-2);margin-top:8px;line-height:1.8">' +
+        'الكاش اللي في الدرج دلوقتي: <b>' + money(bal) + '</b> — ده اللي بتعدّه، مش الافتتاحي المحسوب. ' +
+        'الرقم اللي هتكتبه هو بداية الوردية، وأي بيع كاش بعد كده بيتحسب عليها لوحده (مبيعات قبل الفتح مش بتتحسب).</div></div>';
     } else {
       var M = shiftMath(p, open);
       shiftBox = '<div style="padding:14px">' +
