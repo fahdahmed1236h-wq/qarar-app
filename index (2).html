@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قرار — منصة تشغيل وقرار</title>
+<link rel="manifest" href="manifest.json?v=df8adcf9">
+<link rel="icon" href="icon-192.png?v=49ea7e44">
+<meta name="theme-color" content="#EA580C">
+<link rel="apple-touch-icon" href="icon-180.png?v=4ba6c72c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="قرار">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="description" content="قرار: بيع ومخزون ومصروفات وقرارات الشهر — كل البيانات محفوظة على جهازك.">
+<!-- منع كاش قديم للصفحة: الصفحة بتتجاب من الشبكة كل مرة، وكل الأصول عليها ?v=<hash> -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+      <link rel="stylesheet" href="qarar-a13.css?v=e601234e">
+</head>
+<body>
+
+<!-- شاشة تحميل قصيرة: بتفضل لحد ما الجلسة تتحقق، عشان شاشة الدخول ما تلمحش مع كل تحديث -->
+<div id="bootSplash" role="status" aria-live="polite">
+  <div class="bs-mark">ق</div>
+  <div class="bs-name">قرار</div>
+  <div class="bs-note">بنجهّز التطبيق…</div>
+</div>
+
+<!-- ============ AUTH ============ -->
+<div id="authScreen" class="auth">
+  <div class="auth-brand">
+    <div class="wordmark"><div class="mark">ق</div><b>قرار</b></div>
+    <h1>قرارات التشغيل<br><span>بتتحسب</span>، مش بتتخمّن.</h1>
+    <p class="lead">منصة تشغيل واحدة: طلبات، مخزون، فلوس، مشاريع، فريق — وطبقة قرار بتقولك تعمل إيه الشهر ده بالأرقام والسبب.</p>
+    <div class="telemetry">
+      <div class="row"><span>الإصدار</span><b>2.0</b></div>
+      <div class="row"><span>التخزين</span><b>على جهازك · ومزامنة اختيارية بين أجهزتك</b></div>
+      <div class="row"><span>كلمة السر</span><b>مشفّرة على جهازك</b></div>
+      <div class="row"><span>حالة السيرفر</span><b style="color:#D8B778">مش متصل — نسخة محلية</b></div>
+    </div>
+    <div class="auth-foot"><span>© 2026 قرار</span><span id="authMode">نسخة محلية · مزامنة اختيارية</span></div>
+  </div>
+
+  <div class="auth-form-wrap">
+    <div class="auth-card">
+      <!-- login -->
+      <div id="pane-login">
+        <h2>تسجيل الدخول</h2>
+        <p class="sub">ادخل بحسابك على الجهاز ده.</p>
+        <form id="formLogin" autocomplete="on" novalidate>
+          <div class="field"><label for="liEmail">البريد الإلكتروني</label><input class="input" id="liEmail" type="email" placeholder="اكتب بريدك" autocomplete="username" required></div>
+          <div class="field"><label for="liPass">كلمة السر</label><input class="input" id="liPass" type="password" placeholder="••••••••" autocomplete="current-password" required></div>
+          <div class="err" id="liErr"></div>
+          <button class="btn primary wide" type="submit" id="liBtn">دخول</button>
+        </form>
+        <div class="auth-alt">
+          <a id="goSignup">إنشاء حساب جديد</a>
+          <a id="goReset">نسيت كلمة السر؟</a>
+        </div>
+        <div class="note"><span>ⓘ</span><div>الحساب محلي على الجهاز ده وكلمة السر متشفرة — مفيش سيرفر ولا مزامنة بين الأجهزة لحد ما يتبني السيرفر. لو مسحت بيانات المتصفح، الحساب بيتمسح معاها.</div></div>
+      </div>
+
+      <!-- signup -->
+      <div id="pane-signup" class="hidden">
+        <h2>إنشاء حساب</h2>
+        <p class="sub">حساب واحد لكل مستخدم على الجهاز ده.</p>
+        <form id="formSignup" novalidate>
+          <div class="field"><label for="suName">الاسم</label><input class="input" id="suName" type="text" placeholder="فهد أحمد" autocomplete="name" required></div>
+          <div class="field">
+            <label>نوع النشاط <span style="color:var(--red)">*</span></label>
+            <button type="button" class="input" id="suActBtn" style="text-align:right;cursor:pointer">اختار نشاطك… (بقالة، صيدلية، مطعم، كافيه، ملابس…)</button>
+            <div id="suActHint" style="font-size:11.5px;color:var(--dim);margin-top:5px">التطبيق كله بيتبني على النشاط: الشاشات، الأصناف، الوحدات، والأسعار.</div>
+            <div id="suActHost" class="hidden" style="margin-top:8px"></div>
+          </div>
+          <div class="field"><label for="suEmail">البريد الإلكتروني</label><input class="input" id="suEmail" type="email" placeholder="اكتب بريدك" autocomplete="email" required></div>
+          <div class="field"><label for="suPass">كلمة السر (8 حروف على الأقل)</label><input class="input" id="suPass" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
+          <div class="field"><label for="suPass2">تأكيد كلمة السر</label><input class="input" id="suPass2" type="password" placeholder="••••••••" autocomplete="new-password" required></div>
+          <div class="err" id="suErr"></div>
+          <label id="suTerms" style="display:none;align-items:flex-start;gap:8px;font-size:12px;color:var(--text-2);margin:4px 0 10px;cursor:pointer">
+            <input type="checkbox" id="suAgree" style="margin-top:3px">
+            <span>أوافق على <a href="#" data-legal="terms">شروط الاستخدام</a> و<a href="#" data-legal="privacy">سياسة الخصوصية</a>.</span>
+          </label>
+          <button class="btn primary wide" type="submit" id="suBtn">إنشاء الحساب</button>
+        </form>
+        <div class="auth-alt"><a id="goLogin">رجوع لتسجيل الدخول</a><span></span></div>
+      </div>
+
+      <!-- recovery code shown once -->
+      <div id="pane-code" class="hidden">
+        <h2>حسابك جاهز</h2>
+        <p class="sub">ده كود الاسترجاع — بيتعرض مرة واحدة بس. انسخه واحفظه قبل ما تدخل.</p>
+        <div class="recovery" id="codeBox">—</div>
+        <button class="btn wide" type="button" id="codeCopy" style="margin-bottom:8px">انسخ الكود</button>
+        <button class="btn primary wide" id="codeDone">حفظته — يلا ندخل</button>
+        <div class="note qm-note bad" style="margin-top:14px"><span>⚠</span><div><b>الكود ده هو الطريقة الوحيدة لاسترجاع الحساب.</b> مفيش استرجاع بالإيميل ومفيش استرجاع من السيرفر — لو الكود ضاع ونسيت كلمة السر، الحساب مش هيتفتح تاني.</div></div>
+      </div>
+
+      <!-- reset -->
+      <div id="pane-reset" class="hidden">
+        <h2>استرجاع الحساب</h2>
+        <p class="sub">اكتب كود الاسترجاع اللي أخدته وقت إنشاء الحساب وكلمة سر جديدة.</p>
+        <form id="formReset" novalidate>
+          <div class="field"><label for="reEmail">البريد الإلكتروني</label><input class="input" id="reEmail" type="email" placeholder="اكتب بريدك" required></div>
+          <div class="field"><label for="reCode">كود الاسترجاع</label><input class="input" id="reCode" type="text" placeholder="XXXX-XXXX" style="font-family:var(--mono);letter-spacing:.14em" required></div>
+          <div class="field"><label for="rePass">كلمة السر الجديدة</label><input class="input" id="rePass" type="password" placeholder="••••••••" required></div>
+          <div class="err" id="reErr"></div>
+          <button class="btn primary wide" type="submit" id="reBtn">تغيير كلمة السر</button>
+        </form>
+        <div class="auth-alt"><a id="goLogin2">رجوع لتسجيل الدخول</a><span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="app hidden">
+  <aside class="sidebar" id="sidebar">
+    <div class="side-head">
+      <div class="mark">ق</div><b>قرار</b><span class="ver">2.0</span>
+      <button class="icon-btn side-close" id="sideClose" title="اقفل القائمة" aria-label="اقفل القائمة">✕</button>
+    </div>
+    <div class="side-scroll">
+      <div class="side-search">
+        <svg class="sic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="navSearch" type="search" placeholder="دوّر على أي شاشة…" aria-label="ابحث في الشاشات" autocomplete="off">
+        <button type="button" class="sclr" id="navSearchClear" aria-label="امسح البحث">✕</button>
+      </div>
+      <div id="navList"></div>
+    </div>
+    <div class="side-foot">
+      <div class="avatar" id="avatar">ف</div>
+      <div class="who"><b id="whoName">—</b><span id="whoMail">—</span></div>
+      <button class="icon-btn" id="btnOut" title="خروج" aria-label="خروج"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg></button>
+    </div>
+  </aside>
+  <div class="side-backdrop" id="sideBackdrop"></div>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="btnMenu" style="display:none" title="القائمة">☰</button>
+      <div class="crumb" id="crumb"><span>قرار</span> / <b>نظرة عامة</b></div>
+      <div class="spacer"></div>
+      <div id="branchHost" style="display:flex;align-items:center;gap:6px"></div>
+      <div class="cmdbox"><input id="q" placeholder="اكتب أمر… أو دوّر على صنف أو عميل"><button class="mic" id="cmdMic" title="ميكروفون">🎙</button></div>
+      <button class="btn" id="btnBrief" style="height:30px;font-size:12px;padding:0 10px">الموجز الصباحي</button>
+      <div class="theme-switch" id="themeSwitch"></div>
+      <span class="chip" id="demoChip" style="display:none;background:#CA8A04;color:#1a1200;font-weight:700;cursor:pointer" title="التطبيق فيه بيانات تجريبية — امسحها من الإعدادات">بيانات تجريبية</span>
+      <span class="chip gold" id="trialChip">نسخة تجريبية</span>
+      <span class="chip" id="saveChip" style="display:none;background:#B91C1C;color:#fff;font-weight:700;cursor:pointer" title="آخر محاولة حفظ فشلت — دوس تفتح النسخة الاحتياطية">الحفظ فاشل</span>
+      <span class="chip" id="spaceChip" style="display:none;background:#B45309;color:#fff;font-weight:700;cursor:pointer" title="مساحة الجهاز — دوس تفتح النسخة الاحتياطية">المساحة</span>
+      <span class="chip" id="pwaChip" style="display:none;background:#0284C7;color:#fff;font-weight:700" title="تثبيت التطبيق على الجهاز">تثبيت التطبيق</span>
+      <span class="chip" id="offChip" style="display:none;background:#334155;color:#fff;font-weight:700" title="مفيش نت — التطبيق شغال من الملفات المحفوظة على جهازك">أوفلاين — شغال من الكاش</span>
+      <span class="chip teal" id="syncChip">محلي · على جهازك</span>
+    </header>
+    <div id="cmdOut"></div>
+    <main class="content" id="view"></main>
+  </div>
+</div>
+
+    <script defer src="qarar-a13-core.js?v=abc76bf5"></script>
+<script>
+/* QARAR 2 — بوابة التحميل: النواة بتوصل الأول، وباقي الشاشات بتتحمّل بعد أول رسم.
+   أي تنقّل قبل ما الباقي يوصل بيتأجل لحد ما يوصل — الشاشة ما بتتفتحش ناقصة. */
+(function () {
+  var SRC = 'qarar-a13-more.js?v=eecc44ac';
+  var FONTS = 'qarar-a13-fonts.css?v=6ddadb12';
+  var ready = false, waiting = [], el = null, loading = false, fails = 0;
+
+  function pill(text) {
+    try {
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'qLoadPill';
+        el.style.cssText = 'position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#0F172A;color:#fff;' +
+          'font:600 13px/1.6 Cairo,system-ui,sans-serif;padding:9px 16px;border-radius:999px;z-index:99998;' +
+          'box-shadow:0 10px 30px rgba(15,23,42,.35);direction:rtl;opacity:0;transition:opacity .2s';
+        document.body.appendChild(el);
+      }
+      el.textContent = text;
+      el.style.opacity = '1';
+    } catch (e) {}
+  }
+  function hidePill() {
+    try { if (el) { el.style.opacity = '0'; var x = el; el = null; setTimeout(function () { try { x.remove(); } catch (e) {} }, 250); } } catch (e) {}
+  }
+
+  function lateFonts() {
+    try {
+      var l = document.createElement('link');
+      l.rel = 'stylesheet'; l.href = FONTS;
+      document.head.appendChild(l);
+    } catch (e) {}
+  }
+
+  function finish() {
+    if (ready) return;
+    ready = true; window.__qMoreReady = true; hidePill();
+    try { if (window.QShellRefresh) window.QShellRefresh(); } catch (e) {}
+    var jobs = waiting; waiting = [];
+    jobs.forEach(function (f) { try { f(); } catch (e) {} });
+  }
+
+  function load() {
+    if (loading || ready) return;
+    loading = true;
+    lateFonts();
+    var s = document.createElement('script');
+    s.src = SRC; s.async = true;
+    s.onload = function () { loading = false; finish(); };
+    s.onerror = function () {
+      loading = false; fails++;
+      if (fails < 3) { setTimeout(load, 1200 * fails); pill('الشبكة بطيئة — بنحاول تاني…'); }
+      else pill('باقي الشاشات مش بتحمّل — اتأكد من النت وافتح التطبيق تاني');
+    };
+    document.head.appendChild(s);
+  }
+
+  window.__qMore = function (fn) { if (ready) { try { fn(); } catch (e) {} return; } waiting.push(fn); pill('بنجهّز الشاشة…'); };
+  window.__qMoreReady = function () { return ready; };
+
+  if (window.QShell && window.QShell.go) {
+    var go = window.QShell.go;
+    window.QShell.go = function (route) {
+      if (ready) return go.call(window.QShell, route);
+      waiting.push(function () { go.call(window.QShell, route); });
+      pill('بنجهّز الشاشة…');
+      load();
+      return undefined;
+    };
+  }
+
+  document.addEventListener('click', function (e) {
+    if (ready) return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var n = t.closest('[data-go]') || t.closest('#suActBtn') || t.closest('#btnBrief');
+    if (!n) return;
+    e.preventDefault(); e.stopPropagation();
+    waiting.push(function () { try { if (n.isConnected) n.click(); } catch (x) {} });
+    pill('بنجهّز…');
+    load();
+  }, true);
+
+  /* مفيش تحميل تلقائي لباقي الشاشات: الملف (423 كيلو مضغوط) بيتحمل أول تنقّل أو أول ضغطة،
+     والداشبورد والكاشير شغالين من النواة. */
+  window.__qMoreLoad = load;
+})();
+
+</script>
+<script>
+/* كلام واحد لحالة السيرفر: سطر «حالة السيرفر» وسطر الفوتر ما يتناقضوش أبدًا */
+(function () {
+  function sync() {
+    try {
+      var out = document.getElementById('authMode');
+      if (!out) return;
+      var rows = document.querySelectorAll('.telemetry .row'), txt = '';
+      for (var i = 0; i < rows.length; i++) {
+        var lab = rows[i].querySelector('span');
+        if (lab && /حالة السيرفر/.test(lab.textContent)) {
+          var b = rows[i].querySelector('b');
+          if (b && b.textContent.trim()) txt = b.textContent.trim();
+        }
+      }
+      if (txt && out.textContent.trim() !== txt) out.textContent = txt;
+    } catch (e) {}
+  }
+  function hook() {
+    sync();
+    try {
+      var tel = document.querySelector('.telemetry');
+      if (tel && window.MutationObserver) new MutationObserver(sync).observe(tel, { childList: true, subtree: true, characterData: true });
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hook); else hook();
+  setTimeout(sync, 900); setTimeout(sync, 2600); setTimeout(sync, 6000);
+})();
+</script>
+</body>
+</html>
