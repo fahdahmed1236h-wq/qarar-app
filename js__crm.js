@@ -367,8 +367,10 @@
       var refInv = (String(e.note || '').match(/(INV-[A-Za-z0-9-]+)/) || [])[1];
       if (refInv && posNos[refInv]) return;
       var isPay = e.kind === 'payment';
-      lines.push({ date: e.date || today(), kind: isPay ? 'دفعة' : 'تسوية',
-        ref: '', desc: (e.note || '') + (e.method && isPay ? (e.note ? ' — ' : '') + e.method : ''),
+      var preAmt = num(e.prepaid);
+      lines.push({ date: e.date || today(), kind: isPay ? (preAmt > 0.004 ? 'دفعة مقدمة' : 'دفعة') : 'تسوية',
+        ref: '', desc: (e.note || '') + (e.method && isPay ? (e.note ? ' — ' : '') + e.method : '') +
+          (preAmt > 0.004 ? (e.note || e.method ? ' · ' : '') + 'منها ' + money(preAmt) + ' دفعة مقدمة' : ''),
         plus: isPay ? 0 : num(e.amount), minus: isPay ? num(e.amount) : 0 });
     });
     lines.forEach(function (l, i) { l._i = i; });
@@ -548,7 +550,10 @@
     if (!(amount > 0)) return { ok: false, msg: 'اكتب مبلغ أكبر من صفر' };
     var date = o.date || today();
     if (String(date) > today()) return { ok: false, msg: 'التاريخ في المستقبل — راجع التاريخ' };
-    if (kind === 'payment' && amount > vm.balance + 0.004 && !o.allowOver) {
+    /* دفعة المورد ممكن تبقى أكبر من المستحق — دي دفعة مقدمة (التاجر بيدفع قبل ما يستلم).
+       الواجهة بتسأل تأكيد قبلها، لكن الدالة نفسها مابتوقفش الدفع: أي مسار (زرار، API، اختبار) لازم يقدر يسجلها. */
+    var overAmt = Math.round((amount - Math.max(0, num(vm.balance))) * 100) / 100;
+    if (kind === 'payment' && amount > vm.balance + 0.004 && !o.allowOver && party !== 'supplier') {
       return { ok: false, needConfirm: true, msg: 'المبلغ أكبر من المستحق (' + money(vm.balance) + ') — راجع الرقم' };
     }
     var d = db();
@@ -563,11 +568,16 @@
       method: kind === 'payment' ? (METHODS.indexOf(o.method) > -1 ? o.method : 'كاش') : '',
       note: String(o.note || '').trim(), at: nowIso(), by: me().name, idem: idem
     };
+    if (overAmt > 0.004) rec.prepaid = overAmt;
     /* الفلوس اللي بتتحرك كاش لازم تتحرك في الدرج كمان — مرة واحدة، وبتاج ثابت.
        قبل كده دفعة المورد كانت بتتسجل على حسابه بس والدرج مايتحركش خالص. */
-    var cash = { ok: false, msg: 'مش كاش' };
-    var isCash = (kind === 'payment' && rec.method === 'كاش');
-    if (isCash) {
+    /* كل دفعة — كاش أو تحويل — لازم تتحرك في الخزنة مرة واحدة: الكاش في الدرج،
+       وغير الكاش (تحويل/شيك/محفظة) في البنك. قبل كده غير الكاش كان بيختفي خالص. */
+    var isPay = (kind === 'payment');
+    var isCash = isPay && rec.method === 'كاش';
+    var acct = isCash ? 'درج' : 'بنك';
+    var cash = { ok: false, msg: 'مش دفعة' };
+    if (isPay) {
       try {
         if (!window.QCashbox || !window.QCashbox.addMove) return { ok: false, msg: 'الخزنة مش محمّلة — الحركة ماتسجلتش' };
         var cbTag = (party === 'supplier' ? 'suppay-' : 'custpay-') + rec.id;
@@ -580,6 +590,7 @@
           var dayKey = (window.QDay && window.QDay.local) ? window.QDay.local(new Date().toISOString()) : String(new Date().toISOString()).slice(0, 10);
           dupCash = (cbDoc && cbDoc.moves ? cbDoc.moves : []).some(function (m) {
             if (!m || Math.abs(num(m.amount) - amount) > 0.005) return false;
+            if (String(m.account || 'درج') !== acct) return false;
             var mDay = (window.QDay && window.QDay.local) ? window.QDay.local(m.ts) : String(m.ts || '').slice(0, 10);
             if (mDay !== dayKey) return false;
             var t = String(m.tag || '');
@@ -589,9 +600,10 @@
         }
         if (dupCash) { cash = { ok: true, skipped: true, msg: 'الحركة مسجلة من الكاشير' }; rec.cashboxSkipped = true; }
         else if (!already) {
+          var how = isCash ? '' : ' (' + rec.method + ')';
           cash = (party === 'supplier')
-            ? window.QCashbox.addMove('مصروف', amount, 'دفعة لمورد — ' + vm.name + (rec.note ? ' · ' + rec.note : ''), { tag: cbTag, account: 'درج' })
-            : window.QCashbox.addMove('تحصيل آجل', amount, 'دفعة من عميل — ' + vm.name + (rec.note ? ' · ' + rec.note : ''), { tag: cbTag, account: 'درج' });
+            ? window.QCashbox.addMove('مصروف', amount, 'دفعة لمورد' + how + ' — ' + vm.name + (rec.note ? ' · ' + rec.note : ''), { tag: cbTag, account: acct })
+            : window.QCashbox.addMove('تحصيل آجل', amount, 'دفعة من عميل' + how + ' — ' + vm.name + (rec.note ? ' · ' + rec.note : ''), { tag: cbTag, account: acct });
         } else { cash = { ok: true, already: true }; }
         if (!cash || !cash.ok) return { ok: false, msg: (cash && cash.msg) || 'الخزنة رفضت الحركة — الحركة ماتسجلتش' };
       } catch (eC) { return { ok: false, msg: String(eC && eC.message || eC) }; }
@@ -600,9 +612,9 @@
     if (!commit(d)) {
       /* الحركة اتكتبت في الدرج والدفتر لأ — بنرجّعها بحركة عكسية بتاج واضح */
       try {
-        if (isCash && window.QCashbox && window.QCashbox.addMove) {
+        if (isPay && window.QCashbox && window.QCashbox.addMove) {
           window.QCashbox.addMove(party === 'supplier' ? 'إيداع مالك' : 'مصروف', amount,
-            'تصحيح: فشل حفظ دفعة — ' + vm.name, { tag: 'rev-' + rec.id, account: 'درج' });
+            'تصحيح: فشل حفظ دفعة — ' + vm.name, { tag: 'rev-' + rec.id, account: acct });
         }
       } catch (eR) {}
       return { ok: false, msg: SAVE_FAIL };
@@ -611,6 +623,38 @@
     return { ok: true, move: rec, cashbox: cash };
   }
   function addPayment(o) { o = o || {}; o.kind = 'payment'; return addMove(o); }
+  /* باب واحد لكل دفعة مورد — ملف المورد، مشتريات برو، دفتر الموردين: كلهم بينادوا هنا،
+     فيتكتب قيد واحد على حساب المورد وحركة خزنة واحدة بتاج suppay- (درج للكاش، بنك لغير الكاش).
+     لو المورد جاي من وحدة تانية ومالوش ملف عندنا، بنفتحله ملف بنفس الكود/الاسم بدل ما الفلوس
+     تتسجل في مكان مقطوع عن حسابه. */
+  /* الوحدات التانية بتسمي الطرق باسمها (نقدي / تحويل بنكي / محفظة إلكترونية) — بنوحدها هنا
+     عشان الحركة تروح الدرج أو البنك صح */
+  function methodNorm(m) {
+    var t = String(m || '').trim();
+    if (!t) return 'كاش';
+    if (/^(كاش|نقدي|نقدا|نقدًا)$/.test(t)) return 'كاش';
+    if (/شيك/.test(t)) return 'شيك';
+    if (/محفظة|فودافون|انستا|إنستا/.test(t)) return 'فودافون كاش';
+    return 'تحويل بنكي';
+  }
+  function supplierPay(o) {
+    o = o || {};
+    var id = String(o.partyId || '').trim(), name = String(o.name || '').trim();
+    var s = id ? supplierById(id) : null;
+    if (!s && name) {
+      s = allSuppliers({}).filter(function (x) { return String(x.name || '').trim() === name; })[0] || null;
+    }
+    if (!s && name) {
+      var made = saveSupplier({ id: id, name: name, phone: o.phone || '' });
+      if (!made.ok) return { ok: false, msg: made.msg || 'مقدرتش أفتح ملف المورد' };
+      s = supplierById(made.id);
+    }
+    if (!s) return { ok: false, msg: 'المورد مش موجود' };
+    var r = addPayment({ party: 'supplier', partyId: s.id, amount: o.amount, method: methodNorm(o.method), date: o.date,
+      note: o.note, idem: o.idem, allowOver: true });
+    if (r && r.ok) r.supplierId = s.id;
+    return r;
+  }
   function addCharge(o) { o = o || {}; o.kind = 'charge'; return addMove(o); }
 
   /* ============================ أوامر الشراء ============================ */
@@ -901,6 +945,12 @@
     if (b < -0.004) return (party === 'supplier' ? 'دفعة مقدمة ' : 'له ') + money(Math.abs(b)) + (party === 'supplier' ? ' (ليه عندنا)' : '');
     return money(b);
   }
+  /* رصيد السطر في كشف الحساب — بالسالب بيتكتب بالكلام زي باقي الشاشات */
+  function balShort(b, party) {
+    var v = num(b);
+    if (v < -0.004) return (party === 'supplier' ? 'دفعة مقدمة ' : 'له ') + money(Math.abs(v));
+    return money(v);
+  }
   function statementTable(st, party) {
     var rows = st.lines.map(function (l) {
       var amt = l.plus ? '+ ' + money(l.plus) : (l.minus ? '\u2212 ' + money(l.minus) : '');
@@ -909,13 +959,13 @@
         '<div class="qcrm-la' + (l.minus ? ' qcrm-clear' : '') + '">' + (amt || '<span class="qcrm-sub">\u2014</span>') + '</div>' +
         '<div class="qcrm-ld">' + esc(l.desc || '') + '</div>' +
         '<div class="qcrm-lt">' + esc(arD(l.date)) + '</div>' +
-        '<div class="qcrm-lb"><span class="qcrm-sub">الرصيد</span> ' + money(l.balance) + '</div>' +
+        '<div class="qcrm-lb"><span class="qcrm-sub">الرصيد</span> ' + balShort(l.balance, party) + '</div>' +
         '</div>';
     }).join('');
     if (st.carried) {
       rows = '<div class="qcrm-line"><div class="qcrm-lk">رصيد مرحّل قبل الفترة</div>' +
         '<div class="qcrm-la"></div><div class="qcrm-ld"></div><div class="qcrm-lt"></div>' +
-        '<div class="qcrm-lb"><span class="qcrm-sub">الرصيد</span> ' + money(st.carried) + '</div></div>' + rows;
+        '<div class="qcrm-lb"><span class="qcrm-sub">الرصيد</span> ' + balShort(st.carried, party) + '</div></div>' + rows;
     }
     var creditHTML = '';
     if (party === 'customer' && st.credit && st.credit.lines && st.credit.lines.length) {
@@ -1319,7 +1369,7 @@
         '<td data-l="إجمالي الشراء" class="qcrm-num">' + money(c.revenue) + '</td>' +
         '<td data-l="آخر طلب">' + (c.lastOrder ? esc(arD(c.lastOrder)) : '<span class="qcrm-sub">—</span>') + '</td>' +
         '<td data-l="المستحق" class="qcrm-num ' + (hasDue ? 'qcrm-due' : 'qcrm-clear') + '">' +
-          (hasDue ? money(c.balance) : (num(c.credit) > 0.004 ? '<span class="qcrm-sub">له</span> ' + money(c.credit) : money(c.balance))) + '</td>' +
+          (hasDue ? money(c.balance) : (num(c.credit) > 0.004 ? '<span class="qcrm-sub">له</span> ' + money(c.credit) : balText(c.balance, 'customer'))) + '</td>' +
         '<td data-l="" class="act"><button class="btn sm" data-crm-file="' + esc(c.id) + '" data-crm-party="customer">الملف</button>' +
           (hasDue ? ' <button class="btn sm ghost" data-crm-wa="' + esc(c.id) + '">واتساب</button>' : '') + '</td>' +
         '</tr>';
@@ -1531,7 +1581,7 @@
     customer: customerById, supplier: supplierById,
     saveCustomer: saveCustomer, deleteCustomer: deleteCustomer,
     saveSupplier: saveSupplier, deleteSupplier: deleteSupplier,
-    statement: statement, addPayment: addPayment, addCharge: addCharge,
+    statement: statement, addPayment: addPayment, addCharge: addCharge, supplierPay: supplierPay,
     addPO: addPO, setPOStatus: setPOStatus, payPO: payPO,
     reminder: reminder, reminderText: reminderText, waNumber: waNumber, waValid: waValid,
     csvText: csvText, exportCustomers: exportCustomers, exportSuppliers: exportSuppliers, exportStatement: exportStatement,

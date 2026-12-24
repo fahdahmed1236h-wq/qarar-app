@@ -111,6 +111,23 @@
     } catch (e) {}
     D.items = Array.isArray(D.items) ? D.items : [];
     D.suppliers = Array.isArray(D.suppliers) ? D.suppliers : [];
+    /* نفس موردين دفتر الموردين (مصدر واحد) — الوحدة دي كانت شايفة قايمة فاضية
+       لأن الدفتر بيسجل موردينه في مخزنه هو */
+    try {
+      var pl = window.QPurchasing && window.QPurchasing.load ? window.QPurchasing.load() : null;
+      if (pl && Array.isArray(pl.suppliers) && pl.suppliers.length) {
+        var have = {};
+        D.suppliers.forEach(function (x) { have[String(x.name || '').trim()] = 1; });
+        var haveId = {};
+        D.suppliers.forEach(function (x) { if (x && x.id) haveId[String(x.id)] = 1; });
+        pl.suppliers.forEach(function (x) {
+          var nm = String((x && x.name) || '').trim();
+          if (!nm || have[nm] || (x.id && haveId[String(x.id)])) return;
+          D.suppliers.push({ id: x.id, name: nm, lead: num(x.lead), creditDays: num(x.creditDays), balance: 0, opening: num(x.opening) });
+          have[nm] = 1;
+        });
+      }
+    } catch (e) {}
     return D;
   }
   function itemOf(id) {
@@ -569,6 +586,24 @@
     var p = load();
     var pay = { id: uid('PY'), supplierId: input.supplierId, amount: r2(input.amount), date: input.date || today(),
       method: String(input.method || 'نقدي'), note: String(input.note || ''), at: nowIso(), by: meName() };
+    /* نفس باب CRM: قيد واحد على حساب المورد + حركة خزنة واحدة (درج للكاش، بنك للتحويل) */
+    var posted = { ok: true };
+    if (window.QCRM && window.QCRM.supplierPay) {
+      var _s = supOf(input.supplierId);
+      var _note = 'دفعة مشتريات' + (pay.note ? ' — ' + pay.note : '');
+      var _base = 'pp-' + pay.supplierId + '-' + pay.amount + '-' + pay.date + '-' + pay.method;
+      posted = window.QCRM.supplierPay({ partyId: pay.supplierId, name: _s ? _s.name : '', amount: pay.amount,
+        method: pay.method, date: pay.date, note: _note, idem: _base });
+      if (posted && posted.duplicate) {
+        if (!window.confirm('نفس الدفعة (' + money(pay.amount) + ') مسجلة قبل كده — أسجلها دفعة تانية؟')) {
+          return { ok: false, msg: 'الدفعة ماتسجلتش — اتلغت' };
+        }
+        posted = window.QCRM.supplierPay({ partyId: pay.supplierId, name: _s ? _s.name : '', amount: pay.amount,
+          method: pay.method, date: pay.date, note: _note, idem: _base + '-x' + Date.now() });
+      }
+    }
+    if (!posted || !posted.ok) return { ok: false, msg: (posted && posted.msg) || 'الخزنة رفضت الحركة — الدفعة ماتسجلتش' };
+    pay.crmId = (posted.move && posted.move.id) || '';
     p.pays.push(pay);
     if (!save(p)) return { ok: false, msg: 'الحفظ فشل — الدفعة ماتسجلتش' };
     audit('دفعة ' + money(pay.amount) + ' — ' + supName(pay.supplierId), { module: 'purchasepro' });

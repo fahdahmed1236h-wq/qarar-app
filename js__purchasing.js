@@ -221,7 +221,7 @@
   }
 
   /* ================= المخزون ================= */
-  function stockAdd(name, qty, unitCost) {
+  function stockAdd(name, qty, unitCost, supplierName) {
     try {
       var D = window.QD.load(); D.items = D.items || [];
       var row = D.items.filter(function (x) { return x.name === name; })[0];
@@ -229,9 +229,10 @@
         var oq = num(row.stock), oc = num(row.cost), nq = oq + qty;
         row.cost = nq ? Math.round(((oq * oc + qty * unitCost) / nq) * 100) / 100 : unitCost;
         row.stock = nq;
+        if (supplierName && !row.supplier) row.supplier = supplierName;
       } else {
         D.items.push({ id: uid('IT'), name: name, cat: 'مشتريات', cost: Math.round(unitCost * 100) / 100,
-          price: Math.round(unitCost * 1.25), stock: qty, daily: 0, lead: 7, supplier: '', expiry: null, days: 0 });
+          price: Math.round(unitCost * 1.25), stock: qty, daily: 0, lead: 7, supplier: supplierName || '', expiry: null, days: 0 });
       }
       window.QD.save(D);
     } catch (e) {}
@@ -248,8 +249,21 @@
   function addSupplier(name, lead, creditDays, opening) {
     var p = load();
     if (!String(name || '').trim()) return { ok: false, msg: 'اسم المورد مطلوب' };
-    p.suppliers.push({ id: uid('SP'), name: String(name).trim(), lead: num(lead), creditDays: num(creditDays) || 30, opening: num(opening), phone: '' });
+    var rec = { id: uid('SP'), name: String(name).trim(), lead: num(lead), creditDays: num(creditDays) || 30, opening: num(opening), phone: '' };
+    p.suppliers.push(rec);
     save(p);
+    /* نفس المورد لازم يبان في بيانات المحل عشان الأصناف وشاشات تانية تربط بيه */
+    try {
+      var D = window.QD && window.QD.load ? window.QD.load() : null;
+      if (D) {
+        D.suppliers = Array.isArray(D.suppliers) ? D.suppliers : [];
+        var exists = D.suppliers.some(function (x) { return String(x.name || '').trim() === rec.name; });
+        if (!exists) {
+          D.suppliers.push({ id: rec.id, name: rec.name, lead: rec.lead, creditDays: rec.creditDays, balance: 0 });
+          if (window.QD.save) window.QD.save(D);
+        }
+      }
+    } catch (e) {}
     return { ok: true };
   }
   function createPO(supplierId, itemName, qty, cost) {
@@ -263,6 +277,177 @@
       status: 'أمر شراء', created: new Date().toISOString(), receipts: [], invoiceId: null, cancelled: null };
     p.pos.push(po); save(p);
     return { ok: true, po: po };
+  }
+
+
+  /* فاتورة مورد حرة: بضاعة اشتريت واتسلمت بفاتورة ورق من غير أمر شراء.
+     نفس مستند الفاتورة بالظبط (بتتعامل مع المستحق والدفعات والخزنة زي أي فاتورة)،
+     بس مفيش مطابقة ثلاثية لأن مفيش أمر ولا استلام. */
+  function postFreeInvoice(o) {
+    if (window.QSec) { var _g0 = window.QSec.guard('purchase', 'تسجيل فاتورة مورد'); if (!_g0.ok) return _g0; }
+    var p = load();
+    var sid = String((o && o.supplierId) || '');
+    var s = sup(p, sid);
+    if (!s) return { ok: false, msg: 'اختار المورد' };
+    var no = String((o && o.no) || '').trim();
+    if (!no) return { ok: false, msg: 'رقم فاتورة المورد مطلوب' };
+    var dup = p.invoices.filter(function (x) { return x.supplierId === sid && !x.cancelled && String(x.no).trim() === no; })[0];
+    if (dup) return { ok: false, msg: 'رقم الفاتورة ' + no + ' مسجل قبل كده لنفس المورد (' + arD(dup.issued) + ')' };
+    var issued = (o && o.issued) || today();
+    if (window.QPeriod) { var _gp0 = window.QPeriod.guardDate(issued, 'فاتورة المورد'); if (!_gp0.ok) return _gp0; }
+    var lines = [];
+    ((o && o.lines) || []).forEach(function (l) {
+      var q = num(l.qty), pr = num(l.price), nm = String(l.name || '').trim();
+      if (!nm || !(q > 0) || !(pr >= 0)) return;
+      lines.push({ name: nm, qty: q, price: pr, item: true });
+    });
+    var amount = lines.reduce(function (a, l) { return a + l.qty * l.price; }, 0);
+    var lump = num(o && o.amount);
+    if (!lines.length) {
+      if (!(lump > 0)) return { ok: false, msg: 'اكتب صنف وكمية وسعر، أو مبلغ إجمالي للفاتورة' };
+      amount = lump;
+      lines = [{ name: 'فاتورة مورد — ' + no, qty: 1, price: lump, item: false }];
+    }
+    var due = (o && o.due) || addDays(issued, s.creditDays || 30);
+    var _st0 = window.QPeriod ? window.QPeriod.nowStamp() : { iso: new Date().toISOString(), suspect: false };
+    var inv = { id: uid('IN'), no: no, enteredAt: _st0.iso, clockSuspect: _st0.suspect, supplierId: sid, poId: null, receiptId: null,
+      lines: lines, amount: amount, issued: issued, due: due, note: 'فاتورة مورد (من غير أمر شراء)', free: true,
+      cancelled: null, match: null };
+    p.invoices.push(inv);
+    save(p);
+    /* الفاتورة الحرة معناها البضاعة وصلت — بنزوّد المخزون افتراضيًا (ما لم يتشال العلام) */
+    var addStock = !(o && o.addStock === false);
+    var moved = 0;
+    if (addStock) {
+      lines.forEach(function (l) {
+        if (!l.item || !(num(l.qty) > 0) || !String(l.name || '').trim()) return;
+        stockAdd(l.name, num(l.qty), num(l.price), s.name);
+        moved++;
+      });
+      inv.stockAdded = moved > 0;
+      if (moved > 0) { save(p); }
+    }
+    return { ok: true, invoice: inv, amount: amount, due: due, stockAdded: !!addStock && moved > 0, stockLines: moved };
+  }
+
+  function freeInvoiceModal() {
+    var p = load();
+    if (!p.suppliers.length) {
+      if (window.QUI && window.QUI.modal) window.QUI.modal({ title: 'فاتورة مورد', sub: 'محتاج مورد الأول', okText: 'تمام',
+        body: '<div style="font-size:13px;line-height:1.9;color:var(--text-2)">سجّل المورد الأول من قسم «الموردين» في نفس الشاشة، وبعدها تقدر تسجل فاتورته.</div>' });
+      return;
+    }
+    var supOpts = p.suppliers.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('');
+    function lineRow() {
+      return '<tr data-fl><td><input class="input" data-fn placeholder="اسم الصنف (اختياري لو هتكتب مبلغ)"></td>' +
+        '<td style="width:90px"><input class="input num" data-fq inputmode="decimal" placeholder="0"></td>' +
+        '<td style="width:110px"><input class="input num" data-fp inputmode="decimal" placeholder="0"></td>' +
+        '<td class="num" data-fnet style="width:90px">—</td>' +
+        '<td style="width:36px"><button type="button" class="btn sm ghost" data-fdel>✕</button></td></tr>';
+    }
+    window.QUI.modal({
+      title: 'فاتورة مورد — من غير أمر شراء',
+      sub: 'بضاعة اشتريت واتسلمت بفاتورة ورق. المستند بيتسجل كمستحق على المورد، وبيتدفع من نفس شاشة الدفعات.',
+      okText: 'سجّل الفاتورة',
+      body: '<div class="qm-row" style="grid-template-columns:1.4fr 1fr 1fr">' +
+        '<div><span class="qm-lbl">المورد</span><select class="input" id="fiSup">' + supOpts + '</select></div>' +
+        '<div><span class="qm-lbl">رقم فاتورة المورد</span><input class="input" id="fiNo" placeholder="1043"></div>' +
+        '<div><span class="qm-lbl">تاريخ الفاتورة</span><select class="input" id="fiDate">' + dateOpts() + '</select></div>' +
+        '</div>' +
+        '<div style="margin-top:10px"><span class="qm-lbl">الاستحقاق</span><select class="input" id="fiDue">' + dateOpts(120) + '</select></div>' +
+        '<table style="margin-top:12px"><thead><tr><th>الصنف</th><th>الكمية</th><th>سعر الشراء</th><th>الإجمالي</th><th></th></tr></thead>' +
+        '<tbody id="fiLines">' + lineRow() + lineRow() + '</tbody></table>' +
+        '<button type="button" class="btn sm" id="fiAdd">أضف سطر</button>' +
+        '<div style="display:flex;gap:10px;align-items:flex-end;margin-top:12px;flex-wrap:wrap">' +
+        '<div><span class="qm-lbl">أو مبلغ إجمالي (لو الفاتورة مش مفصّلة)</span><input class="input num" id="fiLump" inputmode="decimal" placeholder="0"></div>' +
+        '</div>' +
+        '<label id="fiStockLbl" style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;line-height:1.7;cursor:pointer">' +
+        '<input type="checkbox" id="fiStock" checked style="margin-top:4px">' +
+        '<span>زوّد المخزون بالكميات دي (البضاعة وصلت)</span></label>' +
+        '<div id="fiStockHint" style="display:none;margin-top:4px;font-size:12px;color:var(--text-2)">مفيش أصناف — المخزون مش هيتزود</div>' +
+        '<div class="qm-total"><span>إجمالي الفاتورة</span><b id="fiTotal">0 ج</b></div>' +
+        '<div id="fiWarn" style="margin-top:8px"></div>',
+      onMount: function (h) {
+        function recalc() {
+          var t = 0;
+          h.querySelectorAll('[data-fl]').forEach(function (tr) {
+            var q = Number(String((tr.querySelector('[data-fq]') || {}).value || '').replace(/[^\d.-]/g, '')) || 0;
+            var pr = Number(String((tr.querySelector('[data-fp]') || {}).value || '').replace(/[^\d.-]/g, '')) || 0;
+            var net = q * pr;
+            var cell = tr.querySelector('[data-fnet]');
+            if (cell) cell.textContent = net ? money(net) : '—';
+            t += net;
+          });
+          var lump = Number(String((h.querySelector('#fiLump') || {}).value || '').replace(/[^\d.-]/g, '')) || 0;
+          var tot = t > 0 ? t : lump;
+          var el = h.querySelector('#fiTotal');
+          if (el) el.textContent = money(tot);
+          /* خانة المخزون: لو مفيش سطر فيه صنف وكمية، تتقفل وتتشال + سطر توضيحي */
+          var hasItems = false;
+          h.querySelectorAll('[data-fl]').forEach(function (tr) {
+            var nm = String((tr.querySelector('[data-fn]') || {}).value || '').trim();
+            var q = Number(String((tr.querySelector('[data-fq]') || {}).value || '').replace(/[^\d.-]/g, '')) || 0;
+            if (nm && q > 0) hasItems = true;
+          });
+          var cb = h.querySelector('#fiStock'), hint = h.querySelector('#fiStockHint'), lb = h.querySelector('#fiStockLbl');
+          if (cb) {
+            if (!hasItems) {
+              if (!cb.disabled) cb.dataset.auto = cb.checked ? '1' : '0';
+              cb.checked = false; cb.disabled = true;
+              if (hint) hint.style.display = 'block';
+              if (lb) { lb.style.opacity = '.55'; lb.style.cursor = 'default'; }
+            } else {
+              if (cb.disabled) { cb.disabled = false; cb.checked = cb.dataset.auto !== '0'; }
+              if (hint) hint.style.display = 'none';
+              if (lb) { lb.style.opacity = ''; lb.style.cursor = 'pointer'; }
+            }
+          }
+          return tot;
+        }
+        h.addEventListener('input', recalc);
+        var cb0 = h.querySelector('#fiStock');
+        if (cb0) cb0.addEventListener('change', function () { cb0.dataset.auto = cb0.checked ? '1' : '0'; });
+        var add = h.querySelector('#fiAdd');
+        if (add) add.onclick = function () {
+          var tb = h.querySelector('#fiLines');
+          if (tb) { tb.insertAdjacentHTML('beforeend', lineRow()); recalc(); }
+        };
+        h.addEventListener('click', function (ev) {
+          var d = ev.target && ev.target.closest ? ev.target.closest('[data-fdel]') : null;
+          if (!d) return;
+          var tr = d.closest('[data-fl]');
+          var all = h.querySelectorAll('[data-fl]');
+          if (tr && all.length > 1) { tr.remove(); recalc(); }
+        });
+        recalc();
+      },
+      onOk: function (h) {
+        var lines = [];
+        h.querySelectorAll('[data-fl]').forEach(function (tr) {
+          lines.push({
+            name: String((tr.querySelector('[data-fn]') || {}).value || '').trim(),
+            qty: String((tr.querySelector('[data-fq]') || {}).value || ''),
+            price: String((tr.querySelector('[data-fp]') || {}).value || '')
+          });
+        });
+        var r = postFreeInvoice({
+          supplierId: (h.querySelector('#fiSup') || {}).value,
+          no: (h.querySelector('#fiNo') || {}).value,
+          issued: (h.querySelector('#fiDate') || {}).value,
+          due: (h.querySelector('#fiDue') || {}).value,
+          lines: lines,
+          amount: (h.querySelector('#fiLump') || {}).value,
+          addStock: !!(h.querySelector('#fiStock') || {}).checked
+        });
+        if (!r.ok) {
+          var w = h.querySelector('#fiWarn');
+          if (w) w.innerHTML = '<span class="tag bad">' + esc(r.msg) + '</span>';
+          return false;
+        }
+        window.__qarar2.go('purchasing');
+        return true;
+      }
+    });
   }
 
   /* استلام كامل أو جزئي + تكاليف إضافية موزعة على تكلفة القطعة */
@@ -366,6 +551,26 @@
     }
     var _st2 = window.QPeriod ? window.QPeriod.nowStamp() : { iso: new Date().toISOString(), suspect: false };
     var pay = { id: uid('PY'), supplierId: sid, amount: amt, ts: _st2.iso, enteredAt: _st2.iso, clockSuspect: _st2.suspect, method: method || 'كاش', allocations: allocations, cancelled: null };
+    /* الفلوس لازم تتحرك في الخزنة وفي حساب المورد مع بعض — بنسجل من نفس دالة CRM
+       (قيد واحد + حركة خزنة واحدة بتاج suppay-، درج للكاش وبنك لغير الكاش).
+       الحركة القديمة كانت كاش بس، ومن غير تاج ولا قيد — اتشالت عشان مايبقاش فيه حركتين لنفس الدفعة. */
+    var posted = { ok: true };
+    if (window.QCRM && window.QCRM.supplierPay) {
+      var _s = sup(p, sid);
+      var _note = 'دفعة دفتر الموردين' + (allocations.length ? ' — على ' + allocations.length + ' فاتورة' : ' — دفعة مقدمة');
+      var _base = 'pu-' + sid + '-' + amt + '-' + today() + '-' + (method || 'كاش');
+      posted = window.QCRM.supplierPay({ partyId: sid, name: _s ? _s.name : '', amount: amt, method: method || 'كاش',
+        date: today(), note: _note, idem: _base });
+      if (posted && posted.duplicate) {
+        if (!window.confirm('نفس الدفعة (' + money(amt) + ') مسجلة قبل كده — أسجلها دفعة تانية؟')) {
+          return { ok: false, msg: 'الدفعة ماتسجلتش — اتلغت' };
+        }
+        posted = window.QCRM.supplierPay({ partyId: sid, name: _s ? _s.name : '', amount: amt, method: method || 'كاش',
+          date: today(), note: _note, idem: _base + '-x' + Date.now() });
+      }
+    }
+    if (!posted || !posted.ok) return { ok: false, msg: (posted && posted.msg) || 'الخزنة رفضت الحركة — الدفعة ماتسجلتش' };
+    pay.crmId = (posted.move && posted.move.id) || '';
     p.payments.push(pay); save(p);
     var allocated = allocations.reduce(function (a, x) { return a + x.amount; }, 0);
     return { ok: true, payment: pay, allocated: allocated, advance: amt - allocated };
@@ -525,6 +730,10 @@
         '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">مرتجع</button></td></tr>';
     }).join('') || '<tr><td colspan="7" style="padding:16px;color:var(--text-2)">مفيش موردين.</td></tr>';
 
+    var pendingInv = p.pos.filter(function (po) { return !po.cancelled && poSummary(p, po).toInvoice > 0; });
+    var invAddBtn = '<button class="btn sm primary" id="invAdd">فاتورة مورد</button>' +
+      '<button class="btn sm" id="invFree">فاتورة مورد — من غير أمر شراء</button>' +
+      (pendingInv.length ? '' : '<span class="tag">مفيش استلام غير مفوتر</span>');
     var invRows = p.invoices.slice().sort(function (a, b) { return String(b.issued).localeCompare(String(a.issued)); }).slice(0, 12).map(function (x) {
       var sp2 = sup(p, x.supplierId), open = invoiceOpen(p, x);
       var tag = x.cancelled ? '<span class="tag bad">ملغاة</span>'
@@ -579,6 +788,7 @@
       '<button class="btn primary" id="nsAdd">أضف المورد</button><div id="nsMsg" style="font-size:11.5px;color:var(--text-2)"></div></div></div></div></div>' +
 
       '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>فواتير الموردين</h2><div class="spacer"></div>' +
+      invAddBtn +
       '<span class="chip">' + fmt(p.invoices.filter(function (x) { return !x.cancelled; }).length) + ' سارية</span></div>' +
       '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl"><thead><tr><th style="width:15%">الفاتورة</th><th style="width:27%">المورد</th><th style="width:18%">الاستحقاق</th><th style="width:14%">القيمة</th><th style="width:14%">المتبقي</th><th style="width:12%"></th></tr></thead><tbody>' + invRows + '</tbody></table></div></div>' +
       '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>دفتر الموردين</h2><div class="spacer"></div><span class="chip">مستحق / دفعة مقدمة / الصافي</span></div>' +
@@ -650,7 +860,11 @@
         });
         var res = receive(poId, lines, extras);
         if (!res.ok) { api.msg(res.msg, true); return false; }
-        window.__qarar2.go('purchasing');
+        /* الاستلام لوحده مش بيسجل مستحق — بنفتح فاتورة المورد على نفس الأمر فورًا */
+        setTimeout(function () {
+          try { invoiceModal(poId); } catch (e) { window.__qarar2.go('purchasing'); }
+        }, 120);
+        return true;
       }
     });
   }
@@ -879,6 +1093,21 @@
     };
     document.querySelectorAll('[data-recv]').forEach(function (b) { b.onclick = function () { receiptModal(this.getAttribute('data-recv')); }; });
     document.querySelectorAll('[data-inv]').forEach(function (b) { b.onclick = function () { invoiceModal(this.getAttribute('data-inv')); }; });
+    var invFree = $('invFree');
+    if (invFree) invFree.onclick = function () { freeInvoiceModal(); };
+    var invAdd = $('invAdd');
+    if (invAdd) invAdd.onclick = function () {
+      var p = load();
+      var ready = p.pos.filter(function (po) { return !po.cancelled && poSummary(p, po).toInvoice > 0; });
+      if (!ready.length) {
+        if (window.QUI && window.QUI.modal) {
+          window.QUI.modal({ title: 'فاتورة مورد', sub: 'الفاتورة بتتسجل من الاستلام', okText: 'تمام',
+            body: '<div style="font-size:13px;line-height:1.9;color:var(--text-2)">مفيش استلامات مستنية فاتورة. الدورة: <b>أمر شراء</b> ← <b>استلام</b> ← <b>فاتورة المورد</b> (بتتفتح لوحدها بعد الاستلام).<br>لو المورد باعلك بضاعة على طول من غير أمر شراء، اعمل أمر شراء بسطر واحد بنفس الكمية واستلمه — وساعتها الفاتورة والمستحق بيتسجلوا.</div>' });
+        }
+        return;
+      }
+      invoiceModal(ready[0].id);
+    };
     document.querySelectorAll('[data-pay]').forEach(function (b) { b.onclick = function () { payModal(this.getAttribute('data-pay')); }; });
     document.querySelectorAll('[data-ret]').forEach(function (b) { b.onclick = function () { returnModal(this.getAttribute('data-ret')); }; });
     document.querySelectorAll('[data-stmt]').forEach(function (b) {
@@ -903,6 +1132,7 @@
 
   window.QPurchasing = {
     render: view, bind: bind, load: load, save: save, addSupplier: addSupplier, createPO: createPO,
+    postFreeInvoice: postFreeInvoice, freeInvoiceModal: freeInvoiceModal,
     receive: receive, postInvoice: postInvoice, paySupplier: paySupplier, returnGoods: returnGoods, cancelDoc: cancelDoc,
     debtOf: debtOf, advanceOf: advanceOf, netOf: netOf, totalPayable: totalPayable, totalAdvances: totalAdvances,
     aging: aging, ledger: ledger, poLines: poLines, poSummary: poSummary, threeWay: threeWay, invoiceOpen: invoiceOpen,

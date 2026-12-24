@@ -236,7 +236,14 @@
       planCard(PLANS.basic, st) + planCard(PLANS.pro, st) + planCard(PLANS.branch, st) + '</div>';
 
     var sel = pickedPlan(st);
-    var pay = '<div class="panel" id="subPay" style="padding:18px;margin-bottom:14px">' +
+    /* الباقة المختارة لو سعرها صفر (زي «تجربة») مفيش تحويل — لازم يختار باقة مدفوعة الأول */
+    var payFree = !(Number(String(sel.price).replace(/[^\d.-]/g, '')) > 0);
+    var pay = payFree
+      ? '<div class="panel" id="subPay" style="padding:18px;margin-bottom:14px">' +
+        '<div style="font-size:13px;font-weight:700;margin-bottom:10px">طريقة الدفع</div>' +
+        '<div style="font-size:12.5px;color:var(--text-2);line-height:1.9">اختار باقة الأول — زرار «اشترك في الباقة دي» تحت الباقة اللي تحبها. ' +
+        'الباقة الحالية (' + sel.name + ') مش باقة مدفوعة، فمفيش مبلغ تتحوّله.</div></div>'
+      : '<div class="panel" id="subPay" style="padding:18px;margin-bottom:14px">' +
       '<div style="font-size:13px;font-weight:700;margin-bottom:10px">طريقة الدفع</div>' +
       '<div style="font-size:12.5px;color:var(--text-2);margin-bottom:10px">الباقة المختارة: ' +
       '<b style="color:var(--text)">' + sel.name + ' — ' + money0(sel.price) + ' ج</b></div>' +

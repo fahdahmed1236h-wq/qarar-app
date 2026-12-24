@@ -178,7 +178,7 @@
     var mv = dayMoves(p).slice(0, 12);
     var rows = mv.map(function (m) {
       var inn = isIn(m);
-      return '<tr><td>' + esc(m.type) + '</td><td class="num" style="color:' + (inn ? 'var(--success-text)' : 'var(--danger-text)') + '">' + (inn ? '+' : '−') + ' ' + money(m.amount) + '</td>' +
+      return '<tr><td>' + esc(m.type) + (m.account === 'بنك' ? ' <span style="font-size:11px;color:var(--text-3)">· بنك</span>' : '') + '</td><td class="num" style="color:' + (inn ? 'var(--success-text)' : 'var(--danger-text)') + '">' + (inn ? '+' : '−') + ' ' + money(m.amount) + '</td>' +
         '<td style="white-space:normal;color:var(--text-2);font-size:11.5px">' + esc(m.reason || '—') + (m.toBranch ? ' · إلى ' + esc(m.toBranch) : '') + '</td>' +
         '<td style="font-size:11px;color:var(--text-3)">' + esc(ar(m.ts)) + '</td></tr>';
     }).join('') || '<tr><td colspan="4" style="padding:16px;color:var(--muted)">مفيش حركات النهارده.</td></tr>';
@@ -230,6 +230,7 @@
       '<div style="padding:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="font-size:12.5px;color:var(--text-2);flex:1">' + fixedText() + '</div><button class="btn" id="cbFixed">سجّلها كحركة خزنة</button></div></div>' +
       '<div class="panel"><div class="panel-head"><h2>حركة سريعة</h2><div class="spacer"></div><span class="chip">بتتسجل بالسبب</span></div>' +
       '<div style="padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      '<label><div class="fl">الحساب</div><select class="input" id="cbAcct"><option>درج</option><option>بنك</option></select></label>' +
       '<label><div class="fl">نوع الحركة</div><select class="input" id="cbType">' + ['مصروف', 'سحب مالك', 'تحويل صادر', 'تحصيل آجل', 'مبيعات كاش', 'رصيد افتتاحي', 'إيداع مالك'].map(function (t) { return '<option>' + esc(t) + '</option>'; }).join('') + '</select></label>' +
       '<label><div class="fl">المبلغ</div><input class="input" id="cbAmount" inputmode="decimal" placeholder="150"></label>' +
       '<label style="grid-column:1/3"><div class="fl">السبب / البيان</div><input class="input" id="cbReason" placeholder="مثال: فاتورة كهربا / سحب شخصي"></label>' +
@@ -292,7 +293,9 @@
     var A = $('cbAdd');
     if (A) A.onclick = function () {
       var isTransfer = ($('cbType').value === 'تحويل صادر');
-      var r = addMove($('cbType').value, $('cbAmount').value, $('cbReason').value, { toBranch: isTransfer && $('cbTo') ? $('cbTo').value : '' });
+      var acct = ($('cbAcct') && $('cbAcct').value === 'بنك') ? 'بنك' : 'درج';
+      var r = addMove($('cbType').value, $('cbAmount').value, $('cbReason').value,
+        { toBranch: isTransfer && $('cbTo') ? $('cbTo').value : '', account: acct });
       var m = $('cbMsg');
       if (!r.ok) { if (m) m.textContent = r.msg; return; }
       window.__qarar2.go('cashbox');
