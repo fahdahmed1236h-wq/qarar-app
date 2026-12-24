@@ -149,7 +149,177 @@
         ['cashier','dock2','الكاشير والخزنة','cash','cashbox','افتح الخزنة',''],
         ['sync','tower','المزامنة','sync','settings','افتح الإعدادات','']] }
   };
-  function profileFor(id) { return PROFILES[id] ? id : 'grocery'; }
+  /* ===== كل أنشطة التطبيق (QVerticals) ليها مبنى خاص =====
+     المصدر هو تعريف النشاط نفسه: الاسم والعائلة والمحرك والحقول وقواعد
+     القرار، والكتالوج من QCatalog/QCAT_INDEX باسم النشاط. لا fallback
+     لسوبر ماركت لأي نشاط معروف. */
+  var ACT_CATALOG_ALIAS = { 'عيادة أسنان': 'مركز أسنان', 'بصريات': 'نظارات',
+    'تكييف وتبريد': 'تكييفات', 'بقالة وكشك': 'بقالة/كشك' };
+  function catalogNameFor(name) { return ACT_CATALOG_ALIAS[name] || name; }
+  function sceneForActivity(d) {
+    var n = d.name || '';
+    if (/صيدلية/.test(n)) return 'pharmacy';
+    if (/عيادة|مستشفى|معمل|أشعة|أسنان|بصريات|نظارات|علاج طبيعي|مركز طبي|بيطرية/.test(n)) return 'clinic';
+    if (/مخبز|حلويات/.test(n)) return 'bakery';
+    if (/مطعم|كافيه|عصائر|آيس كريم/.test(n)) return 'restaurant';
+    if (/ملابس|أحذية|شنط|أقمشة|خياطة|سجاد|ستائر/.test(n)) return 'clothing';
+    if (/موبايل|كمبيوتر|لابتوب|أجهزة|إلكترونيات/.test(n)) return 'electronics';
+    if (/قطع غيار/.test(n)) return 'autoparts';
+    if (/عطور|تجميل/.test(n)) return 'cosmetics';
+    if (/تصنيع/.test(n)) return 'factory';
+    if (/ورشة|نجارة|حدادة|مقاولات|سباكة|كهرباء|تكييف|صيانة/.test(n)) return 'workshop';
+    if (/مغسلة/.test(n)) return 'laundry';
+    if (/كوافير|صالون|سبا|مساج/.test(n)) return 'salon';
+    if (/جيم|نادي|سباحة|قيادة/.test(n)) return 'gym';
+    if (/مدرسة|حضانة|روضة|دروس|سنتر|رعاية أطفال/.test(n)) return 'school';
+    if (/فندق|قاعة|أفراح/.test(n)) return 'hotel';
+    if (/شحن|توصيل|تأجير|غاز/.test(n)) return 'distribution';
+    if (/مكتب|شركة|وكالة|استوديو|مطبعة|ترجمة/.test(n)) return 'office';
+    if (/أثاث|أدوات منزلية|أدوات صحية|مواد بناء|دهانات|كهربائيات/.test(n)) return 'home';
+    if (/زراعية|بذور|حيوانات|خضار|فاكهة|دواجن|أسماك|جزارة|عطارة/.test(n)) return 'agri';
+    if (/مكتبة|لعب|هدايا|ورد|ساعات|مجوهرات/.test(n)) return 'books';
+    if (d.fam === 'health') return 'clinic';
+    if (d.fam === 'food') return 'restaurant';
+    if (d.fam === 'edu') return 'school';
+    if (d.fam === 'logi') return 'distribution';
+    if (d.fam === 'corp') return 'office';
+    if (d.fam === 'service') return 'workshop';
+    return 'market';
+  }
+  function sectionsForActivity(d) {
+    var f = d.fields || [], rules = (d.rules || []).join('|');
+    var f0 = f[0] || 'تفاصيل الشغل', f1 = f[1] || f0;
+    var byCore = {
+      retail: [
+        ['main','main',d.name,'main','hub','افتح الرئيسية',''],
+        ['sections','left','أقسام ' + d.name + ' · ' + f0,'stock','stock','شوف الأصناف',''],
+        ['store','right','مخزن ' + d.name,'stock','shortages','شوف النواقص',''],
+        ['cashier','front','الكاشير والخزنة','cash','cashbox','افتح الخزنة',''],
+        ['receiving','dock','الاستلام والموردين','supply','purchasing','افتح دفتر الموردين',''],
+        ['follow','dock2','متابعة ' + f1,'ops','specialty','افتح التخصص',rules],
+        ['sync','tower','المزامنة','sync','settings','افتح الإعدادات','']],
+      appointments: [
+        ['main','main',d.name,'ops','clinic','افتح ' + d.name,''],
+        ['reception','left','الاستقبال والانتظار','ops','clinic-book','افتح المواعيد',''],
+        ['supplies','right','مستلزمات ' + d.name + ' · ' + f0,'stock','stock','شوف المستلزمات',''],
+        ['queue','front','المواعيد والطابور','ops','clinic-book','احجز/راجع موعد',''],
+        ['follow','dock','متابعة ' + f1,'ops','clinic','افتح المتابعة',rules],
+        ['cashier','dock2','الحسابات والخزنة','cash','cashbox','افتح الخزنة',''],
+        ['sync','tower','المزامنة والملفات','sync','settings','افتح الإعدادات','']],
+      tickets: [
+        ['main','main',d.name,'main','hub','افتح الرئيسية',''],
+        ['jobs','left','أوامر الشغل · ' + f0,'ops','specialty','افتح أوامر الشغل',rules],
+        ['parts','right','قطع ومستلزمات ' + d.name,'stock','shortages','شوف النواقص',''],
+        ['reception','front','الاستقبال والكاشير','cash','cashbox','افتح الخزنة',''],
+        ['handover','dock','الاستلام والتسليم · ' + f1,'supply','purchasing','افتح الموردين',''],
+        ['follow','dock2','متابعة وضمان','ops','specialty','افتح المتابعة',rules],
+        ['sync','tower','المزامنة','sync','settings','افتح الإعدادات','']],
+      groups: [
+        ['main','main',d.name,'main','hub','افتح الرئيسية',''],
+        ['groups','left','المجموعات والحضور · ' + f0,'ops','specialty','افتح المجموعات',rules],
+        ['supplies','right','مستلزمات ' + d.name,'stock','shortages','شوف النواقص',''],
+        ['fees','front','الاشتراكات والخزنة','cash','cashbox','افتح الخزنة',''],
+        ['follow','dock','متابعة ' + f1,'ops','specialty','افتح المتابعة',rules],
+        ['alerts','dock2','تنبيهات ' + d.name,'ops','specialty','شوف التنبيهات',rules],
+        ['sync','tower','المزامنة','sync','settings','افتح الإعدادات','']],
+      rental: [
+        ['main','main',d.name,'main','hub','افتح الرئيسية',''],
+        ['units','left','الحجوزات والوحدات · ' + f0,'ops','specialty','افتح الحجوزات',rules],
+        ['custody','right','العهدة والمخزن','stock','stock','شوف العهدة',''],
+        ['deposit','front','التأمين والخزنة','cash','cashbox','افتح الخزنة',''],
+        ['handover','dock','التسليم والعودة · ' + f1,'supply','purchasing','افتح التسليم',''],
+        ['alerts','dock2','تنبيهات التأخير والصيانة','ops','specialty','شوف التنبيهات',rules],
+        ['sync','tower','المزامنة','sync','settings','افتح الإعدادات','']],
+      bookings: [
+        ['main','main',d.name,'main','hub','افتح الرئيسية',''],
+        ['contracts','left','العقود والحجوزات · ' + f0,'ops','specialty','افتح العقود',rules],
+        ['files','right','الوحدات والملفات · ' + f1,'ops','specialty','افتح الملفات',''],
+        ['collect','front','التحصيل والخزنة','cash','cashbox','افتح الخزنة',''],
+        ['supplies','dock','مستلزمات ومصروفات ' + d.name,'stock','shortages','شوف النواقص',''],
+        ['alerts','dock2','تنبيهات ومواعيد','ops','specialty','شوف التنبيهات',rules],
+        ['sync','tower','المزامنة','sync','settings','افتح الإعدادات','']]
+    };
+    return byCore[d.core] || byCore.retail;
+  }
+  var FAM_ROOF = { retail: '#C7431F', food: '#C7431F', health: '#0B5E57',
+    service: '#33415C', edu: '#B7791F', logi: '#33415C', corp: '#12233F' };
+  function profileFromActivity(d) {
+    var expiry = d.fam === 'health' ? 30 : d.fam === 'food' ? 7 :
+      (d.fields || []).join(' ').indexOf('صلاحية') >= 0 ? 14 : 0;
+    return { label: d.name, title: 'مبنى ' + d.name, roof: FAM_ROOF[d.fam] || '#12233F',
+      scene: sceneForActivity(d), expiry: expiry, activityId: d.id, activityName: d.name,
+      catalogName: catalogNameFor(d.name), fam: d.fam, famName: d.famName, core: d.core,
+      fields: (d.fields || []).slice(), alerts: (d.rules || []).slice(),
+      focus: d.famName + ' · ' + d.coreName + ' · حقول: ' + (d.fields || []).join('، ') +
+        ((d.rules || []).length ? ' · تنبيه: ' + d.rules[0] : ''),
+      sections: sectionsForActivity(d) };
+  }
+  function registerActivityProfiles() {
+    try {
+      var V = (typeof window !== 'undefined' && window.QVerticals) ||
+        (typeof globalThis !== 'undefined' && globalThis.QVerticals);
+      if (!V || !V.all) return 0;
+      var n = 0;
+      V.all.forEach(function (d) { PROFILES[d.id] = profileFromActivity(d); n++; });
+      return n;
+    } catch (e) { return 0; }
+  }
+  registerActivityProfiles();
+  function customProfile(name) {
+    name = String(name || '').trim() || 'نشاطي';
+    var fam = 'retail';
+    if (/عيادة|دكتور|طبيب|مستشفى|معمل|تحاليل|أشعة|صيدلية|علاج|أسنان|نظارات/.test(name)) fam = 'health';
+    else if (/مطعم|كافيه|قهوة|مخبز|فرن|حلويات|جزارة|دواجن|أسماك|خضار|عصائر|أكل|شاورما/.test(name)) fam = 'food';
+    else if (/مدرسة|حضانة|روضة|دروس|كورس|تعليم|تدريب|نادي|جيم|سباحة|سنتر/.test(name)) fam = 'edu';
+    else if (/تأجير|شحن|توصيل|نقل|فندق|شقق|قاعة|أفراح|معدات|غاز/.test(name)) fam = 'logi';
+    else if (/مكتب|شركة|محاماة|محاسب|عقارات|استيراد|تصدير|تسويق|سياحة|مقاولات|تصنيع/.test(name)) fam = 'corp';
+    else if (/ورشة|صيانة|تصليح|كهرباء|سباكة|نجارة|حدادة|تكييف|مغسلة|كوافير|صالون|سبا|طباعة|تصوير|تنظيف/.test(name)) fam = 'service';
+    var cores = { retail: 'retail', food: 'retail', health: 'appointments', service: 'tickets',
+      edu: 'groups', logi: 'rental', corp: 'bookings' };
+    var famNames = { retail: 'تجارة تجزئة', food: 'أغذية ومشروبات', health: 'صحة',
+      service: 'خدمات وصيانة', edu: 'تعليم ورعاية', logi: 'لوجستيات وتأجير', corp: 'عقارات وشركات' };
+    var coreNames = { retail: 'بيع ومخزون', appointments: 'مواعيد وطابور', tickets: 'تذاكر شغل وحالة إصلاح',
+      rental: 'مدة وعودة وتأمين', groups: 'مجموعات وحضور', bookings: 'عقود وحجوزات' };
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem('qarar.building.custom.v1') || '{}') || {}; } catch (e) {}
+    var d = { id: 'custom', name: name, fam: saved.fam || fam, famName: famNames[saved.fam || fam],
+      core: cores[saved.fam || fam], coreName: coreNames[cores[saved.fam || fam]],
+      fields: saved.fields && saved.fields.length ? saved.fields : ['أقسامك', 'أصنافك وخدماتك', 'مواعيد/طلبات'],
+      rules: ['صنف قرب يخلص أو طلب متأخر → تنبيه في قسمه'] };
+    var prof = profileFromActivity(d);
+    prof.custom = true; prof.catalogName = '';
+    if (saved.sections && saved.sections.length) {
+      prof.sections = prof.sections.map(function (sec, i) {
+        return saved.sections[i] ? [sec[0], sec[1], saved.sections[i], sec[3], sec[4], sec[5], sec[6]] : sec;
+      });
+    }
+    PROFILES.custom = prof;
+    return prof;
+  }
+  function activityProfileForName(name) {
+    name = String(name || '').trim();
+    if (!name) return null;
+    registerActivityProfiles();
+    var ids = Object.keys(PROFILES);
+    for (var i = 0; i < ids.length; i++) {
+      if (PROFILES[ids[i]].activityName === name) return ids[i];
+    }
+    var alias = { 'تكييف وتبريد': 'تكييفات', 'بقالة وكشك': 'بقالة/كشك',
+      'محل': 'سوبر ماركت', 'مصنع': null, 'مخزن': null, 'توزيع': null };
+    if (alias[name]) return activityProfileForName(alias[name]);
+    if (name === 'مصنع') return 'dairy';
+    if (name === 'مخزن') return 'warehouse';
+    if (name === 'توزيع') return 'distribution';
+    customProfile(name);
+    return 'custom';
+  }
+  function profileFor(id) {
+    registerActivityProfiles();
+    if (PROFILES[id]) return id;
+    if (typeof id === 'string' && id.indexOf('custom:') === 0) { customProfile(id.slice(7)); return 'custom'; }
+    var byName = activityProfileForName(id);
+    return byName || 'grocery';
+  }
   function catalog() { return (typeof window !== 'undefined' && window.QBuildingCatalog) ||
     (typeof globalThis !== 'undefined' && globalThis.QBuildingCatalog) || null; }
   function expiryDaysLeft(it) {
@@ -192,7 +362,17 @@
           unit: String(it.unit || ''), cat: String(it.cat || it.category || ''), flag: flag };
       });
   }
-  function examplesFor(specId, match) {
+  function examplesFor(specId, match, prof) {
+    if (prof && prof.activityName && typeof window !== 'undefined' && window.QCatalog) {
+      try {
+        var all = window.QCatalog.for(prof.catalogName || prof.activityName) || [];
+        var kw = match ? String(match).split('|')[0] : '';
+        var hits = kw ? all.filter(function (x) { return (x.n + ' ' + x.c).indexOf(kw) >= 0; }) : all;
+        return (hits.length ? hits : all).slice(0, 5).map(function (x) {
+          return { name: x.n, cat: x.c, unit: x.u, attr: 'مثال للبدء من كتالوج ' + prof.label };
+        });
+      } catch (e) {}
+    }
     var cat = catalog(); if (!cat) return [];
     var res = match ? cat.search(specId, match.split('|')[0], '', 5, 0) : cat.search(specId, '', '', 5, 0);
     if (!res.items.length) res = cat.search(specId, '', '', 5, 0);
@@ -213,6 +393,8 @@
       b.status = m.out > 0 || m.expired > 0 ? 'danger' : m.low > 0 || m.expiring > 0 ? 'warn' : 'ok';
       b.badge = m.out > 0 ? m.out + ' نفد' : m.items.length ? fmt(m.items.length) + ' صنف مسجل' : prof.label;
       b.detail = [prof.focus,
+        (prof.fields && prof.fields.length ? 'حقول ' + prof.label + ': ' + prof.fields.join('، ') : ''),
+        (prof.alerts && prof.alerts.length ? 'تنبيهات ' + prof.label + ': ' + prof.alerts.join(' · ') : ''),
         input.shopName ? 'الاسم المسجل: ' + input.shopName : 'لافتة المبنى: ' + prof.label,
         m.items.length ? 'أصناف حقيقية مسجلة: ' + fmt(m.items.length) + ' · نفد ' + fmt(m.out) +
           ' · قرب يخلص ' + fmt(m.low) + (prof.expiry ? ' · صلاحية قربت ' + fmt(m.expiring) : '')
@@ -230,7 +412,7 @@
           ? 'نفد ' + fmt(m.out) + ' · قرب يخلص ' + fmt(m.low) +
             (prof.expiry ? ' · صلاحية قربت ' + fmt(m.expiring) + ' · منتهية ' + fmt(m.expired) : '') : ''];
       b.items = itemLines(list, prof);
-      if (!m.items.length) b.examples = examplesFor(specId, def[6]);
+      if (!m.items.length) b.examples = examplesFor(specId, def[6], prof);
     } else if (source === 'cash') {
       if (input.drawer == null && input.bank == null && input.wallet == null) {
         b.detail = ['لسه مفيش خزنة مسجلة نبني عليها رقم الدرج'];
@@ -252,10 +434,10 @@
         adv > 0 ? 'دفعات مقدمة عند الموردين: ' + money(adv) : '',
         purch > 0 && due > 0 ? 'تنبيه مطابقة: مفتوح فواتير مشتريات ' + money(purch) +
           ' جنب مستحق الدفتر — راجع قبل الجمع عشان نفس الدين ما يتحسبش مرتين' : ''];
-      if (!m.items.length) b.examples = examplesFor(specId, def[6]);
+      if (!m.items.length) b.examples = examplesFor(specId, def[6], prof);
     } else if (source === 'ops') {
       var appts = input.appointmentsToday, queue = num(input.queueToday), tasks = num(input.tasksOpen);
-      if (appts != null) {
+      if (appts != null && (key === 'main' || key === 'reception' || key === 'queue' || key === 'appointments')) {
         b.status = queue >= 5 ? 'warn' : 'ok';
         b.badge = fmt(appts) + ' موعد النهارده' + (queue ? ' · طابور ' + fmt(queue) : '');
         b.detail = ['مواعيد النهارده المسجلة: ' + fmt(appts) + ' · في الانتظار/حضروا: ' + fmt(queue),
@@ -266,7 +448,7 @@
       } else {
         b.detail = ['قسم ' + name + ' في ' + prof.label + ' — لسه مفيش أرقام تشغيل مسجلة له',
           'أمثلة الشغل اللي ممكن يبدأ بيها القسم تحت، موسومة للبدء'];
-        b.examples = examplesFor(specId, def[6] || name.split(' ')[0]);
+        b.examples = examplesFor(specId, def[6] || name.split(' ')[0], prof);
         b.badge = 'أمثلة للبدء';
       }
       b.items = itemLines(list, prof);
@@ -311,22 +493,52 @@
       input.appointmentsToday != null);
     var cat = catalog();
     var counts = cat ? cat.counts(specId) : { categories: 0, bases: 0, entries: 0 };
+    if (prof.activityName) {
+      var entries = 0, cats = null;
+      try {
+        if (typeof window !== 'undefined' && window.QCatalog) {
+          entries = window.QCatalog.count(prof.catalogName || prof.activityName) || 0;
+          var loaded = window.QCatalog.for(prof.catalogName || prof.activityName) || [];
+          if (loaded.length && loaded.length >= entries) {
+            var seen = {}; loaded.forEach(function (x) { seen[x.c] = 1; });
+            cats = Object.keys(seen).length; entries = loaded.length;
+          }
+        } else if (typeof globalThis !== 'undefined' && globalThis.QCAT_INDEX) {
+          entries = globalThis.QCAT_INDEX[prof.catalogName || prof.activityName] || 0;
+        }
+      } catch (e) {}
+      counts = { categories: cats, bases: entries, entries: entries };
+    }
     if (!hasData) return { empty: true, specialty: specId, profile: prof, buildings: [], catalog: counts };
     return { empty: false, specialty: specId, profile: prof, catalog: counts,
       shopName: input.shopName || '',
       buildings: prof.sections.map(function (def) { return buildSection(specId, prof, def, input, m); }) };
   }
+  function currentActivityName() {
+    try {
+      var D = window.QD && window.QD.load ? window.QD.load() : null;
+      if (D && D.profile && D.profile.activity) return String(D.profile.activity);
+    } catch (e) {}
+    try { return localStorage.getItem('qarar.building.activity.v1') || ''; } catch (e2) { return ''; }
+  }
   function currentSpecialty() {
+    registerActivityProfiles();
+    var act = currentActivityName();
+    try {
+      var ov = JSON.parse(localStorage.getItem('qarar.building.selection.v1') || 'null');
+      if (ov && ov.id && PROFILES[ov.id] && ov.activityAtPick === act) return ov.id;
+    } catch (e) {}
+    if (act) return activityProfileForName(act) || 'grocery';
     try {
       if (window.QSpecialty && window.QSpecialty.loadState) {
         var s = window.QSpecialty.loadState();
         if (s && s.selected) return profileFor(s.selected);
       }
-    } catch (e) {}
+    } catch (e2) {}
     try {
       var raw = localStorage.getItem('qarar.specialty.v1');
       if (raw) { var p = JSON.parse(raw); if (p && p.selected) return profileFor(p.selected); }
-    } catch (e2) {}
+    } catch (e3) {}
     return 'grocery';
   }
   function collect() {
@@ -373,7 +585,7 @@
       if (sy) { input.pendingSync = num(sy.pending); input.syncError = sy.error || ''; }
     } catch (e5) {}
     try {
-      if (input.specialty === 'clinic' && window.QClinic && window.QClinic.appts) {
+      if ((input.specialty === 'clinic' || (PROFILES[input.specialty] && PROFILES[input.specialty].core === 'appointments')) && window.QClinic && window.QClinic.appts) {
         var today = new Date().toISOString().slice(0, 10);
         var list = window.QClinic.appts({ day: today }) || [];
         input.appointmentsToday = list.length;
@@ -496,7 +708,47 @@
         '<rect x="162" y="446" width="12" height="18" fill="#12233F"/>' +
         '<rect x="190" y="474" width="34" height="38" rx="7" fill="#F6C177" stroke="#8A5A44" stroke-width="3"/>' +
         '<circle cx="240" cy="488" r="22" fill="#FFFFFF" stroke="#B7791F" stroke-width="4"/>' +
-        '<circle cx="240" cy="488" r="12" fill="#F3B8A6"/></g></g>'
+        '<circle cx="240" cy="488" r="12" fill="#F3B8A6"/></g></g>',
+      school: '<g><rect x="58" y="452" width="118" height="62" rx="6" fill="#12233F"/><rect x="68" y="462" width="98" height="42" fill="#0B5E57"/>' +
+        '<path d="M80 478 h74 M80 492 h52" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>' +
+        '<g><path d="M196 470 l44-16 44 16-44 16z" fill="#12233F"/><path d="M218 480 v22 q22 12 44 0 v-22" fill="#33415C"/>' +
+        '<path d="M284 470 v34" stroke="#F6C177" stroke-width="6" stroke-linecap="round"/></g></g>',
+      office: '<g><rect x="58" y="446" width="92" height="64" rx="7" fill="#FFFFFF" stroke="#12233F" stroke-width="3"/>' +
+        '<path d="M72 466 h64 M72 482 h64 M72 498 h40" stroke="#B9C4D2" stroke-width="6" stroke-linecap="round"/>' +
+        '<rect x="168" y="470" width="86" height="44" rx="8" fill="#12233F"/><rect x="178" y="480" width="66" height="24" fill="#9AD1C8"/>' +
+        '<path d="M196 514 h30" stroke="#12233F" stroke-width="6"/></g>',
+      hotel: '<g><rect x="62" y="492" width="150" height="24" rx="8" fill="#FFFFFF" stroke="#12233F" stroke-width="3"/>' +
+        '<rect x="62" y="468" width="42" height="28" rx="9" fill="#FDEEE6" stroke="#12233F" stroke-width="3"/>' +
+        '<path d="M104 492 h108 v24 H104z" fill="#C7431F"/><circle cx="238" cy="470" r="24" fill="#F6C177"/>' +
+        '<path d="M238 452 v36 M220 470 h36" stroke="#12233F" stroke-width="5" stroke-linecap="round"/></g>',
+      gym: '<g><path d="M58 486 h54 M196 486 h54" stroke="#12233F" stroke-width="10" stroke-linecap="round"/>' +
+        '<g fill="#33415C"><rect x="48" y="456" width="18" height="60" rx="6"/><rect x="72" y="466" width="16" height="40" rx="6"/>' +
+        '<rect x="220" y="466" width="16" height="40" rx="6"/><rect x="242" y="456" width="18" height="60" rx="6"/></g>' +
+        '<path d="M112 486 h84" stroke="#C7431F" stroke-width="8" stroke-linecap="round"/>' +
+        '<circle cx="154" cy="446" r="24" fill="none" stroke="#0B5E57" stroke-width="8"/></g>',
+      salon: '<g><circle cx="92" cy="458" r="30" fill="#FDEEE6" stroke="#B7791F" stroke-width="6"/>' +
+        '<path d="M92 488 v28 M70 516 h44" stroke="#12233F" stroke-width="6" stroke-linecap="round"/>' +
+        '<g stroke="#12233F" stroke-width="6" stroke-linecap="round"><path d="M160 446 l54 58 M214 446 l-54 58"/></g>' +
+        '<circle cx="154" cy="512" r="11" fill="none" stroke="#C7431F" stroke-width="6"/>' +
+        '<circle cx="220" cy="512" r="11" fill="none" stroke="#C7431F" stroke-width="6"/></g>',
+      laundry: '<g><rect x="62" y="438" width="86" height="78" rx="10" fill="#FFFFFF" stroke="#12233F" stroke-width="4"/>' +
+        '<circle cx="105" cy="482" r="27" fill="#9AD1C8" stroke="#12233F" stroke-width="4"/>' +
+        '<path d="M84 482 q21-18 42 0 q-21 16-42 0" fill="#FFFFFF" opacity=".8"/>' +
+        '<g fill="#E2F2EF" stroke="#0B5E57" stroke-width="3"><circle cx="190" cy="462" r="17"/><circle cx="224" cy="486" r="23"/><circle cx="196" cy="504" r="13"/></g></g>',
+      home: '<g><path d="M62 500 v-34 l42-30 42 30 v34z" fill="#FFFFFF" stroke="#12233F" stroke-width="4"/>' +
+        '<path d="M52 470 l52-42 52 42" fill="none" stroke="#C7431F" stroke-width="9" stroke-linecap="round"/>' +
+        '<rect x="92" y="472" width="24" height="28" fill="#9AD1C8"/>' +
+        '<g><rect x="176" y="462" width="74" height="34" rx="9" fill="#0B5E57"/>' +
+        '<rect x="166" y="486" width="94" height="24" rx="9" fill="#17806F"/>' +
+        '<path d="M182 510 v14 M244 510 v14" stroke="#12233F" stroke-width="6"/></g></g>',
+      agri: '<g><path d="M54 514 C92 470 128 514 166 470 C204 514 240 470 268 500 L268 514 Z" fill="#0B5E57"/>' +
+        '<g stroke="#17806F" stroke-width="6" stroke-linecap="round"><path d="M92 500 q-4-34-26-48 M92 500 q4-38 28-52"/>' +
+        '<path d="M196 500 q-4-34-26-48 M196 500 q4-38 28-52"/></g>' +
+        '<g fill="#C7431F"><circle cx="70" cy="452" r="13"/><circle cx="124" cy="448" r="13"/><circle cx="174" cy="452" r="13"/><circle cx="228" cy="448" r="13"/></g></g>',
+      books: '<g><g><rect x="58" y="446" width="24" height="68" rx="4" fill="#C7431F"/><rect x="86" y="438" width="24" height="76" rx="4" fill="#0B5E57"/>' +
+        '<rect x="114" y="452" width="24" height="62" rx="4" fill="#F6C177"/><rect x="142" y="442" width="24" height="72" rx="4" fill="#12233F"/></g>' +
+        '<circle cx="222" cy="470" r="30" fill="#FFFFFF" stroke="#B7791F" stroke-width="6"/>' +
+        '<path d="M222 448 v22 l16 10" fill="none" stroke="#12233F" stroke-width="6" stroke-linecap="round"/></g>'
     };
     return '<g transform="translate(16 0)">' + (g[scene] || g.market) + '</g>';
   }
@@ -618,12 +870,21 @@
     } catch (e) { return false; }
   }
   function specSelectHTML(current) {
-    var opts = Object.keys(PROFILES).map(function (id) {
-      return '<option value="' + id + '"' + (id === current ? ' selected' : '') + '>' +
-        esc(PROFILES[id].label) + '</option>';
-    }).join('');
+    registerActivityProfiles();
+    var acts = Object.keys(PROFILES).filter(function (id) { return PROFILES[id].activityName && id !== 'custom'; });
+    var specs = Object.keys(PROFILES).filter(function (id) { return !PROFILES[id].activityName && id !== 'custom'; });
+    function opts(ids) {
+      return ids.map(function (id) {
+        return '<option value="' + id + '"' + (id === current ? ' selected' : '') + '>' +
+          esc(PROFILES[id].label) + '</option>';
+      }).join('');
+    }
     return '<label class="qb-spec-label">نوع الشغل<select class="qb-spec" data-qb-spec ' +
-      'aria-label="اختيار نوع الشغل/التخصص">' + opts + '</select></label>';
+      'aria-label="اختيار نوع الشغل/التخصص">' +
+      '<optgroup label="كل أنشطة التطبيق (' + acts.length + ')">' + opts(acts) + '</optgroup>' +
+      '<optgroup label="تخصصات التشغيل">' + opts(specs) + '</optgroup>' +
+      (PROFILES.custom ? '<optgroup label="نشاطك">' + opts(['custom']) + '</optgroup>' : '') +
+      '</select></label>';
   }
   function catalogRowsHTML(specId) {
     var cat = catalog();
@@ -646,6 +907,39 @@
   }
   function catalogPanelHTML(state) {
     var cat = catalog(), prof = state.profile;
+    if (prof.custom) {
+      return '<section class="qb-catalog" aria-label="حاجات ' + esc(prof.label) + '">' +
+        '<h3>حاجات ' + esc(prof.label) + ' — نشاطك المخصص</h3>' +
+        '<p class="qb-cat-note">المبنى شايل اسم نشاطك وأقسامه. اختار أقرب قالب، عدّل أسماء الأقسام، ' +
+        'وضيف فئاتك وأصنافك/خدماتك بنفسك؛ اللي تضيفه بس هو اللي يبقى حقيقي في المخزون.</p>' +
+        '<div class="qb-cat-tools"><label>أقرب قالب<select data-qb-custom-fam aria-label="أقرب قالب لنشاطك">' +
+        [['retail','تجارة ومحل'],['food','أكل ومشروبات'],['health','صحة ومواعيد'],['service','خدمات وصيانة'],
+         ['edu','تعليم ورعاية'],['logi','تأجير ولوجستيات'],['corp','مكتب وشركات']].map(function (o) {
+          return '<option value="' + o[0] + '"' + (o[0] === prof.fam ? ' selected' : '') + '>' + o[1] + '</option>';
+        }).join('') + '</select></label>' +
+        '<label>أسماء الأقسام (افصل بفاصلة)<input type="text" data-qb-custom-sections value="' +
+        esc(prof.sections.map(function (x) { return x[2]; }).join('، ')) + '"></label></div>' +
+        '<button type="button" class="btn sm primary qb-cta" data-qb-custom-save>احفظ قالب وأقسام نشاطي</button>' +
+        '<div class="qb-cat-tools"><label>صنف/خدمة جديدة<input type="text" data-qb-custom-item placeholder="اسم الصنف أو الخدمة"></label>' +
+        '<label>الفئة<input type="text" data-qb-custom-cat placeholder="فئة من عندك"></label>' +
+        '<label>كمية<input type="number" min="0" step="any" value="0" data-qb-custom-qty></label></div>' +
+        '<button type="button" class="btn sm ghost qb-cta" data-qb-custom-add>ضيف للمخزون</button>' +
+        (catMsg ? '<p class="qb-cat-msg" role="status">' + esc(catMsg) + '</p>' : '') + '</section>';
+    }
+    if (prof.activityName) {
+      return '<section class="qb-catalog" aria-label="كتالوج ' + esc(prof.label) + '">' +
+        '<h3>كتالوج ' + esc(prof.label) + ' — كل حاجة ليها حاجتها</h3>' +
+        '<p class="qb-cat-note">' + fmt(state.catalog.entries) + ' صنف/خدمة/مستلزم مثال للبدء' +
+        (state.catalog.categories ? ' في ' + fmt(state.catalog.categories) + ' فئة' : '') +
+        '، ببحث وفلترة فئات واختيار متعدد وإضافة صنف مش في القايمة. الأمثلة مش مخزون وهمي؛ ' +
+        'اللي تختاره بس بيتضاف بكمية صفر وتعدّل كميته وسعره من شاشة الأصناف.</p>' +
+        '<p class="qb-cat-note">حقول ' + esc(prof.label) + ': ' + esc((prof.fields || []).join('، ')) +
+        ((prof.alerts || []).length ? ' · تنبيهات: ' + esc(prof.alerts.join(' · ')) : '') + '</p>' +
+        (catMsg ? '<p class="qb-cat-msg" role="status">' + esc(catMsg) + '</p>' : '') +
+        '<button type="button" class="btn primary qb-cta" data-qb-open-catalog>افتح كتالوج ' +
+        esc(prof.label) + ' (' + fmt(state.catalog.entries) + ')</button> ' +
+        '<button type="button" class="btn sm ghost qb-cta" data-go="stock">افتح الأصناف للتعديل</button></section>';
+    }
     var cats = cat ? cat.categories(state.specialty) : [];
     var catOpts = '<option value="">كل الفئات (' + fmt(cats.length) + ' فئة)</option>' +
       cats.map(function (c) {
@@ -679,7 +973,7 @@
         ' هادئ لأن لسه مفيش بيانات حقيقية مسجلة">' + complexSVG(state) + '</div>' +
         '<div class="qb-empty"><p>المبنى هادي لسه — مفيش بيانات حقيقية نبني عليها حالته، ' +
         'بس شكله وأقسامه بقوا بتوع ' + esc(prof.label) + '.</p>' +
-        '<p>كتالوج البداية فيه ' + fmt(state.catalog.categories) + ' فئة و' +
+        '<p>كتالوج البداية فيه ' + (state.catalog.categories ? fmt(state.catalog.categories) + ' فئة و' : '') +
         fmt(state.catalog.entries) + ' صنف/خدمة مثال للبدء. اختار اللي يناسب شغلك وضيفه بكمية حقيقية.</p>' +
         '<button type="button" class="btn primary qb-cta" data-go="buildings">افتح كتالوج ' + esc(prof.label) + '</button></div>' +
         (full ? catalogPanelHTML(state) : '') + '</section>';
@@ -738,8 +1032,7 @@
       '<div class="qb-inspector" aria-live="polite"><h3>' + esc(sel.name) +
       ' <span class="qb-badge qb-' + sel.status + '">' + esc((STATUS[sel.status] || STATUS.neutral).label) + '</span></h3>' +
       sel.detail.map(function (d) { return '<p>' + esc(d) + '</p>'; }).join('') + itemsHTML +
-      '<p class="qb-cat-note">كتالوج ' + esc(prof.label) + ': ' + fmt(state.catalog.categories) +
-      ' فئة · ' + fmt(state.catalog.entries) + ' مثال للبدء ببحث وفلترة.</p>' +
+      '<p class="qb-cat-note">كتالوج ' + esc(prof.label) + ': ' + (state.catalog.categories ? fmt(state.catalog.categories) + ' فئة · ' : '') + + fmt(state.catalog.entries) + ' مثال للبدء ببحث وفلترة.</p>' +
       '<button type="button" class="btn sm primary qb-cta" data-go="' + esc(sel.route) + '">' + esc(sel.action) + '</button>' +
       (full ? '' : ' <button type="button" class="btn sm ghost qb-cta" data-go="buildings">افتح الكتالوج الواسع</button>') +
       '</div>' +
@@ -765,10 +1058,29 @@
     return { ok: false, msg: 'وحدة الأصناف مش متاحة في الجلسة دي' };
   }
   function setSpecialty(id) {
+    registerActivityProfiles();
     id = profileFor(id);
+    var prof = PROFILES[id] || {};
     catQuery = ''; catFilter = ''; catLimit = 30; catMsg = ''; userPicked = false;
     try {
-      if (window.QSpecialty && window.QSpecialty.selectSpecialty) {
+      if (prof.activityName) {
+        var D = window.QD && window.QD.load ? window.QD.load() : null;
+        if (D) {
+          D.profile = D.profile || {};
+          D.profile.activity = prof.activityName;
+          D.profile.typeId = id;
+          if (window.QD.save) window.QD.save(D);
+        }
+        try { localStorage.setItem('qarar.building.activity.v1', prof.activityName); } catch (e0) {}
+        try { localStorage.removeItem('qarar.building.selection.v1'); } catch (e01) {}
+        try { window.dispatchEvent(new CustomEvent('qarar:specialty', { detail: { id: id } })); } catch (e02) {}
+        return id;
+      }
+      try {
+        localStorage.setItem('qarar.building.selection.v1',
+          JSON.stringify({ id: id, activityAtPick: currentActivityName() }));
+      } catch (e03) {}
+      if (window.QSpecialty && window.QSpecialty.selectSpecialty && id !== 'custom') {
         window.QSpecialty.selectSpecialty(id);
         return id;
       }
@@ -780,6 +1092,25 @@
       localStorage.setItem('qarar.specialty.v1', JSON.stringify(state));
     } catch (e2) {}
     return id;
+  }
+  function openActivityCatalog(card) {
+    var specId = card ? card.getAttribute('data-qb-spec-current') : currentSpecialty();
+    var prof = PROFILES[specId] || {};
+    if (!prof.activityName || !window.QCatalog) return;
+    window.QCatalog.open(prof.catalogName || prof.activityName, function (picked) {
+      var added = 0, dup = 0;
+      (picked || []).forEach(function (x) {
+        try {
+          if (window.QItems && window.QItems.add) {
+            var r = window.QItems.add({ name: x.n, cat: x.c, unit: x.u, stock: 0, price: x.p, cost: x.co });
+            if (r && r.ok) added++; else dup++;
+          }
+        } catch (e) { dup++; }
+      });
+      catMsg = 'اتضاف ' + fmt(added) + ' من كتالوج ' + prof.label + ' بكمية صفر' +
+        (dup ? ' · ' + fmt(dup) + ' موجود/ما اتضافش' : '') + ' — عدّل الكمية والسعر من شاشة الأصناف';
+      if (card) rerender(card, false);
+    });
   }
   function rerender(card, keepFocus) {
     if (!card || !card.parentNode) return;
@@ -803,6 +1134,42 @@
     if (bound || typeof document === 'undefined') return;
     bound = true;
     document.addEventListener('click', function (e) {
+      var openCat = e.target && e.target.closest ? e.target.closest('[data-qb-open-catalog]') : null;
+      if (openCat) { openActivityCatalog(openCat.closest('#qBuildingsCard')); return; }
+      var custSave = e.target && e.target.closest ? e.target.closest('[data-qb-custom-save]') : null;
+      if (custSave) {
+        var cardS = custSave.closest('#qBuildingsCard');
+        var famEl = cardS && cardS.querySelector('[data-qb-custom-fam]');
+        var secEl = cardS && cardS.querySelector('[data-qb-custom-sections]');
+        var secs = secEl ? secEl.value.split(/[،,]/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 7) : [];
+        try {
+          var prev = JSON.parse(localStorage.getItem('qarar.building.custom.v1') || '{}') || {};
+          prev.fam = famEl ? famEl.value : prev.fam;
+          if (secs.length) prev.sections = secs;
+          localStorage.setItem('qarar.building.custom.v1', JSON.stringify(prev));
+        } catch (eS) {}
+        customProfile(currentActivityName());
+        catMsg = 'اتحفظ قالب وأقسام نشاطك';
+        rerender(cardS, false);
+        return;
+      }
+      var custAdd = e.target && e.target.closest ? e.target.closest('[data-qb-custom-add]') : null;
+      if (custAdd) {
+        var cardC = custAdd.closest('#qBuildingsCard');
+        var nameEl = cardC && cardC.querySelector('[data-qb-custom-item]');
+        var catEl = cardC && cardC.querySelector('[data-qb-custom-cat]');
+        var qtyEl = cardC && cardC.querySelector('[data-qb-custom-qty]');
+        var nm = nameEl ? nameEl.value.trim() : '';
+        if (!nm) { catMsg = 'اكتب اسم الصنف/الخدمة الأول'; rerender(cardC, false); return; }
+        try {
+          var rr = window.QItems && window.QItems.add
+            ? window.QItems.add({ name: nm, cat: catEl && catEl.value.trim() || 'أصنافك', unit: 'قطعة', stock: Math.max(0, num(qtyEl && qtyEl.value)) })
+            : null;
+          catMsg = rr && rr.ok ? 'اتضاف «' + nm + '» للمخزون' : ((rr && rr.msg) || 'الإضافة ما تمتش');
+        } catch (eC) { catMsg = 'الإضافة وقعت: ' + (eC && eC.message || eC); }
+        rerender(cardC, false);
+        return;
+      }
       var add = e.target && e.target.closest ? e.target.closest('[data-qb-add]') : null;
       if (add) {
         var cardA = add.closest('#qBuildingsCard');
@@ -886,7 +1253,8 @@
   }
   window.QBuildings = { collect: collect, renderHTML: renderHTML, stateFromData: stateFromData,
     PROFILES: PROFILES, profileFor: profileFor, currentSpecialty: currentSpecialty,
-    setSpecialty: setSpecialty, addFromCatalog: addFromCatalog,
+    setSpecialty: setSpecialty, addFromCatalog: addFromCatalog, activityProfileForName: activityProfileForName,
+    registerActivityProfiles: registerActivityProfiles, customProfile: customProfile, catalogNameFor: catalogNameFor,
     catalogRowsHTML: catalogRowsHTML,
     select: function (id) { selectedId = String(id || ''); userPicked = true; },
     _setCatalogUI: function (q, cat, limit) { catQuery = q || ''; catFilter = cat || ''; catLimit = limit || 30; } };
