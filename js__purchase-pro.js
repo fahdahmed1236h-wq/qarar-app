@@ -128,6 +128,21 @@
         });
       }
     } catch (e) {}
+    /* موردين ملف العملاء والموردين (CRM) كمان — المورد اللي اتعمل من هناك
+       كان بيختفي من شاشة المستحقات خالص */
+    try {
+      var cs = (window.QCRM && window.QCRM.suppliers) ? (window.QCRM.suppliers({}) || []) : [];
+      var haveN = {};
+      D.suppliers.forEach(function (x) { haveN[String(x.name || '').trim()] = 1; });
+      var haveI = {};
+      D.suppliers.forEach(function (x) { if (x && x.id) haveI[String(x.id)] = 1; });
+      cs.forEach(function (x) {
+        var nm = String((x && x.name) || '').trim();
+        if (!nm || haveN[nm] || (x.id && haveI[String(x.id)])) return;
+        D.suppliers.push({ id: x.id, name: nm, lead: num(x.leadDays), creditDays: 30, balance: 0, opening: num(x.opening) });
+        haveN[nm] = 1;
+      });
+    } catch (eCrm) {}
     return D;
   }
   function itemOf(id) {

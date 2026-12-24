@@ -546,6 +546,12 @@
     D2.suppliers = list;
     var docOk = docSave(D2);
     if (!commit(d)) return { ok: false, msg: SAVE_FAIL };
+    /* نفس المورد لازم يبقى في دفتر الموردين — هو مصدر الرصيد والدفعات في كل الشاشات */
+    try {
+      if (window.QPurchasing && window.QPurchasing.ensureSupplier) {
+        window.QPurchasing.ensureSupplier({ id: id, name: name, lead: lead, creditDays: 30, opening: num(o.opening) });
+      }
+    } catch (eES) {}
     audit('ملف مورد: ' + name + ' — حفظ', id);
     return { ok: true, id: id, docSynced: docOk, warn: docOk ? '' : 'الملف اتحفظ، بس المستند الأساسي مااتحفظش' };
   }
@@ -652,6 +658,8 @@
       return { ok: false, msg: SAVE_FAIL };
     }
     audit((kind === 'payment' ? 'دفعة ' : 'تسوية ') + money(amount) + ' — ' + vm.name, party + ':' + o.partyId);
+    /* الرصيد في قايمة العملاء والموردين لازم يتحدث في نفس اللحظة — من غير reload */
+    try { refreshList(); } catch (eRL) {}
     return { ok: true, move: rec, cashbox: cash };
   }
   function addPayment(o) { o = o || {}; o.kind = 'payment'; return addMove(o); }
@@ -1659,6 +1667,9 @@
     saveCustomer: saveCustomer, deleteCustomer: deleteCustomer,
     saveSupplier: saveSupplier, deleteSupplier: deleteSupplier,
     statement: statement, addPayment: addPayment, addCharge: addCharge, supplierPay: supplierPay, hasIdem: hasIdem,
+    /* قراءة خام لملف المورد وقيوده — دفتر الموردين بيقرا منها عشان الرصيد يبقى رقم واحد */
+    supplierFile: function (id) { var dd = db(); return dd.suppliers[String(id)] || null; },
+    ledgerEntries: function (party, id) { return ledgerOf(db(), party === 'supplier' ? 'supplier' : 'customer', id); },
     addPO: addPO, setPOStatus: setPOStatus, payPO: payPO,
     reminder: reminder, reminderText: reminderText, waNumber: waNumber, waValid: waValid,
     csvText: csvText, exportCustomers: exportCustomers, exportSuppliers: exportSuppliers, exportStatement: exportStatement,
