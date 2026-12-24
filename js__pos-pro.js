@@ -187,12 +187,12 @@
       '.qpos-tools{display:flex;gap:8px;align-items:center;padding:12px 12px 8px}',
       '.qpos-tools .chip{flex:0 0 auto;white-space:nowrap}',
       '.qpos-sbox{position:relative;flex:1 1 auto;min-width:0}',
-      '.qpos-sbox .input{width:100%;height:44px;padding-inline-start:38px;padding-inline-end:34px;font-size:14px}',
+      '.qpos-sbox .input{width:100%;height:44px;padding-inline-start:38px;padding-inline-end:34px;font-size:0.875rem}',
       '.qpos-sic{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--dim);pointer-events:none}',
-      '.qpos-x{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;font-size:13px;display:none}',
+      '.qpos-x{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;font-size:0.8125rem;display:none}',
       '.qpos-x.on{display:block}',
       '.qpos-cats{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 10px}',
-      '.qpos-cat{height:30px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}',
+      '.qpos-cat{height:30px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:0.78125rem;font-weight:600;cursor:pointer;font-family:inherit}',
       '.qpos-cat.on{background:rgba(216,183,120,.14);border-color:rgba(216,183,120,.45);color:var(--text)}',
       '.qpos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;padding:0 12px 12px;overflow:auto;max-height:calc(100vh - 262px)}',
       '.qpos-tile{position:relative;display:flex;flex-direction:column;gap:5px;text-align:right;padding:9px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);cursor:pointer;font-family:inherit;color:var(--text);min-height:112px;transition:border-color .12s,transform .08s}',
@@ -201,52 +201,52 @@
       '.qpos-tile.out{opacity:.45;cursor:not-allowed}',
       '.qpos-ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;line-height:1;flex:0 0 auto}',
       '.qpos-ico svg{display:block}',
-      '.qpos-nm{font-size:12.5px;font-weight:600;line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:36px}',
-      '.qpos-pr{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:auto}',
-      '.qpos-st{font-size:10.5px;color:var(--dim)}',
-      '.qpos-bdg{position:absolute;top:6px;inset-inline-end:6px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--gold2);color:#1a1206;font-size:10.5px;font-weight:800;display:grid;place-items:center}',
-      '.qpos-empty{padding:26px 14px;text-align:center;color:var(--muted);font-size:13px;line-height:1.9}',
-      '.qpos-empty b{display:block;color:var(--text);font-size:14.5px;margin-bottom:2px}',
+      '.qpos-nm{font-size:0.78125rem;font-weight:600;line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:36px}',
+      '.qpos-pr{font-size:0.8125rem;font-weight:700;font-variant-numeric:tabular-nums;margin-top:auto}',
+      '.qpos-st{font-size:0.65625rem;color:var(--dim)}',
+      '.qpos-bdg{position:absolute;top:6px;inset-inline-end:6px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--gold2);color:#1a1206;font-size:0.65625rem;font-weight:800;display:grid;place-items:center}',
+      '.qpos-empty{padding:26px 14px;text-align:center;color:var(--muted);font-size:0.8125rem;line-height:1.9}',
+      '.qpos-empty b{display:block;color:var(--text);font-size:0.90625rem;margin-bottom:2px}',
       '.qpos-cart{position:sticky;top:10px;display:flex;flex-direction:column;max-height:calc(100vh - 108px);overflow:hidden}',
       '.qpos-cart .panel-head{padding:9px 12px}',
       '.qpos-cust{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}',
-      '.qpos-cust label{font-size:11.5px;color:var(--muted);white-space:nowrap}',
-      '.qpos-cust .input{height:34px;font-size:13px;min-width:0}',
+      '.qpos-cust label{font-size:0.71875rem;color:var(--muted);white-space:nowrap}',
+      '.qpos-cust .input{height:34px;font-size:0.8125rem;min-width:0}',
       '.qpos-lines{flex:1 1 auto;overflow:auto;min-height:90px}',
       '.qpos-tbl{width:100%;border-collapse:collapse}',
-      '.qpos-tbl thead th{font-size:10.5px;font-weight:600;color:var(--dim);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);white-space:nowrap}',
-      '.qpos-tbl tbody td{padding:7px 4px;border-bottom:1px solid var(--line);font-size:12.5px;vertical-align:middle}',
+      '.qpos-tbl thead th{font-size:0.65625rem;font-weight:600;color:var(--dim);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);white-space:nowrap}',
+      '.qpos-tbl tbody td{padding:7px 4px;border-bottom:1px solid var(--line);font-size:0.78125rem;vertical-align:middle}',
       '.qpos-tbl .nm{font-weight:600;line-height:1.4;word-break:break-word;white-space:normal}',
-      '.qpos-tbl .sub{display:block;font-size:10.5px;color:var(--dim);font-weight:500;margin-top:2px}',
+      '.qpos-tbl .sub{display:block;font-size:0.65625rem;color:var(--dim);font-weight:500;margin-top:2px}',
       '.qpos-tbl .num{font-variant-numeric:tabular-nums;white-space:nowrap}',
       '.qpos-step{display:inline-flex;align-items:center;gap:2px}',
-      '.qpos-step button{width:24px;height:24px;border-radius:6px;border:1px solid var(--line2);background:transparent;color:var(--text);font-size:14px;line-height:1;cursor:pointer;padding:0;font-family:inherit}',
-      '.qpos-step input{width:40px;height:24px;text-align:center;border:1px solid var(--line2);border-radius:6px;background:var(--bg2);color:var(--text);font-size:12px;font-family:inherit;padding:0}',
-      '.qpos-disc{width:56px;height:24px;text-align:center;border:1px solid var(--line2);border-radius:6px;background:var(--bg2);color:var(--text);font-size:12px;font-family:inherit;padding:0}',
-      '.qpos-rm{width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--red);cursor:pointer;font-size:14px;line-height:1;padding:0}',
+      '.qpos-step button{width:24px;height:24px;border-radius:6px;border:1px solid var(--line2);background:transparent;color:var(--text);font-size:0.875rem;line-height:1;cursor:pointer;padding:0;font-family:inherit}',
+      '.qpos-step input{width:40px;height:24px;text-align:center;border:1px solid var(--line2);border-radius:6px;background:var(--bg2);color:var(--text);font-size:0.75rem;font-family:inherit;padding:0}',
+      '.qpos-disc{width:56px;height:24px;text-align:center;border:1px solid var(--line2);border-radius:6px;background:var(--bg2);color:var(--text);font-size:0.75rem;font-family:inherit;padding:0}',
+      '.qpos-rm{width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--red);cursor:pointer;font-size:0.875rem;line-height:1;padding:0}',
       '.qpos-tot{padding:9px 12px;border-top:1px solid var(--line);display:grid;gap:5px}',
-      '.qpos-tot>div{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:var(--muted)}',
+      '.qpos-tot>div{display:flex;justify-content:space-between;align-items:baseline;font-size:0.78125rem;color:var(--muted)}',
       '.qpos-tot>div b{color:var(--text);font-variant-numeric:tabular-nums}',
-      '.qpos-tot .grand{border-top:1px dashed var(--line2);margin-top:4px;padding-top:7px;color:var(--text);font-size:13px}',
-      '.qpos-tot .grand b{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--gold2)}',
+      '.qpos-tot .grand{border-top:1px dashed var(--line2);margin-top:4px;padding-top:7px;color:var(--text);font-size:0.8125rem}',
+      '.qpos-tot .grand b{font-size:1.5rem;font-weight:800;letter-spacing:-.02em;color:var(--gold2)}',
       '.qpos-paid{display:flex;gap:8px;align-items:center;padding:0 12px 8px}',
-      '.qpos-paid label{font-size:11.5px;color:var(--muted);white-space:nowrap}',
-      '.qpos-paid .input{height:34px;font-size:13px;min-width:0}',
-      '.qpos-chg{font-size:11.5px;white-space:nowrap;color:var(--teal);font-weight:700}',
+      '.qpos-paid label{font-size:0.71875rem;color:var(--muted);white-space:nowrap}',
+      '.qpos-paid .input{height:34px;font-size:0.8125rem;min-width:0}',
+      '.qpos-chg{font-size:0.71875rem;white-space:nowrap;color:var(--teal);font-weight:700}',
       '.qpos-chg.bad{color:var(--red)}',
       '.qpos-pay{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:0 12px 10px}',
-      '.qpos-pay .btn{height:46px;font-size:14px;font-weight:700;padding:0 6px}',
-      '.qpos-msg{padding:0 12px 10px;font-size:12px;line-height:1.7;color:var(--muted);min-height:0}',
+      '.qpos-pay .btn{height:46px;font-size:0.875rem;font-weight:700;padding:0 6px}',
+      '.qpos-msg{padding:0 12px 10px;font-size:0.75rem;line-height:1.7;color:var(--muted);min-height:0}',
       '.qpos-msg.bad{color:var(--red);font-weight:600}',
       '.qpos-msg.ok{color:var(--teal);font-weight:600}',
       '.qpos-done{padding:16px 14px;text-align:center}',
-      '.qpos-ok{width:52px;height:52px;margin:0 auto 8px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:rgba(47,209,180,.14);color:var(--teal);border:1px solid rgba(47,209,180,.4)}',
-      '.qpos-okttl{font-size:17px;font-weight:800}',
-      '.qpos-oksub{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.7}',
+      '.qpos-ok{width:52px;height:52px;margin:0 auto 8px;border-radius:50%;display:grid;place-items:center;font-size:1.625rem;background:rgba(47,209,180,.14);color:var(--teal);border:1px solid rgba(47,209,180,.4)}',
+      '.qpos-okttl{font-size:1.0625rem;font-weight:800}',
+      '.qpos-oksub{font-size:0.71875rem;color:var(--muted);margin-top:2px;line-height:1.7}',
       '.qpos-okrows{margin:12px 0;border-top:1px dashed var(--line2);border-bottom:1px dashed var(--line2);padding:8px 0;display:grid;gap:5px}',
-      '.qpos-okrows>div{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted)}',
+      '.qpos-okrows>div{display:flex;justify-content:space-between;font-size:0.78125rem;color:var(--muted)}',
       '.qpos-okrows>div b{color:var(--text);font-variant-numeric:tabular-nums}',
-      '.qpos-okrows .big b{font-size:19px;color:var(--gold2)}',
+      '.qpos-okrows .big b{font-size:1.1875rem;color:var(--gold2)}',
       '.qpos-done .btn{height:44px;margin-top:6px}',
       '.qpos-ov,.qpos-bar,.qpos-close{display:none}',
       '@media (max-width:900px){.qpos{grid-template-columns:minmax(0,1fr) 340px}}',
@@ -258,46 +258,46 @@
       '.qpos-cats{padding:0 10px 9px}',
       '.qpos-cart{position:fixed;inset-inline:0;bottom:0;top:auto;max-height:88vh;border-radius:16px 16px 0 0;z-index:70;transform:translateY(103%);transition:transform .22s ease;box-shadow:0 -14px 40px rgba(0,0,0,.5);display:flex}',
       '.qpos-cart.open{transform:none}',
-      '.qpos-close{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--line2);border-radius:8px;background:transparent;color:var(--text);font-size:14px;cursor:pointer}',
+      '.qpos-close{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--line2);border-radius:8px;background:transparent;color:var(--text);font-size:0.875rem;cursor:pointer}',
       '.qpos-ov{display:block;position:fixed;inset:0;background:rgba(3,7,13,.62);z-index:69;opacity:0;pointer-events:none;transition:opacity .22s}',
       '.qpos-ov.on{opacity:1;pointer-events:auto}',
       '.qpos-bar{display:flex;position:fixed;inset-inline:0;bottom:0;z-index:65;align-items:center;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(0,0,0,.4)}',
       '.qpos-bar-tot{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;line-height:1.3}',
-      '.qpos-bar-tot span{font-size:11px;color:var(--muted)}',
-      '.qpos-bar-tot b{font-size:21px;font-weight:800;color:var(--gold2);font-variant-numeric:tabular-nums}',
-      '.qpos-bar .btn{height:46px;min-width:124px;flex:0 0 auto;font-size:14.5px;font-weight:700}',
+      '.qpos-bar-tot span{font-size:0.6875rem;color:var(--muted)}',
+      '.qpos-bar-tot b{font-size:1.3125rem;font-weight:800;color:var(--gold2);font-variant-numeric:tabular-nums}',
+      '.qpos-bar .btn{height:46px;min-width:124px;flex:0 0 auto;font-size:0.90625rem;font-weight:700}',
       /* جدول السلة → كروت على الموبايل (٦٠٠px) */
       '.qpos-tbl thead{display:none}',
       '.qpos-tbl,.qpos-tbl tbody{display:block;width:auto}',
       '.qpos-tbl tr{display:grid;grid-template-columns:1fr auto;gap:7px 8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 10px;position:relative}',
-      '.qpos-tbl tbody td{display:flex;align-items:center;gap:8px;border:0!important;padding:0;font-size:13px;white-space:normal}',
-      '.qpos-tbl td[data-l]::before{content:attr(data-l);color:var(--dim);font-size:11.5px;min-width:32px}',
-      '.qpos-tbl td.c-nm{grid-column:1/-1;display:block;padding-inline-end:30px;font-size:13.5px;font-weight:700}',
+      '.qpos-tbl tbody td{display:flex;align-items:center;gap:8px;border:0!important;padding:0;font-size:0.8125rem;white-space:normal}',
+      '.qpos-tbl td[data-l]::before{content:attr(data-l);color:var(--dim);font-size:0.71875rem;min-width:32px}',
+      '.qpos-tbl td.c-nm{grid-column:1/-1;display:block;padding-inline-end:30px;font-size:0.84375rem;font-weight:700}',
       '.qpos-tbl td.c-nm::before{content:none}',
       '.qpos-tbl td.c-nm .sub{display:block;margin-top:2px;font-weight:500}',
       '.qpos-tbl td.c-qty{grid-row:2;grid-column:1}',
-      '.qpos-tbl td.c-tot{grid-row:2;grid-column:2;justify-content:flex-end;font-size:16px}',
+      '.qpos-tbl td.c-tot{grid-row:2;grid-column:2;justify-content:flex-end;font-size:1rem}',
       '.qpos-tbl td.c-disc{grid-row:3;grid-column:1/-1}',
       '.qpos-tbl td.c-act{position:absolute;top:9px;inset-inline-end:9px;padding:0}',
       '.qpos-tbl td.c-act::before{content:none}',
       '.qpos-pay{padding:0 12px calc(12px + env(safe-area-inset-bottom))}',
-      '.qpos-step input{width:52px;height:30px;font-size:13px}',
-      '.qpos-step button{width:30px;height:30px;font-size:16px}',
-      '.qpos-disc{width:64px;height:30px;font-size:13px}',
-      '.qpos-rm{width:28px;height:28px;font-size:16px}',
-      '.qpos-tot .grand b{font-size:26px}',
-      '.qpos-pay .btn{height:50px;font-size:15px}',
-      '.qpos-cust .input,.qpos-paid .input{height:40px;font-size:14px}',
+      '.qpos-step input{width:52px;height:30px;font-size:0.8125rem}',
+      '.qpos-step button{width:30px;height:30px;font-size:1rem}',
+      '.qpos-disc{width:64px;height:30px;font-size:0.8125rem}',
+      '.qpos-rm{width:28px;height:28px;font-size:1rem}',
+      '.qpos-tot .grand b{font-size:1.625rem}',
+      '.qpos-pay .btn{height:50px;font-size:0.9375rem}',
+      '.qpos-cust .input,.qpos-paid .input{height:40px;font-size:0.875rem}',
       '}',
       /* إيصال حراري 80مم */
       '.qpos-camwrap{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:12px;overflow:hidden}',
       '.qpos-camwrap video{width:100%;height:100%;object-fit:cover;display:block}',
       '.qpos-camwrap.off{display:none}',
       '.qpos-camln{position:absolute;inset-inline:8%;top:50%;height:2px;background:rgba(216,183,120,.9);box-shadow:0 0 14px rgba(216,183,120,.85)}',
-      '.qpos-cammsg{margin-top:10px;font-size:12.5px;color:var(--muted);line-height:1.7;text-align:center}',
+      '.qpos-cammsg{margin-top:10px;font-size:0.78125rem;color:var(--muted);line-height:1.7;text-align:center}',
       '.qpos-cammsg.bad{color:var(--red);font-weight:600}',
-      '.qpos-camhint{margin-top:6px;font-size:11px;color:var(--dim);line-height:1.7;text-align:center}',
-      '.qpos-receipt{width:80mm;font-family:system-ui,Tahoma,sans-serif;font-size:11px;color:#000;background:#fff;padding:2mm;line-height:1.5}',
+      '.qpos-camhint{margin-top:6px;font-size:0.6875rem;color:var(--dim);line-height:1.7;text-align:center}',
+      '.qpos-receipt{width:80mm;font-family:system-ui,Tahoma,sans-serif;font-size:0.6875rem;color:#000;background:#fff;padding:2mm;line-height:1.5}',
       '@media print{body{margin:0}}'
     ].join('\n');
     document.head.appendChild(st);
@@ -427,15 +427,74 @@
     if (barN) barN.textContent = qtyTxt(totals().pieces) + ' قطعة';
     if (!keepMsg) msg('');
     syncPaid();
+    syncChip();
     saveCart();
+  }
+  /* ===== حالة المزامنة على شاشة البيع =====
+     البيع بيتحفظ على الجهاز الأول، فلازم الكاشير يعرف إذا كان وصل للسحابة ولا لسه — من غير ما يشك إنه ضاع. */
+  function syncChip() {
+    var el = $id('posSync');
+    if (!el) return;
+    var st = null;
+    try { st = (window.QSync && window.QSync.state) ? window.QSync.state() : null; } catch (e) { st = null; }
+    if (!st || !st.on) {
+      el.style.display = 'none'; el.textContent = '';
+      return;
+    }
+    var q = num(st.pending) || 0;
+    var txt, color;
+    if (st.err && q > 0) { txt = 'المزامنة فشلت — بحاول تاني · ' + fmt(q) + ' تغيير مستني'; color = '#F59E0B'; }
+    else if (q > 0) { txt = 'اتحفظ على الجهاز — مستني المزامنة · ' + fmt(q) + ' تغيير'; color = '#F59E0B'; }
+    else if (!st.online) { txt = 'مفيش نت — الشغل محفوظ على الجهاز'; color = '#9CA3AF'; }
+    else if (st.last) { txt = 'متزامن — آخر رفع ' + timeAgoShort(st.last); color = '#22C55E'; }
+    else { txt = 'لسه مزامنش — الشغل محفوظ على الجهاز'; color = '#9CA3AF'; }
+    el.style.display = 'block';
+    el.style.color = color;
+    el.textContent = txt;
+  }
+  function timeAgoShort(t) {
+    var d = Math.floor((Date.now() - num(t)) / 1000);
+    if (d < 60) return 'دلوقتي';
+    if (d < 3600) return Math.floor(d / 60) + ' دقيقة';
+    if (d < 86400) return Math.floor(d / 3600) + ' ساعة';
+    return Math.floor(d / 86400) + ' يوم';
+  }
+  /* ===== رصيد العميل الدائن: بيتخصم من الفاتورة الجاية ===== */
+  function creditAvailable() {
+    var client = String(state.client || '').trim();
+    if (!client || client === 'عميل نقدي') return 0;
+    try {
+      var v = (window.QRetail && window.QRetail.clientCredit) ? num(window.QRetail.clientCredit(client)) : 0;
+      return v > 0.004 ? v : 0;
+    } catch (e) { return 0; }
+  }
+  function creditWanted() {
+    var box = $id('posUseCredit'), av = creditAvailable();
+    if (!box || !box.checked || !(av > 0)) return 0;
+    var t = totals();
+    return Math.min(av, Math.max(0, num(t.total)));
+  }
+  function refreshCredit() {
+    var row = $id('posCredit'), box = $id('posUseCredit'), amt = $id('posCreditAmt');
+    if (!row) return;
+    var av = creditAvailable();
+    if (!(av > 0)) { row.style.display = 'none'; if (box) box.checked = false; state.creditClient = ''; return; }
+    row.style.display = 'flex';
+    var use = Math.min(av, Math.max(0, num(totals().total))) || av;
+    if (amt) amt.textContent = money(use);
+    if (box && state.creditClient !== String(state.client || '')) {
+      state.creditClient = String(state.client || '');
+      box.checked = true;
+    }
   }
   function syncPaid() {
     var box = $id('posChange');
     if (!box) return;
     var t = totals(), paid = state.paid === '' ? null : num(state.paid);
+    var net = Math.max(0, num(t.total) - creditWanted());
     if (state.method !== 'كاش' || paid == null) { box.textContent = ''; box.className = 'qpos-chg'; return; }
-    if (paid + 0.004 < t.total) { box.textContent = 'ناقص ' + money(t.total - paid); box.className = 'qpos-chg bad'; return; }
-    box.textContent = 'الباقي ' + money(paid - t.total); box.className = 'qpos-chg';
+    if (paid + 0.004 < net) { box.textContent = 'ناقص ' + money(net - paid); box.className = 'qpos-chg bad'; return; }
+    box.textContent = 'الباقي ' + money(paid - net); box.className = 'qpos-chg';
   }
   function msg(t, kind) {
     var m = $id('posMsg');
@@ -474,6 +533,9 @@
       '<div class="qpos-cust" id="posCust"><label for="posClient">العميل</label>' +
       '<input class="input" id="posClient" autocomplete="off" list="posCusts" value="' + esc(state.client) + '" placeholder="عميل نقدي">' +
       '<datalist id="posCusts">' + customersOptions() + '</datalist></div>' +
+      '<div class="qpos-credit" id="posCredit" style="display:none;align-items:center;gap:8px;font-size:12.5px;padding:0 2px 8px">' +
+      '<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="posUseCredit"> ' +
+      'استخدم رصيد العميل <b id="posCreditAmt">0</b> ج</label></div>' +
       '<div class="qpos-lines" id="posLines">' + linesHTML() + '</div>' +
       '<div id="posTot">' + totalsHTML() + '</div>' +
       '<div class="qpos-paid" id="posPaidRow"><label for="posPaid">المدفوع</label>' +
@@ -483,6 +545,7 @@
       '<button class="btn primary" type="button" data-pay="كاش">كاش</button>' +
       '<button class="btn" type="button" data-pay="محفظة">محفظة</button>' +
       '<button class="btn ghost" type="button" data-pay="آجل">آجل</button></div>' +
+      '<div class="qpos-sync" id="posSync" style="display:none;font-size:11.5px;padding:0 2px 8px"></div>' +
       '<div class="qpos-msg" id="posMsg"></div>' +
       '</aside>' +
       '<div class="qpos-ov" id="posOv"></div>' +
@@ -572,11 +635,12 @@
         if (!t || !t.getAttribute) return;
         if (t.hasAttribute('data-qty')) return setQty(Number(t.getAttribute('data-qty')), t.value);
         if (t.hasAttribute('data-disc')) return setDisc(Number(t.getAttribute('data-disc')), t.value);
+        if (t.id === 'posUseCredit') { syncPaid(); return; }
       };
       cartEl.oninput = function (e) {
         var t = e.target;
         if (!t || !t.getAttribute) return;
-        if (t.id === 'posClient') { state.client = t.value; saveCart(); }
+        if (t.id === 'posClient') { state.client = t.value; saveCart(); refreshCredit(); }
         if (t.id === 'posPaid') { state.paid = t.value; syncPaid(); }
       };
       cartEl.onkeydown = function (e) {
@@ -592,6 +656,12 @@
     if (barBtn) barBtn.onclick = function () { sheet(true); };
     if (ov) ov.onclick = function () { sheet(false); };
     syncPaid();
+    refreshCredit();
+    syncChip();
+    try {
+      if (window.__posSyncTimer) clearInterval(window.__posSyncTimer);
+      window.__posSyncTimer = setInterval(function () { if ($id('posSync')) syncChip(); else clearInterval(window.__posSyncTimer); }, 5000);
+    } catch (eST) {}
     installKeys();
     installScanner();
   }
@@ -713,8 +783,10 @@
       return;
     }
     var paid = state.paid === '' ? null : num(state.paid);
-    if (method === 'كاش' && paid != null && paid > 0 && paid + 0.004 < t.total) {
-      msg('المدفوع ' + money(paid) + ' أقل من الإجمالي ' + money(t.total), 'bad');
+    var creditAmt = creditWanted();
+    var netTotal = Math.max(0, Math.round((num(t.total) - creditAmt) * 100) / 100);
+    if (method === 'كاش' && paid != null && paid > 0 && paid + 0.004 < netTotal) {
+      msg('المدفوع ' + money(paid) + ' أقل من المطلوب ' + money(netTotal) + (creditAmt > 0 ? ' (بعد خصم رصيد ' + money(creditAmt) + ')' : ''), 'bad');
       return;
     }
     /* فحص المخزون لحظة البيع — ممكن يكون حد باع الصنف من جهاز تاني */
@@ -735,8 +807,11 @@
     state.busy = true;
     var r = null;
     /* الآجل ممكن يبقى دفع جزئي: المدفوع بيتسجل في الفاتورة، والباقي يتحسب على العميل */
-    var paidAmt = (paid != null && paid > 0) ? Math.min(paid, t.total) : 0;
-    var payLines = paidAmt > 0 ? [{ method: 'كاش', amount: paidAmt }] : [];
+    var paidAmt = (paid != null && paid > 0) ? Math.min(paid, netTotal) : 0;
+    var payLines = [];
+    if (creditAmt > 0) payLines.push({ method: 'رصيد العميل', amount: creditAmt });
+    if (method === 'كاش') { var cashLine = (paidAmt > 0 ? paidAmt : netTotal); if (cashLine > 0.004) payLines.push({ method: 'كاش', amount: cashLine }); }
+    else if (method !== 'آجل' && netTotal > 0) payLines.push({ method: method, amount: netTotal });
     try {
       r = window.QRetail.sell({ client: client, customerType: 'تجزئة', method: method, onCredit: method === 'آجل', payments: payLines, lines: lines });
     } catch (e) {
@@ -744,16 +819,23 @@
     }
     state.busy = false;
     if (!r || !r.ok) { msg((r && r.msg) || 'البيع فشل — حاول تاني', 'bad'); return; }
+    /* الرصيد بيتصرف بعد ما الفاتورة تتسجل — والخصم نفسه مسجل على الفاتورة كدفعة «رصيد العميل» */
+    if (creditAmt > 0) {
+      try {
+        var crUse = window.QRetail.useCredit(client, creditAmt, r.invoice.no);
+        if (crUse && crUse.ok === false) msg('الفاتورة اتسجلت، بس خصم الرصيد مامشيش: ' + (crUse.msg || ''), 'bad');
+      } catch (eCR) {}
+    }
     state.method = method;
     var total = num(r.invoice && r.invoice.total);
     state.last = {
-      inv: r.invoice, method: method, client: client,
+      inv: r.invoice, method: method, client: client, credit: creditAmt,
       paid: (method === 'كاش' && paid != null) ? paid : null,
-      change: (method === 'كاش' && paid != null) ? Math.max(0, Math.round((paid - total) * 100) / 100) : 0
+      change: (method === 'كاش' && paid != null) ? Math.max(0, Math.round((paid - netTotal) * 100) / 100) : 0
     };
     cart = []; state.paid = ''; state.undo = null;
     var p = $id('posPaid'); if (p) p.value = '';
-    renderCart(); renderGrid();
+    renderCart(); renderGrid(); syncChip();
   }
 
   /* ============================ 14) الإيصال الحراري ============================ */
@@ -769,12 +851,12 @@
     var pay = (inv.payments || []).map(function (p) { return p.method; }).join(' · ') || (e.method || '');
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(inv.no) + '</title><style>' +
       '@page{size:80mm auto;margin:0}html,body{margin:0;padding:0;background:#fff;color:#000}' +
-      '.rc{width:76mm;margin:0 auto;padding:2mm 0;font-family:system-ui,Tahoma,Arial,sans-serif;font-size:11px;line-height:1.55}' +
-      '.c{text-align:center}.b{font-weight:700}.lg{font-size:15px}' +
+      '.rc{width:76mm;margin:0 auto;padding:2mm 0;font-family:system-ui,Tahoma,Arial,sans-serif;font-size:0.6875rem;line-height:1.55}' +
+      '.c{text-align:center}.b{font-weight:700}.lg{font-size:0.9375rem}' +
       'hr{border:0;border-top:1px dashed #000;margin:2mm 0}' +
-      'table{width:100%;border-collapse:collapse}th{font-size:10px;text-align:right;border-bottom:1px solid #000;padding:1mm 0}' +
-      'td{padding:1mm 0;vertical-align:top}.nm{font-size:10.5px}.q,.t{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}' +
-      '.row{display:flex;justify-content:space-between;gap:6px}.tot{font-size:14px;font-weight:700}' +
+      'table{width:100%;border-collapse:collapse}th{font-size:0.625rem;text-align:right;border-bottom:1px solid #000;padding:1mm 0}' +
+      'td{padding:1mm 0;vertical-align:top}.nm{font-size:0.65625rem}.q,.t{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}' +
+      '.row{display:flex;justify-content:space-between;gap:6px}.tot{font-size:0.875rem;font-weight:700}' +
       '</style></head><body><div class="rc">' +
       '<div class="c b lg">' + esc(s.name) + '</div>' +
       (s.phone ? '<div class="c">ت ' + esc(s.phone) + '</div>' : '') +
@@ -792,7 +874,7 @@
       (e.change > 0 ? '<div class="row"><span>الباقي</span><span>' + plain(e.change) + '</span></div>' : '') +
       '<hr><div class="c">المرتجع خلال ' + fmt(s.returnDays) + ' يوم بفاتورة الأصل</div>' +
       '<div class="c">' + esc(s.footer || 'شكرًا لزيارتكم') + '</div>' +
-      '<div class="c" style="margin-top:2mm;font-size:9.5px">الأسعار بالجنيه المصري</div>' +
+      '<div class="c" style="margin-top:2mm;font-size:0.59375rem">الأسعار بالجنيه المصري</div>' +
       '</div></body></html>';
   }
   function printDoc(html) {
@@ -1070,7 +1152,7 @@
   function screen() {
     try { return render(); } catch (e) {
       return '<div class="page-head"><div><h1>كاشير سريع</h1></div></div>' +
-        '<div class="panel"><div style="padding:18px;font-size:13px">تعذّر فتح الكاشير: ' + esc(e && e.message) + '</div></div>';
+        '<div class="panel"><div style="padding:18px;font-size:0.8125rem">تعذّر فتح الكاشير: ' + esc(e && e.message) + '</div></div>';
     }
   }
   function install() {

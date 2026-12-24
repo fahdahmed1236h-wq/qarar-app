@@ -172,6 +172,10 @@
       '<div class="kpi"><div class="k"><span class="mono">مرتجعات</span></div><div class="v num">' + money(dc.sales - dc.net) + '</div><div class="d">' + fmt(dc.returns) + ' حركة</div></div>' +
       '<div class="kpi"><div class="k"><span class="mono">صافي</span></div><div class="v num">' + money(dc.net) + '</div><div class="d">بعد المرتجعات</div></div>' +
       byM + '</div>' +
+      '<div class="qm-note" style="margin-top:10px">«بعت» هنا = إجمالي فواتير الكاشير النهارده <b>شامل الضريبة</b> (' + fmt(dc.invoices) + ' فاتورة). ' +
+        'لوحة المالك بتعرض <b>قبل الضريبة</b> وبتعدّ فواتير شاشة الفواتير كمان' +
+        (num(dc.manualCount) > 0 ? ' (' + fmt(dc.manualCount) + ' فاتورة بـ' + money(dc.manualTotal) + ')' : ' (مفيش)') +
+        ' — عشان كده رقمين «النهارده» مش لازم يتساووا.</div>' +
       (num(dc.vatNet) > 0.004
         ? '<div class="qm-note" style="margin-top:10px">من إجمالي «بعت»: <b>' + money(dc.vatNet) + '</b> ضريبة قيمة مضافة — دي بتتورد، مش إيراد' +
           (num(dc.vatBack) > 0.004 ? ' (بعد ما اتخصم ' + money(dc.vatBack) + ' ضريبة مرتجعات)' : '') + '.</div>'

@@ -107,13 +107,13 @@
     var s = get();
     if (!inv) return '<div style="padding:8px">مفيش فاتورة</div>';
     var lines = (inv.lines || []).map(function (l) {
-      return '<tr><td style="color:#000;padding:1mm;font-size:11px">' + esc(l.label) + '</td>' +
-        '<td style="color:#000;text-align:center;padding:1mm;font-size:11px">' + fmt(l.qty) + '</td>' +
-        '<td style="color:#000;text-align:left;padding:1mm;font-size:11px">' + money(num(l.unitNet != null ? l.unitNet : l.price) * num(l.qty)) + '</td></tr>';
+      return '<tr><td style="color:#000;padding:1mm;font-size:0.6875rem">' + esc(l.label) + '</td>' +
+        '<td style="color:#000;text-align:center;padding:1mm;font-size:0.6875rem">' + fmt(l.qty) + '</td>' +
+        '<td style="color:#000;text-align:left;padding:1mm;font-size:0.6875rem">' + money(num(l.unitNet != null ? l.unitNet : l.price) * num(l.qty)) + '</td></tr>';
     }).join('');
-    return '<div class="qr" style="width:80mm;font-family:system-ui,Tahoma,sans-serif;font-size:11px;color:#000;background:#fff;padding:2mm;' +
+    return '<div class="qr" style="width:80mm;font-family:system-ui,Tahoma,sans-serif;font-size:0.6875rem;color:#000;background:#fff;padding:2mm;' +
       '-webkit-print-color-adjust:exact;print-color-adjust:exact;line-height:1.5">' +
-      '<div style="text-align:center;font-weight:700;font-size:15px">' + esc(s.logoText || s.name) + '</div>' +
+      '<div style="text-align:center;font-weight:700;font-size:0.9375rem">' + esc(s.logoText || s.name) + '</div>' +
       '<div style="text-align:center">' + esc(s.name) + '</div>' +
       (s.taxNo ? '<div style="text-align:center">الرقم الضريبي: ' + esc(s.taxNo) + '</div>' : '') +
       (s.phone ? '<div style="text-align:center">' + esc(s.phone) + '</div>' : '') +
@@ -123,15 +123,15 @@
       (inv.client ? '<div>العميل: ' + esc(inv.client) + '</div>' : '') +
       '<hr style="border:none;border-top:1px dashed #000;margin:2mm 0">' +
       '<table style="width:100%;border-collapse:collapse;color:#000"><thead><tr>' +
-      '<th style="text-align:right;background:#eee;color:#000;font-size:10px;padding:1mm;border-bottom:1px solid #000">الصنف</th>' +
-      '<th style="background:#eee;color:#000;font-size:10px;padding:1mm;border-bottom:1px solid #000">كمية</th>' +
-      '<th style="text-align:left;background:#eee;color:#000;font-size:10px;padding:1mm;border-bottom:1px solid #000">قيمة</th>' +
+      '<th style="text-align:right;background:#eee;color:#000;font-size:0.625rem;padding:1mm;border-bottom:1px solid #000">الصنف</th>' +
+      '<th style="background:#eee;color:#000;font-size:0.625rem;padding:1mm;border-bottom:1px solid #000">كمية</th>' +
+      '<th style="text-align:left;background:#eee;color:#000;font-size:0.625rem;padding:1mm;border-bottom:1px solid #000">قيمة</th>' +
       '</tr></thead><tbody>' + lines + '</tbody></table>' +
       '<hr style="border:none;border-top:1px dashed #000;margin:2mm 0">' +
       '<div style="display:flex;justify-content:space-between"><span>الإجمالي قبل الضريبة</span><b>' + money(inv.gross) + '</b></div>' +
       (num(inv.vat) ? '<div style="display:flex;justify-content:space-between"><span>الضريبة' + vatRateLabel(inv) + '</span><b>' + money(inv.vat) + '</b></div>' : '') +
       (num(inv.wht) ? '<div style="display:flex;justify-content:space-between"><span>خصم منبع</span><b>' + money(inv.wht) + '</b></div>' : '') +
-      '<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700"><span>المطلوب</span><b>' + money(inv.total) + '</b></div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:0.8125rem;font-weight:700"><span>المطلوب</span><b>' + money(inv.total) + '</b></div>' +
       '<div style="display:flex;justify-content:space-between"><span>طريقة الدفع</span><span>' + esc((inv.payments || []).map(function (p) { return p.method + ' ' + money(p.amount); }).join(' · ')) + '</span></div>' +
       '<hr style="border:none;border-top:1px dashed #000;margin:2mm 0">' +
       '<div style="text-align:center">المرتجع خلال ' + fmt(s.returnDays) + ' يوم بفاتورة الأصل</div>' +
@@ -184,9 +184,23 @@
     var shifts = (window.QShift && window.QShift.all) ? window.QShift.all().filter(function (s) { return dayKey(s.openedAt) === k; }) : [];
     var shiftExpected = shifts.reduce(function (a, s) { return a + num(s.expected); }, 0);
     var shiftCounted = shifts.reduce(function (a, s) { return a + num(s.counted); }, 0);
+    /* فواتير شاشة الفواتير (مش الكاشير) — بتظهر في لوحة المالك ومش في تقرير اليوم،
+       فبنعدّها هنا عشان الفرق بين الشاشتين يبقى مكتوب مش محيّر */
+    var manual = [];
+    try {
+      manual = (window.QInvoices && window.QInvoices.all) ? (window.QInvoices.all() || []).filter(function (x) {
+        return x && x.src !== 'retail' && x.status !== 'ملغية' && dayKey(x.date || x.at) === k;
+      }) : [];
+    } catch (eM) { manual = []; }
+    var manualTotal = manual.reduce(function (a, x) {
+      var t = num(x.total);
+      try { if (window.QInvoices && window.QInvoices.calc) { var c = window.QInvoices.calc(x); if (c && num(c.total) > t) t = num(c.total); } } catch (eC) {}
+      return a + t;
+    }, 0);
     var vatOut = invs.reduce(function (a, x) { return a + num(x.vat); }, 0);
     var vatBack = cns.reduce(function (a, x) { return a + num(x.vat); }, 0);
     return { day: k, invoices: invs.length, sales: sales, byMethod: byMethod, returns: cns.length, cashReturns: cashReturns,
+      manualCount: manual.length, manualTotal: manualTotal,
       vatOut: vatOut, vatBack: vatBack, vatNet: vatOut - vatBack,
       net: sales - cns.reduce(function (a, c) { return a + num(c.refundTotal); }, 0),
       shifts: shifts.length, shiftExpected: shiftExpected, shiftCounted: shiftCounted,

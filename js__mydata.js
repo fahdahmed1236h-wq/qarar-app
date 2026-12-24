@@ -105,16 +105,16 @@
         '<option value="">— حر —</option>' +
         (sup || []).map(function (sp) { return '<option value="' + esc(sp.id) + '"' + (x.partyId === sp.id ? ' selected' : '') + '>' + esc(sp.name) + '</option>'; }).join('') + '</select>';
       return '<tr><td><input class="input" data-' + key + '="' + esc(x.id) + '" data-f="name" value="' + esc(x.name) + '"' + (locked ? ' disabled' : '') + '>' +
-        '<div style="font-size:10.5px;color:var(--text-3);margin-top:3px">مرجع: ' + esc(x.ref || '—') + ' · معرّف: ' + esc(x.ident || '—') + '</div></td>' +
+        '<div style="font-size:0.65625rem;color:var(--text-3);margin-top:3px">مرجع: ' + esc(x.ref || '—') + ' · معرّف: ' + esc(x.ident || '—') + '</div></td>' +
         '<td style="width:120px" class="num" data-l="مبلغ افتتاحي">' + money(x.amount) + '</td>' +
         '<td style="width:110px" class="num" data-l="تسويات وحركات">' + (moves ? money(moves) : '—') + '</td>' +
         '<td style="width:120px" class="num" data-l="الرصيد الحالي"><b>' + money(bal) + '</b></td>' +
         '<td style="width:120px" data-l="النوع"><select class="input" data-' + key + '="' + esc(x.id) + '" data-f="kind"' + (locked ? ' disabled' : '') + '>' + ITEM_KINDS.map(function (k) { return '<option' + (x.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></td>' +
         '<td style="width:150px" data-l="الطرف">' + partySel + '<input class="input" data-' + key + '="' + esc(x.id) + '" data-f="party" value="' + esc(x.party) + '" placeholder="اسم حر"' + (locked ? ' disabled' : '') + ' style="margin-top:4px;min-width:120px"></td>' +
-        '<td style="width:160px" data-l="الاستحقاق"><div style="font-size:10px;color:var(--text-3)">' + esc(DUE_LABEL[x.kind] || 'الاستحقاق') + '</div>' +
+        '<td style="width:160px" data-l="الاستحقاق"><div style="font-size:0.625rem;color:var(--text-3)">' + esc(DUE_LABEL[x.kind] || 'الاستحقاق') + '</div>' +
         '<input class="input" data-' + key + '="' + esc(x.id) + '" data-f="due" value="' + esc(x.due ? window.QAr.date(new Date(x.due)) : '') + '" placeholder="17 ديسمبر 2026"' + (locked ? ' disabled' : '') + ' style="min-width:130px"></td>' +
         '<td style="width:110px" data-l="الحالة"><select class="input" data-' + key + '="' + esc(x.id) + '" data-f="state"' + (locked ? ' disabled' : '') + '>' + ITEM_STATES.map(function (k) { return '<option' + (x.state === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select>' +
-        '<div style="font-size:10px;color:var(--text-3);margin-top:3px">' + (x.stateLog && x.stateLog.length ? 'آخر تغيير: ' + esc(window.QAr.date(new Date(x.stateLog[x.stateLog.length - 1].at))) : '') + '</div></td>' +
+        '<div style="font-size:0.625rem;color:var(--text-3);margin-top:3px">' + (x.stateLog && x.stateLog.length ? 'آخر تغيير: ' + esc(window.QAr.date(new Date(x.stateLog[x.stateLog.length - 1].at))) : '') + '</div></td>' +
         '<td style="width:1%" data-l="">' + (locked ? '<button class="btn sm ghost" data-' + key + 'settle="' + esc(x.id) + '">تسوية</button>' : '<button class="btn sm ghost" data-del' + key + '="' + esc(x.id) + '">حذف</button>') + '</td></tr>';
     }).join('') || '<tr><td colspan="9" style="padding:14px;color:var(--text-2)">مفيش بنود في «' + title + '» لسه.</td></tr>';
     return '<div><div class="fl" style="margin-bottom:6px">' + title + '</div>' +
@@ -150,8 +150,8 @@
         '<td style="width:1%">' + (locked ? '' : '<button class="btn sm ghost" data-delopcus="' + esc(c.id) + '">حذف</button>') + '</td></tr>';
     }).join('') || '<tr><td colspan="3" style="padding:14px;color:var(--text-2)">مفيش أرصدة عملاء مسجلة.</td></tr>';
     var warn = '';
-    if (K.capital < 0) warn = '<div style="padding:10px 14px;color:var(--danger-text);font-size:12px">رأس المال الافتتاحي طالع بالسالب (' + money(K.capital) + ') — يعني فيه التزامات أكتر من الأصول. راجع الأرصدة قبل التأكيد.</div>';
-    else if (K.assets === 0 && K.liab === 0) warn = '<div style="padding:10px 14px;color:var(--warning-text);font-size:12px">مفيش أي رصيد مسجل لسه — الأرصدة كلها صفر.</div>';
+    if (K.capital < 0) warn = '<div style="padding:10px 14px;color:var(--danger-text);font-size:0.75rem">رأس المال الافتتاحي طالع بالسالب (' + money(K.capital) + ') — يعني فيه التزامات أكتر من الأصول. راجع الأرصدة قبل التأكيد.</div>';
+    else if (K.assets === 0 && K.liab === 0) warn = '<div style="padding:10px 14px;color:var(--warning-text);font-size:0.75rem">مفيش أي رصيد مسجل لسه — الأرصدة كلها صفر.</div>';
 
     return '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>الأرصدة الافتتاحية</h2><div class="spacer"></div>' +
       (locked ? '<span class="tag ok">مقفولة بعد أول حركة</span>' : (o.confirmed ? '<span class="tag ok">مؤكدة ' + esc(o.confirmedAt ? window.QAr.date(new Date(o.confirmedAt)) : '') + '</span>' : '<span class="tag warn">لسه ماتأكدتش</span>')) + '</div>' +
@@ -159,7 +159,7 @@
       '<label><div class="fl">تاريخ بداية الدفاتر</div>' + (window.QUI ? window.QUI.dateField('opStart', { value: o.startDate ? window.QAr.date(new Date(o.startDate)) : '' }) : '<input class="input" id="opStart">') + '</label>' +
       '<label><div class="fl">نقدية الدرج</div><input class="input num" id="opDrawer" value="' + num(o.drawer) + '" inputmode="decimal"' + (locked ? ' disabled' : '') + '></label>' +
       '<label><div class="fl">رصيد البنك</div><input class="input num" id="opBank" value="' + num(o.bank) + '" inputmode="decimal"' + (locked ? ' disabled' : '') + '></label>' +
-      '<div><div class="fl">رأس المال يوم البداية</div><div style="font-size:16px;font-weight:700;color:' + (K.capital < 0 ? 'var(--danger-text)' : 'var(--success-text)') + '">' + (sens ? '•••' : money(K.capital)) + '</div></div></div>' +
+      '<div><div class="fl">رأس المال يوم البداية</div><div style="font-size:1rem;font-weight:700;color:' + (K.capital < 0 ? 'var(--danger-text)' : 'var(--success-text)') + '">' + (sens ? '•••' : money(K.capital)) + '</div></div></div>' +
       warn +
       '<div style="padding:0 14px 14px;display:grid;grid-template-columns:1fr;gap:16px">' +
       '<div><div class="fl" style="margin-bottom:6px">مديونية كل مورد عند البداية</div><table class="q-numrtl"><thead><tr><th>المورد</th><th>عليك له</th></tr></thead><tbody>' + supRows + '</tbody></table></div>' +
@@ -175,10 +175,10 @@
       itemTable('التزامات أخرى', o.otherLiab, 'opol', locked, 'قرض تجهيزات / إيجار مقدم / شيك', sup) + '</div>' +
       (o.stockAdj.length ? '<div><div class="fl" style="margin-bottom:6px">تعديلات جرد بعد الرصيد الافتتاحي (مسجلة بالأثر — مش بتغيّر رأس المال يوم البداية)</div><table class="q-numrtl"><thead><tr><th>التاريخ</th><th>الصنف</th><th>من</th><th>إلى</th><th>الفرق بالقيمة</th></tr></thead><tbody>' +
         o.stockAdj.slice(-10).reverse().map(function (x) { return '<tr><td style="white-space:nowrap">' + esc(window.QAr.date(new Date(x.at))) + '</td><td>' + esc(x.name) + '</td><td class="num">' + fmt(x.from) + '</td><td class="num">' + fmt(x.to) + '</td><td class="num">' + money((num(x.to) - num(x.from)) * num(x.cost)) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') +
-      '<div style="font-size:11.5px;color:var(--text-2);line-height:2;border-top:1px solid var(--border);padding-top:10px">' +
+      '<div style="font-size:0.71875rem;color:var(--text-2);line-height:2;border-top:1px solid var(--border);padding-top:10px">' +
       'المعادلة: (الدرج ' + money(K.drawer) + ' + البنك ' + money(K.bank) + ' + مخزون بالتكلفة ' + money(K.stockVal) + ' + ليك عند عملاء ' + money(K.cusOwe) + ' + مقدمات موردين ' + money(K.supAdv) + ' + أصول أخرى ' + money(K.otherA) + ') − (موردين ' + money(K.supDebt) + ' + مقدمات عملاء ' + money(K.custAdv) + ' + التزامات أخرى ' + money(K.otherL) + ') = <b style="color:var(--text)">رأس المال ' + money(K.capital) + '</b>' +
       (K.adj ? ' · تسويات ' + money(K.adj) : '') + '</div>' +
-      '<div><div class="fl" style="margin-bottom:6px">المخزون الافتتاحي</div><div style="font-size:11.5px;color:var(--text-2);line-height:1.9">' +
+      '<div><div class="fl" style="margin-bottom:6px">المخزون الافتتاحي</div><div style="font-size:0.71875rem;color:var(--text-2);line-height:1.9">' +
       (o.confirmed && o.stock.length
         ? 'مختوم بتاريخ ' + esc(window.QAr.date(new Date(o.startDate))) + ': ' + fmt(o.stock.length) + ' صنف بقيمة ' + money(K.stockVal) + ' بكمية × تكلفة (مش سعر بيع). الرصيد الافتتاحي مقفول، وأي تعديل كمية بعد كده بيتسجل في «تعديلات الجرد» بأثره بالقيمة، ومش بيرجع يغيّر رأس المال يوم البداية.'
         : 'المخزون هيتختم برصيده وتكلفته يوم تأكيد الأرصدة، والقيمة دي هي اللي بتدخل معادلة رأس المال.') + '</div></div>' +
@@ -187,10 +187,10 @@
       '</div>' +
       '<div style="padding:12px 14px;border-top:1px solid var(--border);display:flex;gap:12px;align-items:center;flex-wrap:wrap">' +
       (locked
-        ? '<button class="btn primary" id="opAdjust">قيد تسوية على الرصيد الافتتاحي</button><span style="font-size:11.5px;color:var(--text-2)">الرصيد مقفول بعد أول حركة — التصحيح بيبقى قيد بتاريخه وسببه وبيظهر في السجل.</span>'
+        ? '<button class="btn primary" id="opAdjust">قيد تسوية على الرصيد الافتتاحي</button><span style="font-size:0.71875rem;color:var(--text-2)">الرصيد مقفول بعد أول حركة — التصحيح بيبقى قيد بتاريخه وسببه وبيظهر في السجل.</span>'
         : '<button class="btn primary" id="opSave">احفظ الأرصدة</button><button class="btn" id="opConfirm">' + (o.confirmed ? 'إعادة التأكيد' : 'أكدت إن الأرصدة صح') + '</button><div id="opMsg" class="qdate-hint"></div>') +
       '</div>' +
-      '<div style="padding:0 14px 14px;font-size:11.5px;color:var(--text-2)">مفيش صنف جديد ولا حركة بتتحسب قبل تأكيد الأرصدة. النقدية بتتسجل كحركة افتتاحية في كشف الخزنة بتاريخ البداية (الدرج والبنك حسابين منفصلين).</div></div>';
+      '<div style="padding:0 14px 14px;font-size:0.71875rem;color:var(--text-2)">مفيش صنف جديد ولا حركة بتتحسب قبل تأكيد الأرصدة. النقدية بتتسجل كحركة افتتاحية في كشف الخزنة بتاريخ البداية (الدرج والبنك حسابين منفصلين).</div></div>';
   }
 
   /* تقرير ترحيل الصور: النسخة التلقائية + اللي اترحل واللي فشل والحجم قبل وبعد */
@@ -199,12 +199,12 @@
     var r = window.QMedia.lastReport ? window.QMedia.lastReport() : null;
     var body = r
       ? '<div style="padding:14px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px">' +
-        '<div><div class="fl">صور اترحلت</div><div style="font-size:16px;font-weight:700;color:var(--success-text)">' + fmt(r.moved || 0) + '</div></div>' +
-        '<div><div class="fl">فشلت</div><div style="font-size:16px;font-weight:700;color:' + ((r.failed || 0) ? 'var(--danger-text)' : 'var(--text-2)') + '">' + fmt(r.failed || 0) + '</div></div>' +
-        '<div><div class="fl">حجم المخزن قبل / بعد</div><div style="font-size:13px">' + fmt(r.bytesBefore || 0) + ' → ' + fmt(r.bytesAfter || 0) + ' بايت</div></div>' +
-        '<div><div class="fl">النسخة التلقائية قبل الترحيل</div><div style="font-size:12.5px">' + (r.backup && r.backup.ok ? 'اتاخدت ' + fmt(r.backup.bytes || 0) + ' بايت' : (r.backup ? 'فشلت: ' + esc(r.backup.msg || '') : '—')) + '</div></div></div>' +
-        ((r.reasons || []).length ? '<div style="padding:0 14px 12px;font-size:11.5px;color:var(--danger-text)">' + r.reasons.map(function (x) { return esc(x); }).join(' · ') + '</div>' : '')
-      : '<div style="padding:14px;font-size:12px;color:var(--text-2)">لسه مفيش ترحيل اتعمل. الصور القديمة (نص مضمن) بتتحول لمخزن الملفات، والنظام بياخد نسخة احتياطية تلقائية قبلها.</div>';
+        '<div><div class="fl">صور اترحلت</div><div style="font-size:1rem;font-weight:700;color:var(--success-text)">' + fmt(r.moved || 0) + '</div></div>' +
+        '<div><div class="fl">فشلت</div><div style="font-size:1rem;font-weight:700;color:' + ((r.failed || 0) ? 'var(--danger-text)' : 'var(--text-2)') + '">' + fmt(r.failed || 0) + '</div></div>' +
+        '<div><div class="fl">حجم المخزن قبل / بعد</div><div style="font-size:0.8125rem">' + fmt(r.bytesBefore || 0) + ' → ' + fmt(r.bytesAfter || 0) + ' بايت</div></div>' +
+        '<div><div class="fl">النسخة التلقائية قبل الترحيل</div><div style="font-size:0.78125rem">' + (r.backup && r.backup.ok ? 'اتاخدت ' + fmt(r.backup.bytes || 0) + ' بايت' : (r.backup ? 'فشلت: ' + esc(r.backup.msg || '') : '—')) + '</div></div></div>' +
+        ((r.reasons || []).length ? '<div style="padding:0 14px 12px;font-size:0.71875rem;color:var(--danger-text)">' + r.reasons.map(function (x) { return esc(x); }).join(' · ') + '</div>' : '')
+      : '<div style="padding:14px;font-size:0.75rem;color:var(--text-2)">لسه مفيش ترحيل اتعمل. الصور القديمة (نص مضمن) بتتحول لمخزن الملفات، والنظام بياخد نسخة احتياطية تلقائية قبلها.</div>';
     return '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>صور الإثبات</h2><div class="spacer"></div>' +
       (r ? '<span class="tag ok">آخر ترحيل ' + esc(window.QAr.date(new Date(r.at))) + '</span>' : '<span class="tag">مستني</span>') + '</div>' +
       body +
@@ -299,8 +299,17 @@
 
       '<div class="panel" style="margin-top:14px"><div class="panel-head"><h2>ابدأ بأرقامك</h2></div>' +
       '<div style="padding:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">' +
-      '<div style="flex:1;min-width:280px;font-size:12px;color:var(--text-2);line-height:1.9">الأرقام اللي في التطبيق دلوقتي تجريبية (60 صنف و294 طلب مش بتوعك). الزرار ده بيمسح الأصناف والطلبات والعملاء التجريبيين ويسيب بيانات المحل والموردين والمصاريف اللي كتبتها.</div>' +
-      '<button class="btn" id="mdReset" style="border-color:rgba(242,109,109,.4);color:var(--danger-text)">امسح البيانات التجريبية وابدأ بأرقامي</button></div></div>';
+      (function () {
+        /* الكلام لازم يوصف اللي في الحساب فعلًا — قبل كده كان بيقول «60 صنف و294 طلب» حتى لو المحل فيه صنفين */
+        var dd = {};
+        try { dd = (window.QD && window.QD.load) ? (window.QD.load() || {}) : {}; } catch (eD) {}
+        var ni = (dd.items || []).length, no = (dd.orders || []).length, isDemo = dd.demo === true;
+        if (isDemo) {
+          return '<div style="flex:1;min-width:280px;font-size:0.75rem;color:var(--text-2);line-height:1.9">الأرقام اللي في التطبيق دلوقتي تجريبية (' + ni + ' صنف و' + no + ' طلب مش بتوعك). الزرار ده بيمسح الأصناف والطلبات والعملاء التجريبيين ويسيب بيانات المحل والموردين والمصاريف اللي كتبتها.</div>' +
+            '<button class="btn" id="mdReset" style="border-color:rgba(242,109,109,.4);color:var(--danger-text)">امسح البيانات التجريبية وابدأ بأرقامي</button>';
+        }
+        return '<div style="flex:1;min-width:280px;font-size:0.75rem;color:var(--text-2);line-height:1.9">مفيش بيانات تجريبية في حسابك — اللي شايفه (' + ni + ' صنف و' + no + ' طلب) بياناتك انت، وكل رقم في التطبيق محسوب منها.</div>';
+      })() + '</div></div>';
   }
 
   function bind() {

@@ -12,7 +12,7 @@
     trial: { id: 'trial', name: 'تجربة', price: 0, days: 14, code: 'T', short: 'كل حاجة مفتوحة 14 يوم' },
     basic: { id: 'basic', name: 'أساسية', price: 399, days: 30, code: 'B', short: 'البيع والمخزون والفلوس' },
     pro: { id: 'pro', name: 'احترافية', price: 699, days: 30, code: 'P', short: 'كل حاجة + الخطط والتدقيق' },
-    branch: { id: 'branch', name: 'متقدمة', price: 599, days: 30, code: 'R', short: '1500 صنف · 10 موظفين · 3 فروع' }
+    branch: { id: 'branch', name: 'فرع إضافي', price: 599, days: 30, code: 'R', short: 'فرع واحد زيادة على باقتك — 599 ج / شهر' }
   };
 
   var FEATURES = [

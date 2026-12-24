@@ -722,9 +722,22 @@
     var d = pj('qarar2.data.v1');
     if (d) {
       out.items = (d.items || []).length; out.orders = (d.orders || []).length;
-      out.customers = (d.customers || []).length; out.suppliers = (d.suppliers || []).length;
       out.expenses = (d.expenses || []).length;
     }
+    /* العملاء والموردين والفواتير الحقيقية مش في qarar2.data.v1 — دول في kv منفصلة.
+       قبل كده المعاينة كانت بتقول 0 عملاء و0 فواتير والمحل فيه فاتورة وعميل. */
+    var names = {}, supNames = {};
+    if (d && Array.isArray(d.customers)) d.customers.forEach(function (c) { var n = String((c && c.name) || '').trim(); if (n) names[n] = 1; });
+    if (d && Array.isArray(d.suppliers)) d.suppliers.forEach(function (c) { var n = String((c && c.name) || '').trim(); if (n) supNames[n] = 1; });
+    var crm = pj('qarar2.kv.crm.v1');
+    if (crm && crm.customers) Object.keys(crm.customers).forEach(function (k) { var c = crm.customers[k]; var n = String((c && c.name) || '').trim(); if (n) names[n] = 1; });
+    if (crm && crm.suppliers) Object.keys(crm.suppliers).forEach(function (k) { var c = crm.suppliers[k]; var n = String((c && c.name) || '').trim(); if (n) supNames[n] = 1; });
+    out.customers = Object.keys(names).length;
+    out.suppliers = Object.keys(supNames).length;
+    var iv = pj('qarar2.kv.invoices.v1'), rv = pj('qarar2.kv.retail.invoices');
+    out.invoices = (((iv && iv.items) || []).length) + (((rv && rv.items) || []).length);
+    var cn = pj('qarar2.kv.retail.cn');
+    out.creditNotes = ((cn && cn.items) || []).length;
     var em = pj('qarar2.kv.org.employees');
     if (em && em.items) out.employees = em.items.length;
     var g = pj('qarar2.kv.gtypes');
@@ -732,7 +745,8 @@
     return out;
   }
   function countsBox(c) {
-    var cells = [['أصناف', c.items], ['طلبات', c.orders], ['عملاء', c.customers], ['موردين', c.suppliers], ['مصاريف', c.expenses], ['موظفين', c.employees]];
+    var cells = [['أصناف', c.items], ['طلبات', c.orders], ['فواتير', c.invoices || 0], ['عملاء', c.customers], ['موردين', c.suppliers], ['مصاريف', c.expenses], ['موظفين', c.employees]];
+    if (c.creditNotes) cells.push(['مرتجعات', c.creditNotes]);
     if (c.jobs) cells.push(['شغلانات', c.jobs]);
     if (c.images) cells.push(['صور إثبات', c.images]);
     return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:8px 0">' +

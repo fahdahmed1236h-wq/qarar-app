@@ -350,6 +350,13 @@
       return { at: r.at, amount: num(p.amount), method: String(p.method || 'كاش'), by: String(r.by || '') };
     });
     var paid = r2(pays.reduce(function (a, p) { return a + p.amount; }, 0));
+    /* طريقة الدفع على المستند لازم تقول الحقيقة: فاتورة آجلة من غير دفعات كانت بتتطبع «كاش» */
+    var dueAmt = (r.due != null) ? num(r.due) : Math.max(0, r2(num(r.total) - paid));
+    var methods = pays.map(function (p) { return String(p.method || 'كاش'); })
+      .filter(function (m, i, a) { return a.indexOf(m) === i; });
+    var methodTxt = methods.length
+      ? (dueAmt > 0.004 ? 'آجل — ' + methods.join(' · ') : methods.join(' · '))
+      : (dueAmt > 0.004 ? 'آجل' : 'كاش');
     /* ضريبة فاتورة الكاشير: بنحوّلها لنسبة على الصافي عشان الحساب الموحد يطلع نفس مبلغ الضريبة */
     var gross = num(r.gross) || lines.reduce(function (a, l) { return a + r2((num(l.price) - num(l.disc)) * num(l.qty)); }, 0);
     var vatAmt = num(r.vat);
@@ -359,7 +366,7 @@
       at: String(r.at || nowIso()), date: (window.QDay && window.QDay.local ? window.QDay.local(r.at || nowIso()) : String(r.at || '').slice(0, 10)), due: '',
       customer: { name: String(r.client || '').trim(), phone: '', address: '' },
       lines: lines, discount: 0, taxPct: taxPct, paid: paid,
-      method: (pays[0] && pays[0].method) || 'كاش', note: '', status: r.closed === false ? 'سارية' : 'سارية',
+      method: methodTxt, note: '', status: r.closed === false ? 'سارية' : 'سارية',
       cancel: null, payments: pays, orderId: '', source: 'كاشير', by: String(r.by || ''), shopSnap: null,
       src: 'retail', ref: String(r.id || ''),
       branchId: r.branchId || (window.QScope ? window.QScope.match(r.branch) : '') || ''
@@ -524,6 +531,28 @@
   }
 
   /* ===== ورقة الفاتورة (نفس الشكل في الشاشة والطباعة) ===== */
+  /* طريقة الدفع على المستند بتتحسب من الدفعات والمتبقي، مش من حقل محفوظ:
+     فاتورة آجلة قديمة (أو نسخة اتحفظت قبل التعديل) كانت بتطبع «كاش» وهي عليها متبقي */
+  function payMethodText(inv, c) {
+    /* النص بيتحسب من الدفعات والإجمالي بس. الحقل المحفوظ method مابيتقراش خالص:
+       فواتير قديمة عندها method = "كاش" متخزن وهي عليها متبقي، وكانت بتطبع كاش. */
+    var pays = (inv && inv.payments) || [];
+    var methods = pays.map(function (p) { return String((p && p.method) || '').trim(); })
+      .filter(function (m) { return !!m; })
+      .filter(function (m, i, a) { return a.indexOf(m) === i; });
+    var paid = pays.reduce(function (a, p) { return a + num(p && p.amount); }, 0);
+    var total = (c && num(c.total) > 0) ? num(c.total) : num(inv && inv.total);
+    if (!(total > 0)) {
+      total = ((inv && inv.lines) || []).reduce(function (a, l) {
+        var unit = num(l && (l.unitNet != null ? l.unitNet : (num(l.price) - num(l.disc))));
+        return a + unit * num(l && l.qty);
+      }, 0);
+    }
+    var due = Math.max(0, Math.round((total - paid) * 100) / 100);
+    if (due > 0.004) return methods.length ? ('آجل — ' + methods.join(' · ')) : 'آجل';
+    if (methods.length) return methods.join(' · ');
+    return 'غير محدد';
+  }
   function sheetHtml(inv) {
     var c = calc(inv), s = shop(), snap = inv.shopSnap || {};
     var name = snap.name || s.name, phone = snap.phone || s.phone, city = snap.city || s.city;
@@ -571,7 +600,7 @@
         '</div>' +
         '<div class="qinv-box"><h4>بيانات الفاتورة</h4>' +
           '<div class="ln">عدد البنود: ' + esc(dec(c.lines.length)) + '</div>' +
-          '<div class="ln">طريقة الدفع: ' + esc(inv.method || 'كاش') + '</div>' +
+          '<div class="ln">طريقة الدفع: ' + esc(payMethodText(inv, c)) + '</div>' +
           (inv.source && inv.source !== 'يدوي' ? '<div class="ln">المصدر: ' + esc(inv.source) + '</div>' : '') +
         '</div>' +
       '</div>' +
@@ -986,13 +1015,27 @@
         ['كاش', 'فودافون كاش', 'تحويل بنكي', 'محفظة'].map(function (m) { return '<option>' + m + '</option>'; }).join('') +
         '</select></label></div>' +
         '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:12.5px">' +
-        '<input type="checkbox" id="qipCash"> سجّل الحركة في الخزنة كمان</label>' +
-        '<div class="qm-note" style="margin-top:8px">الافتراضي إن الفاتورة بتتسجل في سجل الفواتير بس، عشان مايتحسبش المبلغ مرتين لو الكاشير بيسجل البيع في الخزنة.</div>',
+        '<input type="checkbox" id="qipCash" checked> سجّل الحركة في الخزنة كمان</label>' +
+        '<div class="qm-note" style="margin-top:8px" id="qipCashNote">الكاش اللي بيتقبض بيدخل الدرج تلقائي — الحركة بتتسجل مرة واحدة بس.</div>',
       okText: 'سجّل التحصيل',
+      onMount: function (scope) {
+        var sel = scope.querySelector('#qipMethod'), box = scope.querySelector('#qipCash'), note = scope.querySelector('#qipCashNote');
+        if (!sel || !box) return;
+        var sync = function () {
+          var cash = String(sel.value || '') === 'كاش';
+          box.disabled = !cash;
+          box.checked = cash;
+          if (note) note.textContent = cash
+            ? 'الكاش اللي بيتقبض بيدخل الدرج تلقائي — الحركة بتتسجل مرة واحدة بس.'
+            : 'طريقة الدفع دي مش كاش — الدرج مايتحركش، والمبلغ بيتسجل في سجل الفواتير.';
+        };
+        sel.onchange = sync;
+        sync();
+      },
       onOk: function (scope, api) {
         var amt = val(scope, 'qipAmt');
         var box = scope.querySelector('#qipCash');
-        var r = payInvoice(inv.id, amt, { method: val(scope, 'qipMethod'), toCashbox: !!(box && box.checked) });
+        var r = payInvoice(inv.id, amt, { method: val(scope, 'qipMethod'), toCashbox: !!(box && box.checked && !box.disabled) });
         if (!r.ok) { api.msg(r.msg); return false; }
         if (r.cash && r.cash.msg && r.cash.ok === false && box && box.checked) toast('اتسجل التحصيل، بس حركة الخزنة مامشيتش: ' + r.cash.msg);
         else toast('اتسجل تحصيل ' + moneyTxt(num(amt)));
