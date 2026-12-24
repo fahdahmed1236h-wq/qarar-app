@@ -116,7 +116,45 @@
   }
 
   /* ================= المدفوعات ================= */
-  function allPayments() { return db().payments.slice().sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); }); }
+  /* دفعات الفواتير نفسها مصدرها الفواتير — مش سجل منفصل.
+     قبل كده الشاشة دي كانت بتقرا سجل خاص بيها، فصاحب المحل يشوف «محصّل الشهر ٠»
+     والفواتير والخزنة شايفين ٨٣. دلوقتي الاثنين بيتقراوا مع بعض. */
+  function localDayOf(ts) {
+    try {
+      var d = ts ? new Date(ts) : new Date();
+      if (isNaN(d.getTime())) return String(ts || '').slice(0, 10);
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    } catch (e) { return String(ts || '').slice(0, 10); }
+  }
+  function invoicePayments() {
+    var out = [];
+    try {
+      var r = window.QStore.kv('retail.invoices');
+      r = r && r.items ? r.items : (r || []);
+      (r || []).forEach(function (inv) {
+        if (!inv) return;
+        var pays = inv.payments || [];
+        pays.forEach(function (p, i) {
+          var amt = num(p && p.amount);
+          if (!(amt > 0)) return;
+          var at = inv.at || inv.date || '';
+          out.push({
+            id: 'invpay:' + (inv.id || inv.no || '') + ':' + i,
+            at: at, date: localDayOf(at),
+            amount: r2(amt), method: (p && p.method) || 'كاش',
+            customer: { name: String(inv.client || inv.customer || '').trim() || 'عميل نقدي' },
+            allocs: [{ invoiceId: inv.id, invoiceNo: inv.no, amount: r2(amt) }],
+            source: 'invoice', note: 'دفعة على فاتورة ' + (inv.no || '')
+          });
+        });
+      });
+    } catch (e) {}
+    return out;
+  }
+  function allPayments() {
+    var list = db().payments.concat(invoicePayments());
+    return list.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+  }
   function getPayment(id) { var a = allPayments(); for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
   function applied(p) {
     return r2((p.allocs || []).reduce(function (a, x) { return a + num(x.amount); }, 0));
@@ -514,11 +552,11 @@
       '.pp-kpis.three{grid-template-columns:repeat(3,minmax(0,1fr))}' +
       '@media (max-width:1180px){.pp-kpis,.pp-kpis.four,.pp-kpis.three{grid-template-columns:repeat(3,minmax(0,1fr))}}' +
       '@media (max-width:820px){.pp-kpis,.pp-kpis.four,.pp-kpis.three{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}' +
-      '@media (max-width:820px){.pp-kpis .kpi{padding:11px 12px}.pp-kpis .kpi .v{font-size:22px}.pp-kpis .kpi .d{font-size:11.5px}}' +
+      '@media (max-width:820px){.pp-kpis .kpi{padding:11px 12px}.pp-kpis .kpi .v{font-size:1.375rem}.pp-kpis .kpi .d{font-size:0.71875rem}}' +
       '.pp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}' +
       '.pp-form{padding:14px}' +
       '.pp-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}' +
-      '.pp-chk{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);cursor:pointer;padding:6px 0}' +
+      '.pp-chk{display:flex;gap:8px;align-items:center;font-size:0.78125rem;color:var(--muted);cursor:pointer;padding:6px 0}' +
       '.pp-chk input{width:18px;height:18px;accent-color:#FFC700}' +
       '.pp-tbl{width:100%;border-collapse:collapse}' +
       '.pp-acts{display:flex;gap:6px;flex-wrap:wrap}' +
@@ -526,7 +564,7 @@
       '.pp-big{width:100%;max-height:70vh;object-fit:contain;border-radius:14px;background:#0B1020;display:block}' +
       '.pp-mono{font-variant-numeric:tabular-nums}' +
       '.pp-cell{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:right}' +
-      '.pp-cell>span{font-size:11.5px;color:var(--dim);line-height:1.7}' +
+      '.pp-cell>span{font-size:0.71875rem;color:var(--dim);line-height:1.7}' +
       '.pp-empty-cell{text-align:center;color:var(--dim);padding:18px 10px}' +
       '.pp-bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}' +
       '.pp-b{height:8px;border-radius:6px;background:#1A2432;overflow:hidden;min-width:80px}' +
@@ -542,7 +580,7 @@
         '.pp-tbl tbody tr{display:block;border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin:0 0 10px;background:var(--panel2)}' +
         '.pp-tbl tbody tr:hover td{background:transparent}' +
         '.pp-tbl tbody td{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border:0;padding:4px 0;white-space:normal;text-align:right;min-height:0}' +
-        '.pp-tbl tbody td::before{content:attr(data-l);color:var(--dim);font-size:12px;font-weight:700;flex:0 0 auto}' +
+        '.pp-tbl tbody td::before{content:attr(data-l);color:var(--dim);font-size:0.75rem;font-weight:700;flex:0 0 auto}' +
         '.pp-tbl tbody td:not([data-l])::before{content:none}' +
         '.pp-tbl tbody td.pp-acts{justify-content:flex-start;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}' +
         '.pp-tbl tbody tr.pp-empty-tr{background:transparent;border:0;padding:0;margin:0}' +
@@ -582,11 +620,12 @@
     }).join('') + '</div>';
   }
   function totals() {
-    var d = db(), m = today().slice(0, 7);
+    var m = today().slice(0, 7);
     var month = 0, unapplied = 0, unappliedCount = 0, count = 0;
-    d.payments.forEach(function (p) {
+    allPayments().forEach(function (p) {
       count++;
-      if (String(p.date).slice(0, 7) === m) month = r2(month + num(p.amount));
+      var pd = p.date || localDayOf(p.at);
+      if (String(pd).slice(0, 7) === m) month = r2(month + num(p.amount));
       var r = restOf(p);
       if (r > 0.004) { unapplied = r2(unapplied + r); unappliedCount++; }
     });
@@ -842,7 +881,7 @@
     }).join('');
     var body = '<div class="qm-note" style="margin-bottom:10px">الباقي من الدفعة <b>' + esc(moneyTxt(rest)) + '</b> · العميل <b>' + esc(p.customer.name) + '</b></div>' +
       '<div class="pp-row" style="margin-bottom:8px"><button class="btn sm" data-ppm="fill">وزّع الباقي على الأقدم</button></div>' +
-      '<div style="max-height:44vh;overflow:auto"><table class="pp-tbl" style="font-size:12.5px"><thead><tr>' +
+      '<div style="max-height:44vh;overflow:auto"><table class="pp-tbl" style="font-size:0.78125rem"><thead><tr>' +
       '<th>الفاتورة</th><th>الاستحقاق</th><th>المتبقي</th><th>المبلغ</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     window.QUI.modal({
       title: 'توزيع يدوي للدفعة', sub: 'اكتب المبلغ اللي هيتحسب على كل فاتورة', okText: 'طبّق التوزيع',
@@ -991,7 +1030,7 @@
     if (!host) return;
     host.innerHTML = PENDING.receipt
       ? '<div class="pp-row"><img class="pp-thumb" src="' + PENDING.receipt + '" alt="معاينة الإيصال">' +
-        '<span style="font-size:12px;color:var(--muted)">الإيصال جاهز — هيتحفظ مع الدفعة</span>' +
+        '<span style="font-size:0.75rem;color:var(--muted)">الإيصال جاهز — هيتحفظ مع الدفعة</span>' +
         '<button class="btn sm ghost" data-pp="rmreceipt">شيل الصورة</button></div>'
       : '';
   }
