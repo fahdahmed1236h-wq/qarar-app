@@ -345,7 +345,7 @@
     var taxPct = (gross > 0 && vatAmt > 0) ? Math.round((vatAmt / gross) * 10000) / 100 : 0;
     return {
       id: 'RT-' + String(r.id || r.no), n: 0, no: String(r.no || r.id || ''),
-      at: String(r.at || nowIso()), date: String(r.at || '').slice(0, 10), due: '',
+      at: String(r.at || nowIso()), date: (window.QDay && window.QDay.local ? window.QDay.local(r.at || nowIso()) : String(r.at || '').slice(0, 10)), due: '',
       customer: { name: String(r.client || '').trim(), phone: '', address: '' },
       lines: lines, discount: 0, taxPct: taxPct, paid: paid,
       method: (pays[0] && pays[0].method) || 'كاش', note: '', status: r.closed === false ? 'سارية' : 'سارية',
@@ -401,7 +401,7 @@
     var from = isoDate(f.from), to = isoDate(f.to), st = String(f.status || '');
     return all().filter(function (x) {
       if (st && x.status !== st) return false;
-      var day = String(x.date || String(x.at).slice(0, 10));
+      var day = dayOf(x);
       if (from && day < from) return false;
       if (to && day > to) return false;
       if (q) {
@@ -415,6 +415,15 @@
       return y.localeCompare(x);
     });
   }
+  /* يوم الفاتورة: لو التاريخ محفوظ كيوم (YYYY-MM-DD) زي ما هو، ولو ISO نحوّله للمحلي */
+  function dayOf(x) {
+    if (!x) return '';
+    var d = String(x.date || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+    var at = x.at || d;
+    if (window.QDay && window.QDay.local) return window.QDay.local(at);
+    return String(at || '').slice(0, 10);
+  }
   function stats(rows) {
     rows = rows || list({});
     var live = rows.filter(function (x) { return x.status !== 'ملغية'; });
@@ -424,8 +433,9 @@
     live.forEach(function (x) {
       var c = calc(x);
       t.total += c.total; t.paid += c.paid; t.due += c.due; t.tax += c.tax;
-      if (String(x.date).slice(0, 7) === mk) t.month += c.total;
-      if (String(x.date).slice(0, 10) === td) { t.today += c.total; t.todayCount++; }
+      var dOf = dayOf(x);
+      if (dOf.slice(0, 7) === mk) t.month += c.total;
+      if (dOf === td) { t.today += c.total; t.todayCount++; }
     });
     return { count: t.count, live: t.live, cancelled: t.cancelled, total: r2(t.total), paid: r2(t.paid),
       due: r2(t.due), tax: r2(t.tax), today: r2(t.today), todayCount: t.todayCount, month: r2(t.month) };
@@ -747,6 +757,7 @@
       '<button class="btn" data-qinv="wa" data-id="' + esc(inv.id) + '">إرسال واتساب</button>' +
       (inv.status !== 'ملغية' ? '<button class="btn ghost" data-qinv="edit" data-id="' + esc(inv.id) + '">تعديل</button>' : '') +
       (inv.status !== 'ملغية' && c.due > 0 ? '<button class="btn ghost" data-qinv="pay" data-id="' + esc(inv.id) + '">تحصيل</button>' : '') +
+      (inv.status !== 'ملغية' ? '<button class="btn ghost" data-qinv="return" data-id="' + esc(inv.id) + '">مرتجع</button>' : '') +
       (inv.status !== 'ملغية' ? '<button class="btn ghost" data-qinv="cancel" data-id="' + esc(inv.id) + '">إلغاء</button>' : '') +
       '<button class="btn ghost" data-qinv="back">رجوع للسجل</button></div>';
     return '<div class="page-head"><div><h1>فاتورة ' + esc(inv.no) + '</h1>' +
@@ -999,6 +1010,59 @@
     });
     return { ok: true };
   }
+  /* مرتجع من الفاتورة: كمية (كلي أو جزئي) بترجع للمخزون، وبتخرج من الخزنة، وبتتسجل إشعار دائن */
+  function openReturn(id) {
+    var inv = byId(id);
+    if (!inv) { toast('الفاتورة مش موجودة'); return { ok: false }; }
+    var R = window.QRetail;
+    if (!R || !R.ret) { toast('مرتجع الفواتير مش متاح دلوقتي'); return { ok: false }; }
+    var lines = inv.lines || [];
+    var rows = lines.map(function (l, i) {
+      var already = 0;
+      try { already = R.returnedQty ? R.returnedQty(inv.no, l.lineId) : 0; } catch (e) { already = 0; }
+      var left = Math.max(0, num(l.qty) - num(already));
+      return '<tr><td>' + esc(l.label || l.name || l.sku || '') + '</td>' +
+        '<td class="num">' + fmt(l.qty) + '</td>' +
+        '<td class="num">' + fmt(already) + '</td>' +
+        '<td class="num">' + moneyTxt(num(l.unitNet != null ? l.unitNet : num(l.price) - num(l.disc))) + '</td>' +
+        '<td style="width:90px">' + (left > 0
+          ? '<input class="input num" id="qirQ' + i + '" inputmode="decimal" value="" placeholder="0" data-left="' + left + '">'
+          : '<span style="color:var(--text-3)">—</span>') + '</td></tr>';
+    }).join('');
+    dialog({
+      title: 'مرتجع على فاتورة ' + inv.no,
+      sub: 'حدّد الكمية اللي راجعة — الباقي من كل سطر ظاهر في الجدول',
+      body: '<div class="qm-note" style="margin-bottom:8px">المرتجع بيسجّل إشعار دائن مرتبط بالفاتورة، بيرجّع الكمية للمخزون، وبيخرج من الخزنة. الفاتورة الأصلية ما بتتغيرش.</div>' +
+        '<div class="tbl-wrap"><table class="q-numrtl"><thead><tr><th>الصنف</th><th>المباع</th><th>رجع قبل كده</th><th>سعر الوحدة</th><th>كمية المرتجع</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">' +
+        '<label><div class="fl">طريقة التسوية</div><select class="input" id="qirSettle"><option>رصيد للعميل</option><option>رد نقدي</option><option>بنفس وسيلة الدفع</option></select></label>' +
+        '<label><div class="fl">حالة الصنف الراجع</div><select class="input" id="qirCond"><option>سليم</option><option>معيب</option><option>مفتوح</option></select></label>' +
+        '<label style="grid-column:1/3"><div class="fl">ملاحظة (اختياري)</div><input class="input" id="qirNote" placeholder="سبب المرتجع"></label>' +
+        '<label style="grid-column:1/3"><div class="fl">المعتمد (لازم للرد النقدي — شخص تاني)</div><input class="input" id="qirApprover" placeholder="اسم اللي وافق على الرد النقدي"></label></div>' +
+        '<div class="qm-note" style="margin-top:8px">«رد نقدي» بيتطلب اعتماد شخص تاني (مش اللي سجّل الفاتورة).</div>',
+      okText: 'سجّل المرتجع',
+      onOk: function (scope, api) {
+        var settle = val(scope, 'qirSettle'), cond = val(scope, 'qirCond');
+        var done = [], errs = [];
+        for (var i = 0; i < lines.length; i++) {
+          var inp = scope.querySelector('#qirQ' + i);
+          if (!inp) continue;
+          var q = num(inp.value);
+          if (!(q > 0)) continue;
+          var r = R.ret({ invoiceNo: inv.no, lineId: lines[i].lineId, sku: lines[i].sku, qty: q, settle: settle, condition: cond,
+            approver: val(scope, 'qirApprover'), note: val(scope, 'qirNote') });
+          if (r && r.ok) done.push(q + ' × ' + (lines[i].label || lines[i].name || ''));
+          else errs.push((r && r.msg) || 'المرتجع مامشيش');
+        }
+        if (!done.length) { api.msg(errs[0] || 'اكتب كمية في سطر واحد على الأقل'); return false; }
+        if (errs.length) { api.msg(errs[0]); return false; }
+        toast('اتسجل مرتجع: ' + done.join(' · '));
+        paint();
+        return true;
+      }
+    });
+    return { ok: true };
+  }
   function openSettings() {
     var st = settings();
     dialog({
@@ -1034,6 +1098,7 @@
       case 'wa': sendWhatsapp(id); break;
       case 'pay': openPay(id); break;
       case 'cancel': openCancel(id); break;
+      case 'return': openReturn(id); break;
       case 'back': VIEW = ''; paint(); break;
       case 'filter': readFilter(); paint(); break;
       case 'clear': F = { q: '', from: '', to: '', status: '' }; paint(); break;
