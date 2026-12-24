@@ -137,6 +137,8 @@
         pays.forEach(function (p, i) {
           var amt = num(p && p.amount);
           if (!(amt > 0)) return;
+          /* دفعة اتكتبت بتوزيع دفعة مسجلة في السجل: السجل هو اللي بيعدّها، مش الاتنين */
+          if (p && p.idem && String(p.idem).indexOf('PP-') === 0) return;
           var at = inv.at || inv.date || '';
           out.push({
             id: 'invpay:' + (inv.id || inv.no || '') + ':' + i,
@@ -295,7 +297,15 @@
 
   /* ================= التوزيع ================= */
   function pushAlloc(p, inv, amt, d) {
-    var res = window.QInvoices.pay(inv.id, amt, { method: p.method });
+    /* التوزيع بيكتب على الفاتورة بس — الخزنة بتتكتب مرة واحدة في addPayment (الدفعة نفسها).
+       والتاج (رقم الدفعة + رقم الفاتورة) بيمنع أي كتابة تانية لنفس الدفعة. */
+    var idem = p.id + ':' + (inv.no || inv.id);
+    var res;
+    if (window.QRetail && window.QRetail.payInvoice && (inv.src === 'retail' || /^RT-/.test(String(inv.id || '')))) {
+      res = window.QRetail.payInvoice(inv.ref || inv.no, amt, { method: p.method, toCashbox: false, idem: idem });
+    } else {
+      res = window.QInvoices.pay(inv.id, amt, { method: p.method, toCashbox: false, idem: idem });
+    }
     if (!res || !res.ok) return { ok: false, msg: (res && res.msg) || 'الفاتورة رفضت التحصيل' };
     p.allocs = p.allocs || [];
     p.allocs.push({ invId: inv.id, no: inv.no, amount: r2(amt), at: nowIso() });
