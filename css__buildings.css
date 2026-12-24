@@ -56,3 +56,34 @@
   .qb-chip{padding:6px 9px}
   .qb-chip span{font-size:12.5px}
 }
+
+/* مبنى حسب التخصص + كتالوج بداية واسع */
+.qb-spec-label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:#12233F}
+.qb-spec{min-height:44px;border:1px solid #E0C9A8;background:#FFFFFF;color:#12233F;border-radius:999px;padding:6px 12px;font:inherit;font-weight:700;max-width:170px}
+.qb-spec:focus-visible{outline:3px solid #C7431F;outline-offset:2px}
+.qb-items{margin-top:10px;background:#FFF8EE;border:1px solid #EAD9C2;border-radius:10px;padding:10px 12px}
+.qb-items h4{margin:0 0 6px;font-size:13.5px;color:#12233F}
+.qb-items ul{margin:0;padding-inline-start:18px;line-height:1.8;font-size:13.5px;color:#33415C}
+.qb-catalog{margin-top:14px;background:#FFFFFF;border:1px solid #EAD9C2;border-radius:14px;padding:12px}
+.qb-catalog h3{margin:0 0 6px;font-size:16px;color:#12233F}
+.qb-cat-note{color:#52637A;font-size:12.5px;line-height:1.6;margin:6px 0}
+.qb-cat-msg{background:#E2F2EF;color:#0B5E57;border-radius:10px;padding:9px 11px;font-size:13.5px;font-weight:700}
+.qb-cat-tools{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0}
+.qb-cat-tools label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:700;color:#12233F}
+.qb-cat-tools input,.qb-cat-tools select{min-height:48px;border:1px solid #E0C9A8;border-radius:11px;padding:8px 11px;font:inherit;background:#FFF8EE;color:#12233F;box-sizing:border-box;width:100%}
+.qb-cat-tools input:focus-visible,.qb-cat-tools select:focus-visible{outline:3px solid #C7431F;outline-offset:1px}
+.qb-cat-row{display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px solid #F3E3CB}
+.qb-cat-main{flex:1;min-width:0}
+.qb-cat-main b{display:block;font-size:14px;color:#12233F;line-height:1.45}
+.qb-cat-main small{display:block;color:#52637A;font-size:11.5px;line-height:1.5;margin-top:2px}
+.qb-qty{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:#52637A}
+.qb-qty input{width:64px;min-height:44px;border:1px solid #E0C9A8;border-radius:10px;padding:6px;font:inherit;text-align:center;background:#FFF8EE;color:#12233F;box-sizing:border-box}
+.qb-add{min-height:48px;white-space:nowrap}
+.qb-more{min-height:48px;width:100%;margin-top:10px}
+@media (max-width:380px){
+  .qb-cat-tools{grid-template-columns:1fr}
+  .qb-cat-row{flex-wrap:wrap}
+  .qb-cat-main{flex-basis:100%}
+  .qb-add{flex:1}
+  .qb-spec{max-width:150px}
+}

@@ -112,6 +112,14 @@
       ['واقف موافقة/قطعة','Comeback بالفني والعطل','ربحية شغلانة'],
       ['توقيع سلامة','إصلاح تخصصي بلا فني','تجاوز تقدير بلا موافقة عميل','تسليم بلا QC'],
       { margin:.4, expiryDays:365, lead:4, z:1.28, expiryZ:1, churnDays:180, weights:{profit:35,availability:30,liquidity:15,energy:5,delivery:15} }],
+    ['clinic','عيادة','Clinic','🏥','مستلزم/خدمة','مريض','مواعيد وطابور ومستلزمات منظمة بلا قرار طبي',
+      ['مواعيد اليوم','طابور انتظار','غياب مواعيد','مستلزمات قربت تخلص','صلاحيات مستلزمات','مطالبات تأمين'],
+      ['مستلزم أساسي تحت الحد','صلاحية مستلزم قربت','طابور انتظار طويل','موعد بلا تأكيد'],
+      ['لا تشخيص أو وصف علاج من التطبيق','بيانات المريض الحساسة بصلاحية مشددة','المستلزم منتهي الصلاحية لا يستخدم','التعقيم والنفايات الطبية بإجراء موثق'],
+      ['تأكيد مواعيد اليوم وترتيب الطابور','فحص مستلزمات وصلاحيات غرف الكشف','تعقيم أسطح وأدوات وتسجيله','متابعة مطالبات تأمين بلا بيانات حساسة زائدة'],
+      ['مواعيد وغياب','مستلزمات قرب نفاد','صلاحيات قرب انتهاء','مطالبات تأمين'],
+      ['تشخيص أو وصف علاج','إظهار ملف حساس بلا صلاحية','استخدام مستلزم منتهي'],
+      { margin:.4, expiryDays:30, lead:3, z:1.65, expiryZ:.5, churnDays:60, weights:{profit:20,availability:45,liquidity:15,energy:5,delivery:15} }],
     ['cosmetics','كوزمتكس وتجميل','Cosmetics','💄','منتج/درجة','عميلة','درجة صح وPAO وتستر مضبوط',
       ['دوران ماركة ودرجة','تستر مقابل مبيعات','قرب انتهاء/PAO','مرتجع حساسية %','سلة مكملة'],
       ['تستر تجاوز PAO','منتج بلا مصدر/ملصق','درجة راكدة وأخرى نافدة'],
@@ -131,7 +139,7 @@
   });
   function specialty(id) {
     var n = norm(id);
-    return SPECIALTIES.filter(function (s) { return s.id === id || norm(s.name) === n || norm(s.en) === n || n.indexOf(norm(s.name)) >= 0 || (s.id === 'pharmacy' && /صيدل/.test(n)) || (s.id === 'grocery' && /بقال|سوبر/.test(n)) || (s.id === 'dairy' && /البان|مصنع غذ/.test(n)) || (s.id === 'autoparts' && /قطع غيار/.test(n)) || (s.id === 'cosmetics' && /كوزمت|تجميل/.test(n)); })[0] || SPECIALTIES[0];
+    return SPECIALTIES.filter(function (s) { return s.id === id || norm(s.name) === n || norm(s.en) === n || n.indexOf(norm(s.name)) >= 0 || (s.id === 'pharmacy' && /صيدل/.test(n)) || (s.id === 'grocery' && /بقال|سوبر/.test(n)) || (s.id === 'dairy' && /البان|مصنع غذ/.test(n)) || (s.id === 'autoparts' && /قطع غيار/.test(n)) || (s.id === 'cosmetics' && /كوزمت|تجميل/.test(n)) || (s.id === 'clinic' && /عياد|مواعيد كشف/.test(n)); })[0] || SPECIALTIES[0];
   }
   function blankState() {
     return { selected:'grocery', coverage:{ active:false }, approvals:[], handovers:[], audit:[],

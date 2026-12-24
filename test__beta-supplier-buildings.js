@@ -44,7 +44,7 @@ function makeEnv() {
     head: { appendChild() {} }, body: { appendChild() {}, classList: { add() {}, remove() {} } } };
   const ctx = vm.createContext({ window, document, localStorage, console, setTimeout, clearTimeout,
     Date, Math, JSON, Intl, navigator: {}, location: { hash: '' }, alert: () => {}, confirm: () => true });
-  for (const f of ['js__cashbox.js', 'js__crm.js', 'js__purchasing.js', 'js__purchase-pro.js', 'js__buildings.js'])
+  for (const f of ['js__cashbox.js', 'js__crm.js', 'js__purchasing.js', 'js__purchase-pro.js', 'js__retail.js', 'js__specialty.js', 'js__building-catalog.js', 'js__buildings.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx, { filename: f });
   const W = window;
   return { W, store,
@@ -190,7 +190,7 @@ function makeSupplier(e, name, opening) {
   let st = W.QBuildings.stateFromData({});
   ok(st.empty && st.buildings.length === 0, '6) بلا بيانات = فارغة بلا مبانٍ مخترعة');
   let html = W.QBuildings.renderHTML(st);
-  ok(html.includes('المبنى هادي لسه') && html.includes('ابدأ من هنا') && html.includes('qb-complex'), '6) مبنى كبير هادئ فارغ بخطوة إدخال');
+  ok(html.includes('المبنى هادي لسه') && html.includes('افتح كتالوج') && html.includes('qb-complex'), '6) مبنى كبير هادئ فارغ بخطوة إدخال');
   st = W.QBuildings.stateFromData({
     branches: [{ id: 'BR-01', name: 'الفرع الرئيسي', city: 'الجيزة' }],
     items: [{ name: 'أ', stock: 10, min: 2, cost: 5 }, { name: 'ب', stock: 8, min: 2, cost: 5 }],
@@ -199,7 +199,7 @@ function makeSupplier(e, name, opening) {
   ok(!st.empty && st.buildings.length >= 4, '6) مبانٍ طبيعية من بيانات حقيقية');
   ok(st.buildings.every(b => b.status === 'ok'), '6) كلها تمام في الحالة الطبيعية');
   html = W.QBuildings.renderHTML(st);
-  ok(html.includes('مبنى المحل') && html.includes('qb-complex') && html.includes('qb-zone') && html.includes('الاستلام') && html.includes('aria-label') && html.includes('قائمة نصية'),
+  ok(html.includes('مبنى السوبر ماركت') && html.includes('qb-complex') && html.includes('qb-zone') && html.includes('الاستلام') && html.includes('aria-label') && html.includes('قائمة نصية'),
     '6) مجمع كبير واحد + مناطق ضغط + تسميات وصول + بديل نصي');
   ok(html.includes('درج') && html.includes('600'), '6) قسم الكاشير شايل رقم الدرج الحقيقي');
   st = W.QBuildings.stateFromData({
@@ -216,6 +216,79 @@ function makeSupplier(e, name, opening) {
   ok(html.includes('قيمة المخزون بالتكلفة') && html.includes('شوف النواقص'),
     '6) اختيار مبنى يعرض تفاصيله الحقيقية وإجراءه');
   ok(!/undefined|NaN/.test(html), '6) مفيش undefined/NaN في المشهد');
+}
+
+/* ===== 7) مبنى حسب التخصص + كتالوج واسع: تبدل وحفظ وبحث وإضافة ===== */
+{
+  const e = makeEnv(), W = e.W, Cat = W.QBuildingCatalog;
+  ok(!!Cat, '7) كتالوج المبنى محمّل');
+  const specs = Object.keys(W.QBuildings.PROFILES);
+  eq(specs.length, 13, '7) 13 تخصصًا بمبنى مختلف');
+  let totalEntries = 0, totalCats = 0;
+  for (const id of specs) {
+    const c = Cat.counts(id); totalEntries += c.entries; totalCats += c.categories;
+    ok(c.categories >= 6 && c.entries >= 60, '7) كتالوج واسع ' + id + ' فئات ' + c.categories + ' أصناف ' + c.entries);
+    const st = W.QBuildings.stateFromData({ specialty: id, shopName: 'تجريبي',
+      items: [{ name: 'صنف حقيقي ' + id, stock: 3, min: 5, cost: 10, cat: 'عام' }],
+      drawer: 500, bank: 0, wallet: 0, supplierDue: 0, openPOs: 0, pendingSync: 0,
+      appointmentsToday: id === 'clinic' ? 7 : undefined, queueToday: id === 'clinic' ? 2 : 0 });
+    ok(st.specialty === id && st.buildings.length >= 6, '7) أقسام مبنى ' + id);
+    const html = W.QBuildings.renderHTML(st, { full: true });
+    ok(html.includes(W.QBuildings.PROFILES[id].title) && html.includes('data-qb-spec') &&
+      html.includes('كتالوج بداية') && html.includes('أمثلة للبدء') && !/undefined|NaN/.test(html),
+      '7) عرض مبنى وكتالوج ' + id);
+  }
+  ok(totalEntries >= 1200 && totalCats >= 120, '7) إجمالي الكتالوج واسع: ' + totalCats + ' فئة، ' + totalEntries + ' صنف/خدمة');
+  // اختلاف حقيقي لا لون فقط: أقسام العيادة غير السوبر ماركت غير المصنع
+  const names = id => W.QBuildings.stateFromData({ specialty: id, shopName: 'س', items: [{ name: 'أ', stock: 1, cost: 1 }], drawer: 1 })
+    .buildings.map(b => b.name).join('|');
+  ok(names('clinic').includes('غرف الكشف') && names('clinic').includes('المواعيد والطابور'), '7) عيادة: غرف كشف ومواعيد');
+  ok(names('grocery').includes('المخزن والثلاجات') && names('grocery').includes('الكاشير'), '7) سوبر ماركت: مخزن وثلاجات وكاشير');
+  ok(names('dairy').includes('خطوط الإنتاج') && names('dairy').includes('الجودة'), '7) مصنع: خطوط وجودة');
+  ok(names('clinic') !== names('grocery') && names('dairy') !== names('restaurant'), '7) الأقسام مختلفة فعلًا بين التخصصات');
+  // أصناف حقيقية في inspector + أمثلة موسومة عند غياب البيانات
+  let st = W.QBuildings.stateFromData({ specialty: 'clinic', shopName: 'عيادة تجريبية',
+    items: [{ name: 'قفازات نتريل', stock: 0, min: 10, cost: 5, cat: 'مستلزمات' },
+            { name: 'شاش معقم', stock: 40, min: 5, cost: 2, cat: 'مستلزمات' }],
+    appointmentsToday: 7, queueToday: 2, drawer: 300 });
+  const exam = st.buildings.filter(b => b.key === 'exam')[0];
+  ok(exam && exam.status === 'danger' && exam.items.some(i => i.name === 'قفازات نتريل' && i.flag.includes('نفد')),
+    '7) عيادة: مستلزم حقيقي نافد ظاهر بتنبيه في قسمه');
+  const appt = st.buildings.filter(b => b.key === 'appointments')[0];
+  ok(appt && appt.badge.includes('7 موعد'), '7) عيادة: مواعيد اليوم وطابور بالأعداد فقط');
+  st = W.QBuildings.stateFromData({ specialty: 'pharmacy' });
+  ok(st.empty && st.catalog.entries >= 60, '7) فارغ صادق مع كتالوج أمثلة بلا مخزون وهمي');
+  let html = W.QBuildings.renderHTML(st, { full: true });
+  ok(html.includes('مبنى الصيدلية') && html.includes('مش مخزون') && html.includes('data-qb-search'),
+    '7) فارغ: مبنى تخصصه وكتالوج بحث موسوم');
+  // بحث وفلترة وعرض تدريجي
+  let res = Cat.search('grocery', 'لبن', '', 30, 0);
+  ok(res.total >= 4 && res.items.every(x => (x.name + x.cat).includes('لبن') || x.cat.includes('ألبان')), '7) بحث عربي لبن');
+  res = Cat.search('clinic', 'قفازات', '', 30, 0);
+  ok(res.total >= 2, '7) بحث عيادة قفازات');
+  res = Cat.search('clothing', '', 'رجالي صيفي', 10, 0);
+  ok(res.total === 30 && res.items.length === 10 && res.hasMore, '7) فلترة فئة + عرض تدريجي بمقاسات');
+  res = Cat.search('grocery', '', '', 30, 0);
+  ok(res.items.length === 30 && res.hasMore && res.total >= 150, '7) لا رسم لكل الأصناف دفعة واحدة');
+  W.QBuildings._setCatalogUI('قفازات', '', 30);
+  ok(W.QBuildings.catalogRowsHTML('clinic').includes('قفازات'), '7) صفوف كتالوج بحثية في الواجهة');
+  W.QBuildings._setCatalogUI('', '', 30);
+  // حفظ اختيار التخصص والتبدل الفوري
+  W.QBuildings.setSpecialty('clinic');
+  eq(W.QBuildings.currentSpecialty(), 'clinic', '7) اختيار العيادة محفوظ');
+  eq(W.QSpecialty.loadState().selected, 'clinic', '7) محفوظ في نظام التخصصات نفسه');
+  ok(W.QSpecialty.SPECIALTIES.some(s => s.id === 'clinic'), '7) عيادة تخصص رسمي آمن بلا تشخيص');
+  W.QBuildings.setSpecialty('grocery');
+  eq(W.QBuildings.currentSpecialty(), 'grocery', '7) رجوع للسوبر ماركت محفوظ');
+  // إضافة من الكتالوج للمخزون بكمية المستخدم، ورفض التكرار
+  const entry = Cat.search('grocery', 'أرز مصري', '', 5, 0).items[0];
+  const add1 = W.QBuildings.addFromCatalog(entry.key, 25);
+  ok(add1.ok && add1.item.stock === 25 && add1.item.cat === entry.cat, '7) إضافة كتالوج للمخزون بكمية 25 وفئته');
+  const add2 = W.QBuildings.addFromCatalog(entry.key, 5);
+  ok(!add2.ok, '7) إضافة مكررة مرفوضة بلا ازدواج مخزون');
+  const zero = Cat.search('clinic', 'شاش معقم', '', 5, 0).items[0];
+  const add0 = W.QBuildings.addFromCatalog(zero.key, 0);
+  ok(add0.ok && add0.item.stock === 0, '7) إضافة بكمية صفر لا تصنع مخزونًا وهميًا');
 }
 
 console.log('\nbeta-supplier-buildings: ' + pass + ' pass, ' + fail + ' fail');
