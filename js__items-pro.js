@@ -294,7 +294,7 @@
       '<div class="ip-row"><span>تجزئة</span><b>' + price(p.retail) + '</b></div>' +
       '<div class="ip-row"><span>جملة</span><b>' + price(p.wholesale) + '</b></div>' +
       '<div class="ip-row"><span>المخزون</span><b>' + fx(it.stock, 0) + ' ' + esc(u.small) + '</b></div>' +
-      '<div class="ip-foot">' + marginTag(it) + '<span class="tag">' + (supOf(it).length > 1 ? fx(supOf(it).length, 0) + ' موردين' : 'مورد واحد') + '</span></div>' +
+      '<div class="ip-foot">' + marginTag(it) + '<span class="tag">' + (supOf(it).length > 1 ? fx(supOf(it).length, 0) + ' موردين' : (supOf(it).length === 1 ? 'مورد واحد' : 'من غير مورد')) + '</span></div>' +
       '</div>';
   }
   function tableRow(it) {
@@ -384,13 +384,47 @@
   /* ================= نموذج الصنف ================= */
   function supRow(s, idx, prim) {
     s = s || {};
+    var reg = (D().suppliers || []).filter(function (x) { return String(x.name || '').trim() === String(s.name || '').trim(); })[0];
+    var locked = !!reg;
+    var all = (D().suppliers || []).map(function (x) { return String(x.name || '').trim(); }).filter(Boolean);
+    var cur = String(s.name || '').trim();
+    var nameField;
+    if (!all.length) {
+      nameField = '<input class="input" data-f="sup-name" placeholder="سجّل الموردين الأول من شاشة الموردين" value="' + esc(cur) + '" readonly>';
+    } else {
+      nameField = '<select class="input" data-f="sup-name" onchange="window.__qSupPick&&window.__qSupPick(this)"><option value="">اختار مورد…</option>' +
+        all.map(function (n2) { return '<option value="' + esc(n2) + '"' + (n2 === cur ? ' selected' : '') + '>' + esc(n2) + '</option>'; }).join('') +
+        (cur && all.indexOf(cur) < 0 ? '<option value="' + esc(cur) + '" selected>' + esc(cur) + ' (مش في القايمة)</option>' : '') +
+        '</select>';
+    }
     return '<div class="ip-sup" data-suprow>' +
-      '<input class="input" data-f="sup-name" placeholder="اسم المورد" value="' + esc(s.name || '') + '">' +
-      '<input class="input" data-f="sup-price" inputmode="decimal" placeholder="سعر الشراء" value="' + (num(s.price) ? num(s.price) : '') + '">' +
-      '<input class="input" data-f="sup-lead" inputmode="numeric" placeholder="مهلة (يوم)" value="' + (num(s.lead) ? num(s.lead) : '') + '">' +
+      nameField +
+      '<input class="input" data-f="sup-price" inputmode="decimal" placeholder="سعر الشراء"' + (locked ? ' readonly title="من ملف المورد"' : '') +
+        ' value="' + (num(reg ? reg.price : s.price) ? num(reg ? reg.price : s.price) : '') + '">' +
+      '<input class="input" data-f="sup-lead" inputmode="numeric" placeholder="مهلة (يوم)"' + (locked ? ' readonly title="من ملف المورد"' : '') +
+        ' value="' + (num(reg ? reg.lead : s.lead) ? num(reg ? reg.lead : s.lead) : '') + '">' +
       '<label class="qm-check" style="white-space:nowrap;font-size:11px"><input type="radio" name="ipPrim" data-f="sup-prim"' + (prim ? ' checked' : '') + '>أساسي</label>' +
       '<button type="button" class="btn sm ghost" data-ip="rm-sup">✕</button></div>';
   }
+
+  /* اختيار مورد من القايمة: السعر والمهلة بيتقروا من ملف المورد وميبقوش قابلين للتحرير هنا */
+  window.__qSupPick = function (sel) {
+    try {
+      var row = sel && sel.closest ? sel.closest('[data-suprow]') : null;
+      if (!row) return;
+      var nm = String(sel.value || '').trim();
+      var sup = (D().suppliers || []).filter(function (x) { return String(x.name || '').trim() === nm; })[0];
+      var pr = row.querySelector('[data-f="sup-price"]'), ld = row.querySelector('[data-f="sup-lead"]');
+      if (sup) {
+        if (pr) { pr.value = num(sup.price) ? num(sup.price) : ''; pr.readOnly = true; pr.title = 'من ملف المورد'; }
+        if (ld) { ld.value = num(sup.lead) ? num(sup.lead) : ''; ld.readOnly = true; ld.title = 'من ملف المورد'; }
+      } else {
+        if (pr) { pr.readOnly = false; pr.title = ''; }
+        if (ld) { ld.readOnly = false; ld.title = ''; }
+      }
+    } catch (e) {}
+  };
+
   function custRow(name, price) {
     var cs = (D().customers || []);
     return '<div class="ip-cust" data-custrow>' +
@@ -593,17 +627,31 @@
 
   /* ================= كارت الصنف ================= */
   function movements(it) {
-    var d = D(), os = (d.orders || []).filter(function (o) { return o.itemId === it.id || String(o.item || '') === String(it.name || ''); });
+    /* حركة آخر 30 يوم من نفس قارئ المبيعات بتاع المحرك (retail.invoices + retail.tx + invoices.v1 + orders)
+       — كان بيقرا orders بس، فكان بيطلع صفر على مبيعات الكاشير الحقيقية */
+    var d = D();
+    var q30 = null;
+    try {
+      if (window.QSales && window.QSales.index) {
+        var idx = window.QSales.index(d);
+        var sku = String(it.sku || it.id || '');
+        q30 = (idx.bySku[sku] || 0) + (idx.byName[(window.QSales.norm ? window.QSales.norm(it.name) : String(it.name || ''))] || 0);
+      }
+    } catch (e) { q30 = null; }
+    var os = (d.orders || []).filter(function (o) { return o.itemId === it.id || String(o.item || '') === String(it.name || ''); });
     os.sort(function (a, b) { return String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || ''))); });
     var from = new Date(); from.setDate(from.getDate() - 30);
     var fromIso = window.QDay ? window.QDay.iso(from) : today();
     var win = os.filter(function (o) { return String(o.date || '') >= fromIso; });
     var qty = 0, rev = 0, cst = 0;
     win.forEach(function (o) { qty += num(o.qty); rev += num(o.total); cst += num(o.cost); });
+    if (q30 != null && q30 > qty) qty = q30;
     return { last: os.slice(0, 8), total: os.length, qty30: qty, rev30: rev, profit30: rev - cst, fromIso: fromIso };
   }
   function card(it) {
     if (!it) return;
+    /* الكارت بيقرا الصنف من البيانات الحية لحظة الفتح — مش من نسخة قديمة */
+    it = byId(it.id) || it;
     var p = prices(it), u = unitOf(it), sups = supOf(it), c = costOf(it), m = marginOf(it), mv = movements(it);
     var custs = (D().customers || []).map(function (x) { return x.name; });
     var custRows = Object.keys(p.byCustomer || {}).length

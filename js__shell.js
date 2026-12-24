@@ -2,6 +2,12 @@
   /* معدل البيع الحقيقي لكل صنف (من الفواتير والطلبات) ومهلة التوريد (من ملف المورد).
      المجهول بيفضل null — مش صفر — عشان الشاشة تقول «محتاج بيانات» بدل «تمام». */
   /* توزيع ميزانية الشراء بالأولوية + سبب مكتوب لكل سطر مؤجل */
+  window.QSales = {
+    index: function (D) { return qSalesIndex(D || {}); },
+    items: function (D) { return qNormItems(D || {}); },
+    norm: qNormName
+  };
+
   window.__qBuyAlloc = function (budget) {
     var rows = window.__qBuyRows || [];
     var box = document.getElementById('qBuyAlloc');
@@ -97,9 +103,13 @@
       if (!Array.isArray(rows)) rows = [];
       /* سجّل أرقام الفواتير من المصدر الأساسي قبل ما نقرا مراياه */
       if (label === 'retail.invoices') rows.forEach(function (o) { if (o && (o.no || o.id)) seenInv['retail.tx|' + String(o.no || o.id)] = 1; });
-      var ok = 0;
-      rows.forEach(function (o) { ok += bump(o, label); });
-      diag.push(label + ': ' + rows.length + ' سطر · ' + ok + ' داخل آخر 30 يوم');
+      var ok = 0, mirror = 0;
+      rows.forEach(function (o) {
+        var r = bump(o, label);
+        if (r) ok++;
+        else if (o && seenInv[label + '|' + String(o.invoice || o.no || o.id || '')]) mirror++;
+      });
+      diag.push(label + ': ' + rows.length + ' سطر · ' + ok + ' محسوب · ' + (mirror ? mirror + ' مرايا متخطاة' : '0 مرايا'));
     }
     readKey('retail.invoices', 'retail.invoices');
     readKey('retail.tx', 'retail.tx');
@@ -3388,7 +3398,7 @@
                 '<span style="font-size:10px;color:var(--dim)"> ' +
                 o(t.unit || "") +
                 '</span></td><td class="num">' +
-                (t.daily == null ? "—" : Math.round(t.daily * 10) / 10) +
+                (t.daily == null ? "—" : Math.round(t.daily * 100) / 100) +
                 '</td><td class="num"><span class="tag ' +
                 n +
                 '">' +
@@ -3455,7 +3465,15 @@
             s(u.length) +
             ' صنف محتاج طلب</span><span class="tag warn">تكلفة الطلب ' +
             h(v) +
-            '</span></div><div class="tbl-wrap"><table><thead><tr><th>الصنف</th><th>المخزون</th><th>بيع/يوم</th><th>مدة التوريد</th><th>نقطة إعادة الطلب</th><th>الكمية المقترحة</th><th>تكلفة الطلب</th><th>الحالة</th></tr></thead><tbody>' +
+            '</span></div>' +
+            (function () {
+              var noSup = w.filter(function (t) { return !String(t.supplier || "").trim(); }).length;
+              return noSup
+                ? '<div style="padding:10px 14px 0;font-size:12px;color:var(--muted)">' + s(noSup) +
+                  ' صنف من غير مورد — اربطهم عشان حاسبة إعادة الطلب تشتغل (حقل «المورد» في نموذج الصنف).</div>'
+                : '';
+            })() +
+            '<div class="tbl-wrap"><table><thead><tr><th>الصنف</th><th>المخزون</th><th>بيع/يوم</th><th>مدة التوريد</th><th>نقطة إعادة الطلب</th><th>الكمية المقترحة</th><th>تكلفة الطلب</th><th>الحالة</th></tr></thead><tbody>' +
             p
               .map(function (t) {
                 var i =
@@ -3470,7 +3488,7 @@
                   '</td><td class="num">' +
                   s(t.i.stock) +
                   '</td><td class="num">' +
-                  (t.i.daily == null ? "—" : Math.round(t.i.daily * 10) / 10) +
+                  (t.i.daily == null ? "—" : '<span title="مسحوب ' + (t.i.sold30 || 0) + ' وحدة في آخر 30 يوم = ' + (Math.round(t.i.daily * 1000) / 1000) + '/يوم">' + (Math.round(t.i.daily * 100) / 100) + '</span>') +
                   '</td><td class="num">' +
                   (t.i.leadKnown ? t.i.lead + " يوم" : '<span style="color:var(--dim)">اختار مورد</span>') +
                   '</td><td class="num">' +
@@ -5213,15 +5231,18 @@
                 );
               })
               .join("") +
-            '</select></label></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><label><div class="fl">المورد (اختياري)</div><input class="input" id="niSup" placeholder="' +
-            o(a[0] || "") +
-            '" list="niSupList"><datalist id="niSupList">' +
+            '</select></label></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><label><div class="fl">المورد (اختياري)</div><select class="input" id="niSup">' +
+            '<option value="">من غير مورد</option>' +
             a
               .map(function (t) {
-                return '<option value="' + o(t) + '"></option>';
+                return '<option value="' + o(t) + '"' + (d && String(d.sup || "") === String(t) ? " selected" : "") + '>' + o(t) + '</option>';
               })
               .join("") +
-            "</datalist></label></div>" +
+            '</select>' +
+            (a.length
+              ? '<div style="font-size:11.5px;color:var(--dim);margin-top:4px">مهلة التوريد بتتقرا من ملف المورد اللي تختاره هنا.</div>'
+              : '<div style="font-size:11.5px;color:var(--dim);margin-top:4px">مفيش موردين مسجلين — سجّل الموردين من شاشة الموردين الأول، وبعدها مهلة التوريد هتتحسب لوحدها.</div>') +
+            "</label></div>" +
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><label><div class="fl">تاريخ الصلاحية (اختياري)</div><input class="input" id="niExp" type="date" value="' +
             o(d && d.ex ? d.ex : "") +
             '"></label><div style="font-size:11.5px;color:var(--dim);align-self:end;padding-bottom:8px">بيستخدم في «قرب ينتهي» وفي منع شراء اللي هيخلص قبل ما يتباع.</div></div>' +

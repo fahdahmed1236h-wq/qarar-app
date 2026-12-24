@@ -1,7 +1,7 @@
 /* QARAR 2 · الباقات — وحدة مستقلة في ملف واحد
    بتقرا: حالة الاشتراك (QSub) · نوع النشاط (QVerticals.current) · العدّ الفعلي من بيانات المحل:
    الأصناف من بيانات المحل، الموظفين من شاشة الموظفين، الفروع من شاشة الفروع.
-   بتكتب: مفيش. الدفع على السيرفر، وزرار الترقية مكتوب عليه «قريب» ومش بيفتح أي دفع. */
+   بتكتب: مفيش. الدفع يدوي على المحفظة من شاشة «الاشتراك» (اللي بيفتحها زرار الترقية)، ومفتاح التفعيل بيتحقق على السيرفر. */
 (function () {
   'use strict';
 
@@ -14,9 +14,10 @@
      0 = بلا حد. الأرقام دي حدود الباقة، والعدّ اللي بيتقارن بيها بيتقرأ من بيانات المحل نفسها. */
   var TIERS = [
     { key: 'basic', name: 'أساسية', price: 399, items: 300, employees: 3, branches: 1 },
-    { key: 'mid', name: 'متقدمة', price: 599, items: 1500, employees: 10, branches: 3 },
-    { key: 'pro', name: 'احترافية', price: 699, items: 0, employees: 25, branches: 10 }
+    { key: 'pro', name: 'احترافية', price: 699, items: 0, employees: 25, branches: 1 }
   ];
+  /* 599 مش باقة — ده سعر فرع إضافي شهري: كل فرع زيادة على الباقة بيتدفع لوحده. */
+  var BRANCH_PRICE = 599;
   var UNLIMITED = { items: 0, employees: 0, branches: 0 };
 
   /* ===== أدوات ===== */
@@ -45,9 +46,9 @@
   }
   function toast(t) { if (window.QUI && window.QUI.toast) window.QUI.toast(t); }
 
-  /* ===== تسمية الباقات: 599 اسمها «متقدمة» في كل الشاشات =====
-     js__sub.js لسه بيسجل الـ599 باسم «فرع إضافي»؛ هنا بنصحّح الاسم في الذاكرة عند التحميل
-     (من غير ما نلمس أي ملف تاني) عشان شاشة الاشتراك وشارة الهيدر يقولوا «متقدمة» كمان. */
+  /* ===== تسمية الباقات: 599 = «فرع إضافي» في كل الشاشات =====
+     الأسعار: أساسية 399، احترافية 699، وكل فرع إضافي 599 شهريًا. الـ599 مش باقة تالتة،
+     والتصحيح هنا شبكة أمان لو رجع الاسم القديم «متقدمة» من نسخة أقدم. */
   function syncNames() {
     try {
       var P = window.QSub && window.QSub.PLANS;
@@ -55,7 +56,7 @@
       Object.keys(P).forEach(function (k) {
         var p = P[k];
         if (!p || Number(p.price) !== 599) return;
-        if (p.name !== 'متقدمة') p.name = 'متقدمة';
+        if (p.name !== 'فرع إضافي') p.name = 'فرع إضافي';
       });
       return true;
     } catch (e) { return false; }
@@ -75,14 +76,17 @@
     return st.name ? String(st.name) : '—';
   }
   function limitsFor(st) {
-    if (!st) return { items: 0, employees: 0, branches: 0 };
+    if (!st) return { items: 0, employees: 0, branches: 0, unknown: true };
     if (st.family || st.plan === 'family') return { items: UNLIMITED.items, employees: UNLIMITED.employees, branches: UNLIMITED.branches };
     if (st.plan === 'trial') {
       var top = TIERS[TIERS.length - 1];
       return { items: top.items, employees: top.employees, branches: top.branches };
     }
+    /* اشتراك فرع إضافي (599) مش باقة كاملة: حدوده بتتحدد من الباقة الأساسية اللي معاه،
+       ومش بيتخزن محليًا — فبنقول كده صريح بدل ما نعرض أصفار غلط. */
+    if (st.plan === 'branch') return { items: 0, employees: 0, branches: 0, addon: true };
     var t = tierOf(st);
-    return t ? { items: t.items, employees: t.employees, branches: t.branches } : { items: 0, employees: 0, branches: 0 };
+    return t ? { items: t.items, employees: t.employees, branches: t.branches } : { items: 0, employees: 0, branches: 0, unknown: true };
   }
 
   /* ===== العدّ الفعلي: كل رقم بيتقرأ من المخزن اللي الشاشة بتاعته بتكتب فيه ===== */
@@ -239,11 +243,15 @@
       '<div class="panel-head"><h2>حدود الاستخدام الفعلية</h2><div class="spacer"></div>' +
       (act ? '<span class="chip">النشاط: ' + esc(act) + '</span>' : '') +
       '<span class="chip gold">من بياناتك دلوقتي</span></div>' +
-      '<div class="qp-grid">' +
-      rowHtml('الأصناف', u.items, lim.items, u.srcItems) +
-      rowHtml('الموظفين', u.employees, lim.employees, u.srcEmp) +
-      rowHtml('الفروع', u.branches, lim.branches, u.srcBr) +
-      '</div>' +
+      (lim.addon
+        ? '<div style="padding:14px;font-size:13px;line-height:1.9;color:var(--text-2)">الاشتراك الحالي اشتراك <b>فرع إضافي</b> — حدوده بتتحدد من باقتك الأساسية، ومش متخزنة على الجهاز. افتح شاشة «الاشتراك» تشوف الأيام الباقية، وباقتك الأساسية من لوحة التاجر.</div>'
+        : (lim.unknown
+          ? '<div style="padding:14px;font-size:13px;line-height:1.9;color:var(--text-2)">حدود الباقة مش معروفة على الجهاز ده — حالة الاشتراك جاية من السيرفر من غير حدود محلية. مش بنعرض أرقام مش متأكدين منها.</div>'
+          : '<div class="qp-grid">' +
+            rowHtml('الأصناف', u.items, lim.items, u.srcItems) +
+            rowHtml('الموظفين', u.employees, lim.employees, u.srcEmp) +
+            rowHtml('الفروع', u.branches, lim.branches, u.srcBr) +
+            '</div>')) +
       '<div class="qp-foot">العدّ بيتقرأ من بيانات المحفوظة على الجهاز في كل مرة تفتح الشاشة' +
       (when ? ' — آخر قراءة ' + esc(when) : '') + '. مفيش رقم ثابت ومفيش رقم متخمّن: لو زوّدت صنف أو موظف أو فرع الرقم بيتغيّر معاه.</div>' +
       '</div>';
@@ -264,36 +272,36 @@
       '</div>';
   }
 
-  /* معاينة الشكل: نفس مكوّنات شاشة الترقية، مطفية ومعلّمة إنها معاينة — مفيش دفع ومفيش أرقام مخترعة */
-  function previewHtml() {
-    var t = TIERS[TIERS.length - 1];
+  /* المسار الشغال: الدفع اليدوي على المحفظة + مفتاح تفعيل من شاشة «الاشتراك».
+     مفيش أرقام مخترعة ومفيش طرق دفع مش موجودة في الكود. */
+  function howToHtml() {
     return '<div class="qp-prev">' +
-      '<div class="qp-prev-head"><span class="qp-prev-tag">معاينة الشكل</span>' +
-      '<span class="qp-prev-note">كده هتبان شاشة الترقية لما الدفع يتوصل — كل حاجة هنا مطفية ومش بتعمل حاجة</span></div>' +
+      '<div class="qp-prev-head"><span class="qp-prev-tag">إزاي تشترك</span>' +
+      '<span class="qp-prev-note">الدفع يدوي على المحفظة، ومفتاح التفعيل بيتحقق على السيرفر</span></div>' +
       '<div class="qp-prev-body">' +
-      '<div class="qp-prev-row"><span>الباقة</span><b>' + t.name + ' — ' + fx(t.price) + ' ج / شهر</b></div>' +
-      '<div class="qp-prev-row"><span>طريقة الدفع</span><b>فودافون كاش · إنستاباي · بطاقة</b></div>' +
-      '<div class="qp-prev-row"><span>بعد الدفع</span><b>مفتاح تفعيل بيتحفظ على الجهاز + وصل</b></div>' +
-      '<div class="qp-prev-actions"><button class="btn primary" type="button" disabled aria-disabled="true">ادفع وفعّل — قريب</button>' +
-      '<span class="qp-prev-hint">الزرار مقفول لحد ما الدفع يشتغل</span></div>' +
+      '<div class="qp-prev-row"><span>١</span><b>اختار الباقة من شاشة «الاشتراك»</b></div>' +
+      '<div class="qp-prev-row"><span>٢</span><b>حوّل المبلغ على رقم المحفظة اللي في الشاشة، وابعت الإيصال على واتساب</b></div>' +
+      '<div class="qp-prev-row"><span>٣</span><b>هيوصلك مفتاح تفعيل — اكتبه في الشاشة وبيتحقق على السيرفر مرة واحدة</b></div>' +
+      '<div class="qp-prev-actions"><button class="btn primary" type="button" data-plans-act="sub">افتح شاشة الاشتراك</button>' +
+      '<span class="qp-prev-hint">مفيش خصم تلقائي من أي بطاقة، والاشتراك مش بيتجدد لوحده</span></div>' +
       '</div></div>';
   }
 
   function upgradeHtml(st) {
     var fam = !!(st && (st.family || st.plan === 'family'));
     return '<div class="panel">' +
-      '<div class="panel-head"><h2>الترقية</h2><div class="spacer"></div><span class="chip">الدفع على السيرفر</span></div>' +
+      '<div class="panel-head"><h2>الترقية</h2><div class="spacer"></div><span class="chip">الدفع على المحفظة + مفتاح تفعيل</span></div>' +
       '<div class="qp-up">' +
       '<div class="qp-up-txt">' + (fam
         ? 'النسخة دي مفعّلة دايمًا، فمش محتاجة ترقية. الباقات اللي تحت للمرجع بس.'
-        : 'الترقية بتفتح حدود أعلى على نفس بياناتك، ومفيش أي حاجة بتتمسح. الدفع على السيرفر ولسه مش متوصل في النسخة دي، فالزرار مكتوب عليه «قريب».') +
+        : 'الترقية بتفتح حدود أعلى على نفس بياناتك، ومفيش أي حاجة بتتمسح. الدفع يدوي على المحفظة من شاشة «الاشتراك»، وبعد التحويل بتاخد مفتاح تفعيل بيتحقق على السيرفر.') +
       '</div>' +
-      '<button class="btn primary" type="button" data-plans-act="up">ترقية الباقة — قريب</button>' +
+      '<button class="btn primary" type="button" data-plans-act="up">ترقية الباقة</button>' +
       '<button class="btn" type="button" data-plans-act="sub">شاشة الاشتراك</button>' +
       '</div>' +
-      previewHtml() +
+      howToHtml() +
       '<div class="qp-tiers">' + TIERS.map(function (t) { return tierCard(t, st); }).join('') + '</div>' +
-      '<div class="qp-foot">الحدود دي بتاعة كل باقة. لو عندك مفتاح تفعيل، بيفعّل من شاشة الاشتراك على طول، وبياناتك بتفضل زي ما هي.</div>' +
+      '<div class="qp-foot">الحدود دي بتاعة كل باقة. فرع إضافي: ' + fx(BRANCH_PRICE) + ' ج / شهر لكل فرع زيادة. لو عندك مفتاح تفعيل، بيفعّل من شاشة الاشتراك على طول، وبياناتك بتفضل زي ما هي.</div>' +
       '</div>';
   }
 
@@ -301,7 +309,8 @@
     return '<div class="page-head"><div><h1>' + TITLE + '</h1>' +
       '<div class="desc">حالة الاشتراك مش متاحة على الجهاز ده دلوقتي.</div></div></div>' +
       '<div class="panel" style="padding:18px;font-size:13px;line-height:1.95;color:var(--text-2)">' +
-      'الشاشة بتقرا حالة الاشتراك من التطبيق نفسه. جرّب تحديث الصفحة، ولو فضلت كده افتح شاشة «الاشتراك».</div>';
+      'الشاشة بتقرا حالة الاشتراك من التطبيق نفسه. جرّب تحديث الصفحة، ولو فضلت كده افتح شاشة «الاشتراك».' +
+      '<div style="margin-top:12px"><button class="btn primary" type="button" data-plans-act="sub">افتح شاشة الاشتراك</button></div></div>';
   }
 
   function render() {
@@ -318,18 +327,6 @@
       upgradeHtml(st);
   }
 
-  function soon() {
-    var body = '<div style="font-size:13.5px;line-height:2">' +
-      '<div>الترقية هتفتح <b>قريب</b>. الدفع بيتم على السيرفر ولسه مش متوصل في النسخة دي، فمفيش أي دفع بيتحصّل من الشاشة دي.</div>' +
-      '<div style="margin-top:10px">لو عندك مفتاح تفعيل، تقدر تفعّله من شاشة الاشتراك على طول — بياناتك كلها بتفضل زي ما هي.</div></div>';
-    if (window.QUI && window.QUI.modal) {
-      window.QUI.modal({
-        title: 'الترقية — قريب', body: body, okText: 'شاشة الاشتراك', cancelText: 'تمام',
-        onOk: function () { try { window.QShell.go('subscription'); } catch (e) {} }
-      });
-    } else toast('الترقية هتفتح قريب');
-  }
-
   function wire() {
     if (wire.done) return;
     wire.done = true;
@@ -339,7 +336,7 @@
       ev.preventDefault();
       ev.stopPropagation();
       var act = b.getAttribute('data-plans-act');
-      if (act === 'up') { soon(); return; }
+      if (act === 'up') { try { window.QShell.go('subscription'); } catch (e) {} return; }
       if (act === 'sub') { try { window.QShell.go('subscription'); } catch (e) {} }
       if (act === 'pick') {
         var key = b.getAttribute('data-plan');

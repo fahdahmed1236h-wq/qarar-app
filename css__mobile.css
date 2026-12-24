@@ -360,3 +360,10 @@ td,th,.panel,.kpi,.chip,.tag,.btn,.nav-item,.qm-note,.qdate-hint,label,.fl{
   .sidebar.open{transform:none}
   #mobMenu{display:grid!important}
 }
+
+/* iOS بيعمل zoom لما الحقل يبقى أقل من 16px — ده كان بيبوّظ الشاشة على الموبايل.
+   المودالات كانت متصلحة، والحقول برّاها لأ (إنشاء الحساب، بحث الكاشير، المصاريف، التحصيل، بحث الفواتير والعملاء). */
+@media (max-width: 900px){
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select, textarea, .input, .search input, .field input, .field select { font-size:16px !important; }
+}

@@ -207,9 +207,10 @@
     var rows = I.needOrder.slice(0, 10).map(function (i, k) {
       if (i.expiring) return (k + 1) + ') ' + i.n + ' — قرب ينتهي — ابيعه الأول: فاضل ' + fmt(i.exp) + ' يوم للصلاحية، المخزون بيكفي ' +
         (i.cover === 999 ? '—' : fmt(i.cover) + ' يوم') + '، ومهلة التوريد ' + fmt(i.lead) + ' يوم. مفيش شراء منه.';
-      return (k + 1) + ') ' + i.n + ' — عندك ' + fmt(i.qty) + ' ' + i.unit + ' (يكفي ' +
-        (i.cover === 999 ? '—' : fmt(i.cover) + ' يوم') + ')، ونقطة إعادة الطلب ' + fmt(i.ropUnits) + ' وحدة (مهلة ' + fmt(i.lead) + ' يوم + 20٪ أمان). اطلب ' +
-        fmt(i.buyQty) + ' ' + i.unit + ' = استهلاك ' + fmt(i.lead + i.safetyDays) + ' يوم (' + fmt(i.daily) + ' في اليوم) ناقص اللي عندك (تكلفة ' + money(i.buyQty * i.cost) + ').';
+      return (k + 1) + ') ' + i.n + ' — هتخلص بعد ' + (i.cover === 999 ? '—' : fmt(i.cover) + ' يوم') +
+        '، والتوريد بياخد ' + fmt(i.lead) + ' يوم (+20٪ أمان). عندك ' + fmt(i.qty) + ' ' + i.unit +
+        '، ونقطة إعادة الطلب ' + fmt(i.ropUnits) + ' وحدة. اطلب ' + fmt(i.buyQty) + ' ' + i.unit +
+        ' = استهلاك ' + fmt(i.lead + i.safetyDays) + ' يوم (' + fmt(i.daily) + ' في اليوم) ناقص اللي عندك (تكلفة ' + money(i.buyQty * i.cost) + ').';
     });
     var cost = I.needOrder.slice(0, 10).filter(function (i) { return !i.expiring; }).reduce(function (a, i) { return a + i.buyQty * i.cost; }, 0);
     var nExp = I.needOrder.filter(function (i) { return i.expiring; }).length;
