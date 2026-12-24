@@ -1329,11 +1329,16 @@
           var amtNum = num(amtV);
           if (hasIdem('supplier', key)) { askAgainS(); return; }
           if (amtNum > dueNow + 0.004) {
+            /* نقول المبلغين بالظبط: قد إيه هيتخصم من المستحق وقد إيه زيادة مقدمة */
+            var duePart = Math.max(0, Math.min(amtNum, dueNow));
+            var extraPart = Math.max(0, Math.round((amtNum - Math.max(0, dueNow)) * 100) / 100);
             var overMsg = dueNow < -0.004
-              ? 'دفعنا للمورد ' + money(Math.abs(dueNow)) + ' أكتر من المستحق (عندنا دفعة مقدمة). الـ' + money(amtNum) +
-                ' هيتضافوا عليها كدفعة مقدمة. تحب تكمل؟'
-              : 'المستحق على المورد ' + money(dueNow) + ' — الـ' + money(amtNum) +
-                ' هيتسجلوا دفعة مقدمة (رصيد له). تحب تكمل؟';
+              ? 'عندنا دفعة مقدمة ' + money(Math.abs(dueNow)) + ' على المورد ده بالفعل — الـ' + money(amtNum) +
+                ' هيتضافوا عليها. تحب تكمل؟'
+              : (duePart > 0.004
+                ? 'المستحق على المورد ' + money(dueNow) + ' — هيتخصم منه ' + money(duePart) +
+                  '، والباقي ' + money(extraPart) + ' دفعة مقدمة (رصيد لك عنده). تحب تكمل؟'
+                : 'مفيش مستحق على المورد — الـ' + money(amtNum) + ' هتتسجل دفعة مقدمة (رصيد لك عنده). تحب تكمل؟');
             askIn(root, overMsg, 'كمّل الدفعة', submitS);
             return;
           }

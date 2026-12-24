@@ -1050,6 +1050,7 @@
   /* أسماء بديلة للبحث: التاجر بيدوّر بالاسم اللي شايفه في الشاشة نفسها أو اللي اتعوّد عليه،
      مش لازم يكتب اسم القايمة حرفيًا. */
   var NAV_ALIAS = {
+    hub: "نظرة عامة الرئيسية الملخص",
     purchasepro: "مشتريات برو مشتريات متقدمة مستحقات الموردين اعمار الديون اوامر شراء استلام بضاعة مرتجعات المشتريات مقارنة الاسعار سجل الاصناف دفعات الموردين",
     purchasing: "دفتر الموردين فواتير الموردين فاتورة مورد اوامر الشراء موردين المستحقات",
     suppliers: "الموردين مورد جديد دفتر الموردين",
@@ -1185,14 +1186,17 @@
     var html;
     if (q) {
       var hits = [];
+      /* مطابقة كلمة-كلمة: «مشتريات برو» كلمتين، كل واحدة بتدور في اسم الشاشة
+         أو مجموعتها أو أسمائها البديلة — مش لازم الاسم كامل حرفيًا. */
+      var qWords = String(q).split(" ").filter(function (w) { return w; });
+      var navHit = function (it, gname) {
+        var hay = navNorm(navLabel(it) + " " + gname + " " + (NAV_ALIAS[it.id] || ""));
+        for (var i = 0; i < qWords.length; i++) { if (hay.indexOf(qWords[i]) < 0) return false; }
+        return qWords.length > 0;
+      };
       vis.forEach(function (t) {
         t.items.forEach(function (it) {
-          if (
-            navNorm(navLabel(it)).indexOf(q) > -1 ||
-            navNorm(NAV_ALIAS[it.id] || "").indexOf(q) > -1 ||
-            navNorm(t.g).indexOf(q) > -1
-          )
-            hits.push({ g: t.g, it: it });
+          if (navHit(it, t.g)) hits.push({ g: t.g, it: it });
         });
       });
       html = hits.length
