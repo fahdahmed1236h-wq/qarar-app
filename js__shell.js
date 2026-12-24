@@ -1305,6 +1305,30 @@
       .trim()
       .toLowerCase();
   }
+  /* أسماء بديلة لبحث القائمة (من a38): التاجر بيدوّر بالاسم اللي شايفه
+     في الشاشة نفسها أو اللي اتعوّد عليه، مش لازم اسم القايمة حرفيًا. */
+  var NAV_ALIAS = {
+    hub: "نظرة عامة الرئيسية الملخص",
+    purchasepro: "مشتريات برو مشتريات متقدمة مستحقات الموردين اعمار الديون اوامر شراء استلام بضاعة مرتجعات المشتريات مقارنة الاسعار سجل الاصناف دفعات الموردين",
+    purchasing: "دفتر الموردين فواتير الموردين فاتورة مورد اوامر الشراء موردين المستحقات",
+    suppliers: "الموردين مورد جديد دفتر الموردين",
+    customers: "العملاء والموردين العملاء عميل جديد",
+    cashbox: "الخزنة الدرج حركة الخزنة",
+    "items-pro": "الاصناف صنف جديد المخزون الاسعار",
+    "stock-pro": "المخزون الكميات نواقص",
+    expenses: "المصاريف مصروف",
+    invoices: "الفواتير فاتورة بيع",
+    "payments-pro": "التحصيل المدفوعات",
+    "reports-center": "مركز التقارير التقارير",
+    "owner-dash": "لوحة المالك الاداء",
+    subscription: "الاشتراك الباقة الدفع",
+    security: "الامان الصلاحيات",
+    settings: "الاعدادات الضبط",
+    assistant: "المساعد الذكي",
+    analytics: "التحليلات",
+    "tax-pro": "الضرايب الضريبة",
+    "branches-pro": "الفروع فرع"
+  };
   function navClosedGet() {
     try {
       var a = JSON.parse(localStorage.getItem(NAVKEY) || "null");
@@ -1393,7 +1417,7 @@
       var qtoks = q.split(" ").filter(Boolean);
       vis.forEach(function (t) {
         t.items.forEach(function (it) {
-          var hay = navNorm(navLabel(it) + " " + (it.aliases || []).join(" ") + " " + t.g);
+          var hay = navNorm(navLabel(it) + " " + (it.aliases || []).join(" ") + " " + (NAV_ALIAS[it.id] || "") + " " + t.g);
           if (qtoks.every(function (tk) { return hay.indexOf(tk) > -1; }))
             hits.push({ g: t.g, it: it });
         });

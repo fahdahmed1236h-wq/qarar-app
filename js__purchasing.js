@@ -158,6 +158,62 @@
 
   /* ================= الحسابات ================= */
   function sup(p, id) { return p.suppliers.filter(function (x) { return x.id === id; })[0] || null; }
+  /* قايمة موردي الدفتر + موردي ملف العملاء والموردين (من a38، مكيّفة):
+     المورد اللي اتعمل من CRM لازم يبان هنا بنفس الرقم الموحّد،
+     مش صفر ولا مختفي. الافتتاحي المعروض من ملف CRM، ودفتر المشتريات
+     التاريخي ما بيجمعش عليه (تحذير المطابقة في حوار الدفع زي ما هو). */
+  function supList(p) {
+    p = p || load();
+    var out = p.suppliers.map(function (s) {
+      return { id: s.id, name: s.name, lead: s.lead, creditDays: s.creditDays,
+        opening: num(s.opening), displayOpening: num(s.opening), phone: s.phone || '', inBook: true, hasCrm: false };
+    });
+    var byId = {}, byName = {};
+    out.forEach(function (s) { byId[String(s.id)] = s; var nm = String(s.name || '').trim(); if (nm) byName[nm] = s; });
+    try {
+      var cs = (window.QCRM && window.QCRM.suppliers) ? (window.QCRM.suppliers({}) || []) : [];
+      cs.forEach(function (x) {
+        var nm = String(x.name || '').trim();
+        if (!nm) return;
+        var hit = byId[String(x.id)] || byName[nm];
+        if (hit) {
+          hit.hasCrm = true;
+          if (!hit.displayOpening && num(x.opening)) hit.displayOpening = num(x.opening);
+          return;
+        }
+        var row = { id: x.id, name: nm, lead: num(x.leadDays), creditDays: 30,
+          opening: 0, displayOpening: num(x.opening), phone: String(x.phone || ''), inBook: false, hasCrm: true };
+        out.push(row); byId[String(x.id)] = row; byName[nm] = row;
+      });
+    } catch (eSL) {}
+    return out;
+  }
+  /* أرقام الصف: موحّدة من reconcile لو للمورد ملف CRM، وإلا حساب الدفتر التاريخي */
+  function unifiedRow(p, s) {
+    try {
+      if (window.QCRM && window.QCRM.supplierReconcile) {
+        var rec = window.QCRM.supplierReconcile(s.id);
+        if (rec) return { due: Math.max(0, num(rec.unifiedNet)), advance: Math.max(0, num(rec.advance)) };
+      }
+    } catch (eUR) {}
+    return { due: debtOf(p, s.id), advance: advanceOf(p, s.id) };
+  }
+  /* تسجيل مورد جاي من شاشة تانية في الدفتر بنفس الرقم وافتتاحي صفر:
+     الافتتاحي الحقيقي في ملف CRM وبيتعرض موحّد، فما يتحسبش مرتين
+     ولا يبان كفاتورة تاريخية في تحذير المطابقة. */
+  function ensureSupplier(o) {
+    o = o || {};
+    var id = String(o.id || '').trim();
+    if (!id) return { ok: false, msg: 'رقم المورد مطلوب' };
+    var p = load(), s = sup(p, id);
+    if (!s) {
+      s = { id: id, name: String(o.name || '').trim(), lead: num(o.lead),
+        creditDays: num(o.creditDays) || 30, opening: 0, phone: String(o.phone || '') };
+      p.suppliers.push(s);
+    } else if (o.name) s.name = String(o.name).trim();
+    save(p);
+    return { ok: true, supplier: s };
+  }
   function poOf(p, id) { return p.pos.filter(function (x) { return x.id === id; })[0] || null; }
   function invOf(p, id) { return p.invoices.filter(function (x) { return x.id === id; })[0] || null; }
 
@@ -209,8 +265,8 @@
       advance: Math.round(Math.max(0, num(amt) - settled) * 100) / 100 };
   }
   function netOf(p, sid) { return debtOf(p, sid) - advanceOf(p, sid); }
-  function totalPayable(p) { return p.suppliers.reduce(function (a, s) { return a + debtOf(p, s.id); }, 0); }
-  function totalAdvances(p) { return p.suppliers.reduce(function (a, s) { return a + advanceOf(p, s.id); }, 0); }
+  function totalPayable(p) { p = p || load(); return Math.round(supList(p).reduce(function (a, s) { return a + unifiedRow(p, s).due; }, 0) * 100) / 100; }
+  function totalAdvances(p) { p = p || load(); return Math.round(supList(p).reduce(function (a, s) { return a + unifiedRow(p, s).advance; }, 0) * 100) / 100; }
 
   function aging(p) {
     var b = { 'مستحق': 0, '1-30': 0, '31-60': 0, '61+': 0 }, now = today();
@@ -569,7 +625,13 @@
         dueSettled: prevPay.dueSettled != null ? num(prevPay.dueSettled) : prevAlloc,
         advance: advanceOfDoc(prevPay), msg: 'الدفعة دي مسجلة قبل كده' };
     }
-    if (!sup(p, sid)) return { ok: false, msg: 'المورد مش موجود' };
+    if (!sup(p, sid)) {
+      var cs2 = null;
+      try { cs2 = window.QCRM && window.QCRM.supplier ? window.QCRM.supplier(sid) : null; } catch (ePS) {}
+      if (!cs2) return { ok: false, msg: 'المورد مش موجود' };
+      ensureSupplier({ id: sid, name: cs2.name, lead: cs2.leadDays });
+      p = load();
+    }
     if (!(amt > 0)) return { ok: false, msg: 'المبلغ لازم يكون أكبر من صفر' };
     var allocations = [];
     if (allocs == null) {
@@ -1008,16 +1070,17 @@
         '<td style="white-space:nowrap;width:1%">' + acts + '</td></tr>';
     }).join('') || '<tr><td colspan="5" style="padding:16px;color:var(--text-2)">مفيش أوامر شراء.</td></tr>';
 
-    var supRows = p.suppliers.map(function (s) {
-      var d = debtOf(p, s.id), a = advanceOf(p, s.id);
+    var supAll = supList(p);
+    var supRows = supAll.map(function (s) {
+      var u = unifiedRow(p, s), d = u.due, a = u.advance;
       return '<tr><td><b>' + esc(s.name) + '</b></td><td style="white-space:nowrap"><span class="num">' + fmt(s.creditDays) + '</span> يوم</td>' +
-        '<td class="num">' + money(s.opening) + '</td>' +
+        '<td class="num">' + money(s.displayOpening) + '</td>' +
         '<td class="num" style="color:' + (d > 0 ? 'var(--danger-text)' : 'var(--text-2)') + '">' + money(d) + '</td>' +
         '<td class="num" style="color:' + (a > 0 ? 'var(--success-text)' : 'var(--text-3)') + '">' + money(a) + '</td>' +
         '<td class="num" style="font-weight:700">' + money(d - a) + '</td>' +
-        '<td style="white-space:nowrap"><button class="btn sm" data-stmt="' + esc(s.id) + '">كشف حساب</button> ' +
-        '<button class="btn sm" data-pay="' + esc(s.id) + '">دفعة</button> ' +
-        '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">مرتجع</button></td></tr>';
+        '<td style="white-space:nowrap"><button class="btn sm" ' + (s.hasCrm ? 'data-stmt-crm' : 'data-stmt') + '="' + esc(s.id) + '">كشف حساب</button> ' +
+        '<button class="btn sm" data-pay="' + esc(s.id) + '">دفعة</button>' +
+        (s.inBook ? ' <button class="btn sm ghost" data-ret="' + esc(s.id) + '">مرتجع</button>' : '') + '</td></tr>';
     }).join('') || '<tr><td colspan="7" style="padding:16px;color:var(--text-2)">مفيش موردين.</td></tr>';
 
     var invRows = p.invoices.slice().sort(function (a, b) { return String(b.issued).localeCompare(String(a.issued)); }).slice(0, 12).map(function (x) {
@@ -1031,7 +1094,7 @@
         '<td style="width:1%;white-space:nowrap">' + (x.cancelled ? '' : '<button class="btn sm ghost" data-cancel="invoice:' + esc(x.id) + '">إلغاء</button>') + '</td></tr>';
     }).join('') || '<tr><td colspan="6" style="padding:16px;color:var(--text-2)">مفيش فواتير.</td></tr>';
 
-    var opts = p.suppliers.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('');
+    var opts = supAll.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('');
     var agRows = Object.keys(ag).map(function (k) {
       var tone = k === '61+' ? 'var(--danger-text)' : (k === 'مستحق' ? 'var(--text-2)' : 'var(--text)');
       return '<tr><td style="color:var(--text-2)">' + esc(k) + '</td><td class="num" style="color:' + tone + '">' + money(ag[k]) + '</td></tr>';
@@ -1039,9 +1102,9 @@
 
     return head('دفتر الموردين', 'أمر شراء ← استلام (كامل أو جزئي) ← فاتورة ← دفتر حركة لكل مورد. الأعمار بتتحسب من الاستحقاق، والاستحقاق تاريخ الفاتورة زائد مدة الائتمان.',
       '',
-      '<span class="chip">' + fmt(p.suppliers.length) + ' مورد</span><span class="chip">' + fmt(p.pos.length) + ' أمر</span>') +
+      '<span class="chip">' + fmt(supAll.length) + ' مورد</span><span class="chip">' + fmt(p.pos.length) + ' أمر</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
-      kpi('مستحق للموردين', money(tot), 'الفواتير المفتوحة والأرصدة الافتتاحية', 'red') +
+      kpi('مستحق للموردين', money(tot), 'موحّد مع ملف المورد ومشتريات برو — بلا جمع تاريخي مزدوج', 'red') +
       kpi('دفعات مقدمة عند الموردين', money(adv), 'حق لك — مش دين عليك', 'green') +
       kpi('مستحق خلال 7 أيام', money(soon), 'فواتير استحقاقها قريب', 'gold') +
       kpi('متأخر 61+ يوم', money(ag['61+'] || 0), 'أقدم من شهرين', (ag['61+'] ? 'red' : 'green')) + '</div>' +
@@ -1231,7 +1294,14 @@
   }
 
   function payModal(sid) {
-    var p = load(), s = sup(p, sid); if (!s) return;
+    var p = load(), s = sup(p, sid);
+    if (!s) { /* مورد CRM قديم مش في الدفتر: نسجّله بافتتاحي صفر ونكمل */
+      var cs = null;
+      try { cs = window.QCRM && window.QCRM.supplier ? window.QCRM.supplier(sid) : null; } catch (ePM) {}
+      if (!cs) return;
+      ensureSupplier({ id: sid, name: cs.name, lead: cs.leadDays });
+      p = load(); s = sup(p, sid); if (!s) return;
+    }
     var dueUnified = unifiedDueOf(sid);
     var parallelWarn = '';
     try {
@@ -1402,6 +1472,12 @@
     document.querySelectorAll('[data-stmt]').forEach(function (b) {
       b.onclick = function () { st.supplier = this.getAttribute('data-stmt'); window.__qarar2.go('purchasing'); };
     });
+    document.querySelectorAll('[data-stmt-crm]').forEach(function (b) {
+      b.onclick = function () {
+        var sid = this.getAttribute('data-stmt-crm');
+        if (window.QCRM && window.QCRM.openSupplier) window.QCRM.openSupplier(sid);
+      };
+    });
     document.querySelectorAll('[data-cancel]').forEach(function (b) {
       b.onclick = function () { var v = this.getAttribute('data-cancel').split(':'); cancelModal(v[0], v[1]); };
     });
@@ -1446,7 +1522,7 @@
   }
 
   window.QPurchasing = {
-    render: view, bind: bind, load: load, save: save, addSupplier: addSupplier, createPO: createPO,
+    render: view, bind: bind, load: load, save: save, addSupplier: addSupplier, ensureSupplier: ensureSupplier, supList: supList, createPO: createPO,
     receive: receive, postInvoice: postInvoice, paySupplier: paySupplier, returnGoods: returnGoods, cancelDoc: cancelDoc,
     pendingStockDocs: pendingStockDocs, resumePendingStockDoc: resumePendingStockDoc,
     debtOf: debtOf, advanceOf: advanceOf, netOf: netOf, unifiedDueOf: unifiedDueOf, splitOf: splitOf, totalPayable: totalPayable, totalAdvances: totalAdvances,

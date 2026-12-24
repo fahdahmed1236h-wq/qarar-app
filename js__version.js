@@ -1,2 +1,2 @@
 /* QARAR 2 - معرّف البناء. بيتكتب وقت البناء ومحدش بيعدّله من المتصفح. */
-window.QBUILD = { id: 'beta-20261224-a31g', at: '2026-12-24T17:45:00+02:00', channel: 'beta', base: 'a31-98e880355e' };
+window.QBUILD = { id: 'beta-20261224-a31h-merge-a38', at: '2026-12-24T17:53:00+02:00', channel: 'beta', base: 'a38-6316c905+a31g-91662b9' };

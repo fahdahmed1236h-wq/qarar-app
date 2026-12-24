@@ -40,7 +40,7 @@
     },
     reports: {
       css: [],
-      js: ['js__reports-center.js?v=beta-20261224-a31g'],
+      js: ['js__reports-center.js?v=beta-20261224-a31h-merge-a38'],
       globals: ['QReportsCenter'],
       routes: [
         { id: 'reports-center', label: 'مركز التقارير', group: 'القرار', icon: 'analytics', perm: 'export' }
@@ -55,10 +55,10 @@
     dios: {
       css: [],
       js: [
-        'js__decision.js?v=beta-20261224-a31g',
-        'js__solver-client.js?v=beta-20261224-a31g',
-        'js__ops-plan.js?v=beta-20261224-a31g',
-        'js__brainmath.js?v=beta-20261224-a31g'
+        'js__decision.js?v=beta-20261224-a31h-merge-a38',
+        'js__solver-client.js?v=beta-20261224-a31h-merge-a38',
+        'js__ops-plan.js?v=beta-20261224-a31h-merge-a38',
+        'js__brainmath.js?v=beta-20261224-a31h-merge-a38'
       ],
       globals: ['QDecision', 'QSolver', 'QOpsPlan', 'QBrainMath'],
       routes: [
@@ -67,7 +67,7 @@
     },
     devices: {
       css: [],
-      js: ['js__devices.js?v=beta-20261224-a31g'],
+      js: ['js__devices.js?v=beta-20261224-a31h-merge-a38'],
       globals: ['QDevices'],
       routes: [
         { id: 'dv', label: 'استلام جهاز', group: 'شاشات نشاطك', icon: 'orders', static: true },
@@ -78,7 +78,7 @@
     },
     mydata: {
       css: [],
-      js: ['js__mydata.js?v=beta-20261224-a31g'],
+      js: ['js__mydata.js?v=beta-20261224-a31h-merge-a38'],
       globals: ['QMyData'],
       routes: [
         { id: 'mydata', label: 'بياناتي', group: 'إعدادات المحل', icon: 'settings', perm: 'export', static: true }
@@ -86,7 +86,7 @@
     },
     tax: {
       css: [],
-      js: ['js__tax-pro.js?v=beta-20261224-a31g'],
+      js: ['js__tax-pro.js?v=beta-20261224-a31h-merge-a38'],
       globals: ['QTaxPro'],
       routes: [
         { id: 'tax-pro', label: 'الضرائب — ض.ق.م', aliases: ['الضرائب'], group: 'الفلوس', icon: 'money', perm: 'sensitive' }
@@ -94,7 +94,7 @@
     },
     owner: {
       css: [],
-      js: ['js__owner-dash.js?v=beta-20261224-a31g'],
+      js: ['js__owner-dash.js?v=beta-20261224-a31h-merge-a38'],
       globals: ['QOwnerDash'],
       routes: [
         { id: 'owner-dash', label: 'لوحة المالك', group: 'لوحة المالك', icon: 'hub', perm: 'sensitive' }
@@ -102,7 +102,7 @@
     },
     loyalty: {
       css: [],
-      js: ['js__loyalty.js?v=beta-20261224-a31g'],
+      js: ['js__loyalty.js?v=beta-20261224-a31h-merge-a38'],
       globals: ['QLoyalty'],
       routes: [
         { id: 'loyalty', label: 'برنامج الولاء', group: 'الناس', icon: 'customers' }
@@ -110,7 +110,7 @@
     },
     branches: {
       css: [],
-      js: ['js__branches-pro.js?v=beta-20261224-a31g'],
+      js: ['js__branches-pro.js?v=beta-20261224-a31h-merge-a38'],
       globals: ['QBranchesPro'],
       routes: [
         { id: 'branches-pro', label: 'الفروع برو', aliases: ['الفروع'], group: 'إعدادات المحل', icon: 'projects', perm: 'sensitive' }
@@ -118,7 +118,7 @@
     },
     payroll: {
       css: [],
-      js: ['js__payroll-pro.js?v=beta-20261224-a31g'],
+      js: ['js__payroll-pro.js?v=beta-20261224-a31h-merge-a38'],
       globals: ['QPayPro2'],
       routes: [
         { id: 'payroll-pro', label: 'مسير الرواتب', aliases: ['الرواتب', 'المرتبات'], group: 'الفلوس', icon: 'money', perm: 'payroll' }
@@ -129,8 +129,8 @@
     bills: {
       css: [],
       js: [
-        'js__recurring.js?v=beta-20261224-a31g',
-        'js__notify-pro.js?v=beta-20261224-a31g'
+        'js__recurring.js?v=beta-20261224-a31h-merge-a38',
+        'js__notify-pro.js?v=beta-20261224-a31h-merge-a38'
       ],
       globals: ['QRecurring', 'QNotifyPro'],
       routes: [

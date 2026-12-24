@@ -798,6 +798,12 @@
     D2.suppliers = list;
     var docOk = docSave(D2);
     if (!commit(d)) return { ok: false, msg: SAVE_FAIL };
+    /* نفس المورد لازم يبقى في دفتر الموردين بنفس الرقم (من a38):
+       افتتاحي الدفتر صفر لأن الافتتاحي الحقيقي هنا وبيتعرض موحّد. */
+    try {
+      if (window.QPurchasing && window.QPurchasing.ensureSupplier)
+        window.QPurchasing.ensureSupplier({ id: id, name: name, lead: lead, creditDays: 30 });
+    } catch (eES) {}
     audit('ملف مورد: ' + name + ' — حفظ', id);
     return { ok: true, id: id, docSynced: docOk, warn: docOk ? '' : 'الملف اتحفظ، بس المستند الأساسي مااتحفظش' };
   }

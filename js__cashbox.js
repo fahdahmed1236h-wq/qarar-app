@@ -613,6 +613,12 @@
 
   function view() {
     var p = load(), bal = balance(p), bankBal = bank(p), T = byType(p), S = salesToday();
+    /* دفعات اتحوّلت من البنك قبل ما يتسجل رصيده = رقم سالب مربك (من a38).
+       بنقول للتاجر يعمل إيه بدل ما نعرض رقم مش حقيقي. */
+    var bankWarn = bankBal < -0.004;
+    var bankOpeningExists = p.moves.some(function (m) {
+      return m.type === 'رصيد افتتاحي' && (m.account || 'درج') === 'بنك';
+    });
     var open = p.shifts.filter(function (x) { return !x.closed; })[0];
     var mv = dayMoves(p).slice(0, 12);
     /* تحصيل آجل النهارده بمصدره وحسابه: كاش الدرج لوحده، والمحفظة/
@@ -675,7 +681,9 @@
       '<button class="btn" data-go="money">الفلوس</button>', '<span class="chip">' + esc(today()) + '</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
       kpi('رصيد الدرج', money(bal), 'من ' + fmt(p.moves.length) + ' حركة مسجلة', 'gold') +
-      kpi('رصيد البنك', money(bankBal), 'تحويل/كارت — حساب منفصل، مش في تقفيل الوردية', 'blue') +
+      kpi('رصيد البنك', bankWarn ? 'مش متسجل' : money(bankBal),
+        bankWarn ? 'البنك مش عليه رصيد — سجّل رصيد افتتاحي أو إيداع' : 'تحويل/كارت — حساب منفصل، مش في تقفيل الوردية',
+        bankWarn ? 'orange' : 'blue') +
       kpi('رصيد المحفظة', money(wallet(p)), 'فودافون كاش/محفظة — منفصل عن الدرج', 'blue') +
       kpi('مبيعات كاش النهارده', money(T['مبيعات كاش'] || S.cash || 0), S.ok ? 'من طلبات اليوم' : '—', 'blue') +
       kpi('مصروفات النهارده', money((T['مصروف'] || 0) - (T['عكس مصروف'] || 0)),
@@ -685,6 +693,11 @@
       kpi('تحصيل آجل النهارده', money(T['تحصيل آجل'] || 0),
         'درج ' + money(creditByAcct['درج']) + ' · محفظة ' + money(creditByAcct['محفظة']) +
         ' · بنك ' + money(creditByAcct['بنك']) + ' — من حركات الخزنة المسجلة النهارده', 'green') + '</div>' +
+      (bankWarn ? '<div class="panel" style="margin-top:12px"><div style="padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+        '<div style="flex:1;min-width:200px;font-size:13px;color:var(--text-2)"><b style="color:var(--text)">البنك مش عليه رصيد.</b> ' +
+        'فيه دفعات اتحوّلت من البنك قبل ما تسجّل رصيده، فالرقم مش حقيقي. ' +
+        (bankOpeningExists ? 'سجّل إيداع مالك على حساب البنك بالمبلغ اللي يغطي الفرق.' : 'سجّل رصيد افتتاحي أو إيداع مرة واحدة.') + '</div>' +
+        '<button class="btn primary" id="cbBankFix" data-bank-opening="' + (bankOpeningExists ? '1' : '0') + '">سجّل رصيد البنك</button></div></div>' : '') +
       codPanel() +
       '<div style="display:grid;grid-template-columns:1fr 1.15fr;gap:14px;margin-top:16px;align-items:start">' +
       '<div class="panel"><div class="panel-head"><h2>مصاريف الشهر الثابتة</h2><div class="spacer"></div><span class="chip">من بيانات المحل</span></div>' +
@@ -760,6 +773,16 @@
       if (!r.ok && !r.posted) { showAfter('cbFixedMsg', r.msg); return; }
       window.__qarar2.go('cashbox');
       if (!r.ok) showAfter('cbFixedMsg', r.msg);
+    };
+    var BF = $('cbBankFix');
+    if (BF) BF.onclick = function () {
+      var A2 = $('cbAccount'), T2 = $('cbType'), M2 = $('cbAmount');
+      if (A2) A2.value = 'بنك';
+      /* لو فيه رصيد افتتاحي بنكي أصلًا، الإيداع هو الطريق — الافتتاحي التاني بيترفض */
+      if (T2) { T2.value = BF.getAttribute && BF.getAttribute('data-bank-opening') === '1' ? 'إيداع مالك' : 'رصيد افتتاحي'; if (T2.onchange) T2.onchange(); }
+      if (M2) { M2.value = ''; M2.focus(); }
+      var msg = $('cbMsg');
+      if (msg) msg.textContent = 'اكتب رصيد البنك الحقيقي في «المبلغ» واضغط «سجّل الحركة».';
     };
     var A = $('cbAdd');
     if (A) A.onclick = function () {
