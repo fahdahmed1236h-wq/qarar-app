@@ -33,6 +33,12 @@
 /* اليوم بتوقيت الجهاز — مش UTC. عميل بيبيع 12:30 بالليل لازم يتحسب على نفس اليوم اللي هو شايفه */
 (function () {
   window.QDay = {
+    /* يوم محلي من أي توقيت: ISO مخزّن UTC، فـ slice(0,10) بيغلط بعد نص الليل */
+    local: function (ts) {
+      var d = ts ? new Date(ts) : new Date();
+      if (isNaN(d.getTime())) return String(ts == null ? '' : ts).slice(0, 10);
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    },
     iso: function (d) {
       var x = d ? new Date(d) : new Date();
       if (!isFinite(x.getTime())) x = new Date();
