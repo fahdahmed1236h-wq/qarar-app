@@ -40,10 +40,102 @@
     },
     reports: {
       css: [],
-      js: ['js__reports-center.js?v=beta-20261224-a31f'],
+      js: ['js__reports-center.js?v=beta-20261224-a31g'],
       globals: ['QReportsCenter'],
       routes: [
         { id: 'reports-center', label: 'مركز التقارير', group: 'القرار', icon: 'analytics', perm: 'export' }
+      ]
+    },
+    /* a31g: DIOS/العقل الذكي أتقل وحدة (قرار+solver+ops-plan+brainmath)
+       ومش لازمة للرئيسية/الكاشير. route ثابت في الشل (brain) فالـplaceholder
+       بييجي من placeholderFor قبل الرندر الثابت، وبعد التحميل الشل بيرندر
+       QBrainMath.view زي ما كان. الاستخدامات الاختيارية بره الشاشة
+       (specialty solverPreview واستيراد data-io) بتطلب تحميل المجموعة
+       صراحة بدل ما ترجع «غير متاح». */
+    dios: {
+      css: [],
+      js: [
+        'js__decision.js?v=beta-20261224-a31g',
+        'js__solver-client.js?v=beta-20261224-a31g',
+        'js__ops-plan.js?v=beta-20261224-a31g',
+        'js__brainmath.js?v=beta-20261224-a31g'
+      ],
+      globals: ['QDecision', 'QSolver', 'QOpsPlan', 'QBrainMath'],
+      routes: [
+        { id: 'brain', label: 'العقل الذكي', aliases: ['قرار شراء', 'DIOS', 'خطة الشراء'], group: 'القرار', icon: 'decide', perm: 'sensitive', static: true }
+      ]
+    },
+    devices: {
+      css: [],
+      js: ['js__devices.js?v=beta-20261224-a31g'],
+      globals: ['QDevices'],
+      routes: [
+        { id: 'dv', label: 'استلام جهاز', group: 'شاشات نشاطك', icon: 'orders', static: true },
+        { id: 'dv-board', label: 'تذاكر الإصلاح', group: 'شاشات نشاطك', icon: 'clinic', static: true },
+        { id: 'dv-parts', label: 'القطع والمخزون', group: 'شاشات نشاطك', icon: 'stock', static: true },
+        { id: 'dv-report', label: 'تقارير المحل', group: 'شاشات نشاطك', icon: 'analytics', static: true }
+      ]
+    },
+    mydata: {
+      css: [],
+      js: ['js__mydata.js?v=beta-20261224-a31g'],
+      globals: ['QMyData'],
+      routes: [
+        { id: 'mydata', label: 'بياناتي', group: 'إعدادات المحل', icon: 'settings', perm: 'export', static: true }
+      ]
+    },
+    tax: {
+      css: [],
+      js: ['js__tax-pro.js?v=beta-20261224-a31g'],
+      globals: ['QTaxPro'],
+      routes: [
+        { id: 'tax-pro', label: 'الضرائب — ض.ق.م', aliases: ['الضرائب'], group: 'الفلوس', icon: 'money', perm: 'sensitive' }
+      ]
+    },
+    owner: {
+      css: [],
+      js: ['js__owner-dash.js?v=beta-20261224-a31g'],
+      globals: ['QOwnerDash'],
+      routes: [
+        { id: 'owner-dash', label: 'لوحة المالك', group: 'لوحة المالك', icon: 'hub', perm: 'sensitive' }
+      ]
+    },
+    loyalty: {
+      css: [],
+      js: ['js__loyalty.js?v=beta-20261224-a31g'],
+      globals: ['QLoyalty'],
+      routes: [
+        { id: 'loyalty', label: 'برنامج الولاء', group: 'الناس', icon: 'customers' }
+      ]
+    },
+    branches: {
+      css: [],
+      js: ['js__branches-pro.js?v=beta-20261224-a31g'],
+      globals: ['QBranchesPro'],
+      routes: [
+        { id: 'branches-pro', label: 'الفروع برو', aliases: ['الفروع'], group: 'إعدادات المحل', icon: 'projects', perm: 'sensitive' }
+      ]
+    },
+    payroll: {
+      css: [],
+      js: ['js__payroll-pro.js?v=beta-20261224-a31g'],
+      globals: ['QPayPro2'],
+      routes: [
+        { id: 'payroll-pro', label: 'مسير الرواتب', aliases: ['الرواتب', 'المرتبات'], group: 'الفلوس', icon: 'money', perm: 'payroll' }
+      ]
+    },
+    /* التنبيهات بتقرا الفواتير المتكررة اختياريًا، فالاتنين مجموعة واحدة
+       عشان تنبيهات المتكرر ما تختفيش لو التنبيهات اتفتحت الأول. */
+    bills: {
+      css: [],
+      js: [
+        'js__recurring.js?v=beta-20261224-a31g',
+        'js__notify-pro.js?v=beta-20261224-a31g'
+      ],
+      globals: ['QRecurring', 'QNotifyPro'],
+      routes: [
+        { id: 'recurring', label: 'الفواتير المتكررة', group: 'الفلوس', icon: 'money', perm: 'sensitive' },
+        { id: 'notify-pro', label: 'التنبيهات', group: 'الشغل اليومي', icon: 'analytics' }
       ]
     }
   };
@@ -199,9 +291,10 @@
     Object.keys(GROUPS).forEach(function (name) {
       if (state[name].status === 'loaded') return;
       GROUPS[name].routes.forEach(function (r) {
+        if (r.static) return; /* route ثابت في الشل: placeholderFor بيغطيه */
         if (screens.indexOf(r.id) > -1) return;
         root.QShell.registerScreen(r.id, {
-          label: r.label, group: r.group, icon: r.icon, perm: r.perm || null,
+          label: r.label, aliases: r.aliases || [], group: r.group, icon: r.icon, perm: r.perm || null,
           render: placeholderRender(r.id)
         });
       });
@@ -215,6 +308,11 @@
   function unhideNavItems() {
     if (typeof document === 'undefined') return;
     Object.keys(routeGroup).forEach(function (id) {
+      /* الـroutes الثابتة الخاصة بنشاط (dv/mydata) إظهارها قرار الشل/nav-tidy
+         مش قرارنا؛ بنرجّع بس بنود الـplaceholder ومدخل العقل الذكي. */
+      var grp0 = GROUPS[routeGroup[id]];
+      var def = grp0 && grp0.routes.filter(function (r) { return r.id === id; })[0];
+      if (def && def.static && id !== 'brain') return;
       var items = document.querySelectorAll('#navList [data-go="' + id + '"]');
       Array.prototype.forEach.call(items, function (it) {
         if (it.style.display === 'none') it.style.display = '';
@@ -260,11 +358,27 @@
     return urls;
   }
 
+  /* للـroutes الثابتة في الشل (brain/dv/mydata): الشل بينده هنا قبل
+     الرندر الثابت؛ لو المجموعة لسه ما اتحملتش بنرجع skeleton ونبدأ
+     التحميل، وبعد ما يخلص reopenIfWaiting يعيد فتح نفس الشاشة فتترندر
+     حقيقية. لو اتحملت أو الـroute مش كسول بنرجع null والشل يكمل عادي. */
+  function placeholderFor(id) {
+    var name = routeGroup[id];
+    if (!name) return null;
+    var st = state[name];
+    if (st.status === 'loaded') return null;
+    if (st.status === 'error') return errorHtml(id);
+    loadGroup(name).then(function () { reopenIfWaiting(id); })
+      .catch(function () { reopenIfWaiting(id); });
+    return skeletonHtml(id);
+  }
+
   root.QLazyGroups = {
     groups: GROUPS,
     routes: Object.keys(routeGroup),
     urls: allUrls,
     load: loadGroup,
+    placeholderFor: placeholderFor,
     state: function (name) {
       var st = state[name];
       return st ? { status: st.status, error: st.error, done: Object.keys(st.done) } : null;

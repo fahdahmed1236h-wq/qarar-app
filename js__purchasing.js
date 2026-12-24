@@ -186,10 +186,27 @@
     var s = 0;
     p.payments.forEach(function (pay) {
       if (pay.cancelled || pay.supplierId !== sid) return;
-      var used = (pay.allocations || []).reduce(function (a, x) { return a + num(x.amount); }, 0);
-      s += Math.max(0, num(pay.amount) - used);
+      s += advanceOfDoc(pay);
     });
     return s;
+  }
+  /* المستحق الموحّد (دفتر CRM + مشتريات برو) قبل الدفعة: الدفعة من هنا
+     بتسدده الأول حتى لو مفيش فاتورة مشتريات مفتوحة تتوزع عليها،
+     والزيادة بس مقدمة. من غير ده حوار الدفع كان بيقول «كلها مقدمة»
+     رغم وجود مستحق 150 ودفعة 200. */
+  function unifiedDueOf(sid) {
+    try {
+      if (window.QCRM && window.QCRM.supplierReconcile) {
+        var rec = window.QCRM.supplierReconcile(sid);
+        if (rec) return Math.max(0, num(rec.unifiedNet));
+      }
+    } catch (e) {}
+    return 0;
+  }
+  function splitOf(amt, allocated, dueBefore) {
+    var settled = Math.min(num(amt), Math.max(num(allocated), num(dueBefore)));
+    return { dueSettled: Math.round(settled * 100) / 100,
+      advance: Math.round(Math.max(0, num(amt) - settled) * 100) / 100 };
   }
   function netOf(p, sid) { return debtOf(p, sid) - advanceOf(p, sid); }
   function totalPayable(p) { return p.suppliers.reduce(function (a, s) { return a + debtOf(p, s.id); }, 0); }
@@ -298,6 +315,9 @@
     return { rows: rows, opening: s ? num(s.opening) : 0, closing: bal };
   }
   function advanceOfDoc(y) {
+    /* دفعة جديدة مخزّن تقسيمها الفعلي (سداد مستحق موحّد + مقدمة)؛
+       القديمة بلا تقسيم بتتحسب زي ما كانت: غير الموزع مقدمة. */
+    if (y.advanceSplit != null) return Math.max(0, num(y.advanceSplit));
     var used = (y.allocations || []).reduce(function (a, x) { return a + num(x.amount); }, 0);
     return Math.max(0, num(y.amount) - used);
   }
@@ -546,7 +566,8 @@
         return { ok: false, msg: 'مفتاح العملية ده مستخدم في دفعة لمورد تاني — ابدأ محاولة جديدة' };
       var prevAlloc = (prevPay.allocations || []).reduce(function (a, x) { return a + num(x.amount); }, 0);
       return { ok: true, duplicate: true, payment: prevPay, allocated: prevAlloc,
-        advance: num(prevPay.amount) - prevAlloc, msg: 'الدفعة دي مسجلة قبل كده' };
+        dueSettled: prevPay.dueSettled != null ? num(prevPay.dueSettled) : prevAlloc,
+        advance: advanceOfDoc(prevPay), msg: 'الدفعة دي مسجلة قبل كده' };
     }
     if (!sup(p, sid)) return { ok: false, msg: 'المورد مش موجود' };
     if (!(amt > 0)) return { ok: false, msg: 'المبلغ لازم يكون أكبر من صفر' };
@@ -581,23 +602,30 @@
       }
       if (used > amt + 1e-9) return { ok: false, msg: 'التوزيع ' + money(used) + ' أكبر من قيمة الدفعة ' + money(amt) + ' — الدفعة ماتسجلتش' };
     }
+    var allocated0 = allocations.reduce(function (a, x) { return a + x.amount; }, 0);
+    var split = splitOf(amt, allocated0, unifiedDueOf(sid));
     var _st2 = window.QPeriod ? window.QPeriod.nowStamp() : { iso: new Date().toISOString(), suspect: false };
     var pay = { id: uid('PY'), supplierId: sid, amount: amt, ts: _st2.iso, enteredAt: _st2.iso, clockSuspect: _st2.suspect, method: method || 'كاش', allocations: allocations, cancelled: null, opKey: opKey };
     if (window.QCRM && window.QCRM.supplierPay) {
       var _sup = sup(p, sid);
       var _invNos = allocations.map(function (a) { var iv = invOf(p, a.invoiceId); return iv ? iv.no : ''; }).filter(Boolean).join('، ');
       var posted = window.QCRM.supplierPay({ partyId: sid, name: _sup ? _sup.name : '', amount: amt,
-        method: pay.method, note: 'دفعة مشتريات' + (_invNos ? ' — فاتورة ' + _invNos : ' — دفعة مقدمة'),
+        method: pay.method, note: 'دفعة مشتريات' + (_invNos ? ' — فاتورة ' + _invNos
+          : split.dueSettled > 0.004 ? ' — سداد مستحق ' + money(split.dueSettled) +
+            (split.advance > 0.004 ? ' + مقدمة ' + money(split.advance) : '')
+          : ' — دفعة مقدمة'),
         idemKey: 'purch-' + opKey });
       if (!posted || !posted.ok) return { ok: false, msg: (posted && posted.msg) || 'الخزنة رفضت الحركة — الدفعة ماتسجلتش' };
       pay.crmId = (posted.move && posted.move.id) || '';
       pay.treasury = posted.treasury || '';
       pay.cashTag = (posted.move && posted.move.cashTag) || '';
     }
+    pay.dueSettled = split.dueSettled;
+    pay.advanceSplit = split.advance;
     p.payments.push(pay);
     if (!save(p)) return { ok: false, msg: 'حفظ الدفعة فشل — ماتسجلتش، حاول تاني' };
-    var allocated = allocations.reduce(function (a, x) { return a + x.amount; }, 0);
-    return { ok: true, payment: pay, allocated: allocated, advance: amt - allocated };
+    return { ok: true, payment: pay, allocated: allocated0,
+      dueSettled: split.dueSettled, advance: split.advance };
   }
 
   /* مرتجع بإشعار دائن مربوط بالفاتورة: بيخرج من المخزون وينقص مفتوح الفاتورة
@@ -1204,6 +1232,12 @@
 
   function payModal(sid) {
     var p = load(), s = sup(p, sid); if (!s) return;
+    var dueUnified = unifiedDueOf(sid);
+    var parallelWarn = '';
+    try {
+      var _rec = window.QCRM && window.QCRM.supplierReconcile ? window.QCRM.supplierReconcile(sid) : null;
+      parallelWarn = (_rec && _rec.parallelWarning) || '';
+    } catch (e) {}
     var opKey = uid('OP');
     var invs = p.invoices.filter(function (x) { return x.supplierId === sid && invoiceOpen(p, x) > 0; })
       .sort(function (a, b) { return String(a.due).localeCompare(String(b.due)); });
@@ -1219,19 +1253,30 @@
       body: '<div class="qm-row" style="grid-template-columns:1fr 1fr 1.4fr">' +
         '<div><span class="qm-lbl">قيمة الدفعة</span><input class="input num" id="pyAmt" inputmode="decimal" placeholder="0"></div>' +
         '<div><span class="qm-lbl">طريقة الدفع</span><select class="input" id="pyMethod"><option>كاش</option><option>فودافون كاش</option><option>تحويل بنكي</option><option>شيك</option></select></div>' +
-        '<div><span class="qm-lbl">المستحق الحالي</span><div class="qm-note" style="padding:7px 10px">' + money(debtOf(p, sid)) + ' · دفعة مقدمة موجودة ' + money(advanceOf(p, sid)) + '</div></div></div>' +
+        '<div><span class="qm-lbl">المستحق الحالي</span><div class="qm-note" style="padding:7px 10px">موحّد ' + money(dueUnified) + ' · فواتير مشتريات مفتوحة ' + money(debtOf(p, sid)) + ' · مقدمة موجودة ' + money(advanceOf(p, sid)) + '</div></div></div>' +
+        (parallelWarn ? '<div class="qm-note" style="margin-top:10px">⚠ ' + esc(parallelWarn) + '</div>' : '') +
         '<div style="display:flex;align-items:center;gap:10px;margin:14px 0 8px"><div class="fl" style="margin:0">توزيع الدفعة على الفواتير</div>' +
         '<button class="btn sm ghost" id="pyAuto">وزّع على الأقدم</button></div>' +
         (invs.length ? '<table><thead><tr><th>الفاتورة</th><th>الاستحقاق</th><th>المفتوح</th><th>المخصص</th></tr></thead><tbody>' + rows + '</tbody></table>'
-          : '<div class="qm-note">مفيش فواتير مفتوحة — الدفعة كلها هتتسجل مقدمة عند المورد.</div>') +
+          : dueUnified > 0.004
+            ? '<div class="qm-note">مفيش فواتير مشتريات مفتوحة تتوزع عليها، بس فيه مستحق موحّد ' + money(dueUnified) + ' — الدفعة هتسدده الأول والزيادة بس هتبقى مقدمة.</div>'
+            : '<div class="qm-note">مفيش فواتير مفتوحة ولا مستحق موحّد — الدفعة كلها هتتسجل مقدمة عند المورد.</div>') +
         '<div class="qm-total"><span>مخصص على فواتير</span><b id="pyAlloc">' + money(0) + '</b></div>' +
-        '<div class="qm-total" style="border-top:0;padding-top:2px"><span>الباقي دفعة مقدمة</span><b id="pyAdv">' + money(0) + '</b></div>',
+        '<div class="qm-total" style="border-top:0;padding-top:2px"><span>سداد مستحق</span><b id="pySettled">' + money(0) + '</b></div>' +
+        '<div class="qm-total" style="border-top:0;padding-top:2px"><span>الباقي دفعة مقدمة</span><b id="pyAdv">' + money(0) + '</b></div>' +
+        '<div class="qm-note" id="pySplit" style="margin-top:8px"></div>',
       onMount: function (h) {
         function upd() {
           var amt = num(h.querySelector('#pyAmt').value), used = 0;
           h.querySelectorAll('[data-al]').forEach(function (i) { used += num(i.value); });
+          var sp = splitOf(amt, used, dueUnified);
           h.querySelector('#pyAlloc').textContent = money(used);
-          h.querySelector('#pyAdv').textContent = money(Math.max(0, amt - used));
+          h.querySelector('#pySettled').textContent = money(sp.dueSettled);
+          h.querySelector('#pyAdv').textContent = money(sp.advance);
+          h.querySelector('#pySplit').textContent = amt > 0
+            ? 'تقسيم الدفعة: ' + money(sp.dueSettled) + ' سداد مستحق' +
+              (sp.advance > 0.004 ? ' + ' + money(sp.advance) + ' دفعة مقدمة عند المورد.' : '، ومفيش مقدمة.')
+            : 'اكتب قيمة الدفعة وهيظهر تقسيمها: سداد مستحق الأول، والزيادة بس مقدمة.';
         }
         h.querySelectorAll('[data-al]').forEach(function (i) { i.oninput = upd; });
         h.querySelector('#pyAmt').oninput = upd;
@@ -1404,7 +1449,7 @@
     render: view, bind: bind, load: load, save: save, addSupplier: addSupplier, createPO: createPO,
     receive: receive, postInvoice: postInvoice, paySupplier: paySupplier, returnGoods: returnGoods, cancelDoc: cancelDoc,
     pendingStockDocs: pendingStockDocs, resumePendingStockDoc: resumePendingStockDoc,
-    debtOf: debtOf, advanceOf: advanceOf, netOf: netOf, totalPayable: totalPayable, totalAdvances: totalAdvances,
+    debtOf: debtOf, advanceOf: advanceOf, netOf: netOf, unifiedDueOf: unifiedDueOf, splitOf: splitOf, totalPayable: totalPayable, totalAdvances: totalAdvances,
     aging: aging, ledger: ledger, poLines: poLines, poSummary: poSummary, threeWay: threeWay, invoiceOpen: invoiceOpen,
     supplierBalance: function (p, id) { return netOf(p || load(), id); },
     supplierOpen: function (id, name) { var p = load();

@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = __dirname;
-const BUILD = 'beta-20261224-a31f';
+const BUILD = 'beta-20261224-a31g';
 let pass = 0, fail = 0;
 function ok(cond, label) {
   if (cond) { pass++; console.log('  ok - ' + label); }
@@ -36,15 +36,24 @@ ok(missing.length === 0, 'كل refs الـindex موجودة على القرص' 
 ok(index.includes('js__edition.js'), 'وسم edition موجود (التعديلات المشتركة توصل للعائلة)');
 ok(index.includes('js__manual-pay.js'), 'manual-pay موجود');
 ok(index.includes('js__lazy-groups.js') && index.includes('js__lazy-xlsx.js'), 'lazy groups + lazy xlsx موجودين');
-ok(!/src="js__(account|persist)\.js/.test(index) && /src="js__scope\.js\?v=beta-20261224-a31f"/.test(index), 'account/persist مرفوضان وscope فقط مربوط ببصمة بيتا');
+ok(!/src="js__(account|persist)\.js/.test(index) && /src="js__scope\.js\?v=beta-20261224-a31g"/.test(index), 'account/persist مرفوضان وscope فقط مربوط ببصمة بيتا');
 ok(index.indexOf('js__store.js') < index.indexOf('js__scope.js') && index.indexOf('js__scope.js') < index.indexOf('js__write.js') && index.indexOf('js__scope.js') < index.indexOf('js__security.js'), 'scope بعد store وقبل write/security');
 for (const id of ['bootSplash', 'saveChip', 'spaceChip', 'offChip', 'syncChip', 'authMode']) {
   ok(index.includes('id="' + id + '"'), 'حالة واجهة موجودة: ' + id);
 }
 const bumped = ['js__version.js', 'css__b.css', 'js__plan.js', 'js__nlu.js', 'js__ui.js',
   'js__period.js', 'js__org.js', 'js__advisor.js', 'js__shell.js', 'js__items-pro.js',
-  'js__branches-pro.js', 'js__owner-dash.js', 'manifest.json'];
+  'manifest.json'];
 for (const f of bumped) ok(index.includes(f + '?v=' + BUILD), '?v= بصمة جديدة: ' + f);
+/* a31g: وحدات تقيلة بقت كسولة — مش وسوم في index، وموجودة في lazy-groups
+   ببصمة البناء عشان precache الأوفلاين يلقطها من QLazyGroups.urls() */
+const lazySrc = read('js__lazy-groups.js');
+for (const f of ['js__decision.js', 'js__brainmath.js', 'js__devices.js', 'js__mydata.js',
+  'js__tax-pro.js', 'js__owner-dash.js', 'js__loyalty.js', 'js__branches-pro.js',
+  'js__payroll-pro.js', 'js__recurring.js', 'js__notify-pro.js']) {
+  ok(!index.includes('src="' + f), 'كسول مش في index: ' + f);
+  ok(lazySrc.includes(f + '?v=' + BUILD), 'كسول في lazy-groups ببصمة البناء: ' + f);
+}
 
 console.log('== SW precache/runtime ==');
 const shellBlock = sw.slice(sw.indexOf('var SHELL'), sw.indexOf('];', sw.indexOf('var SHELL')));

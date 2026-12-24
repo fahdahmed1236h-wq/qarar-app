@@ -893,7 +893,7 @@
       return { ok: false, needConfirm: true, advance: Math.round((amount - Math.max(0, num(vm.balance))) * 100) / 100,
         msg: party === 'supplier'
           ? (vm.balance > 0.004
-            ? 'المبلغ أكبر من مستحق المورد (' + money(vm.balance) + ') — الزيادة ' + money(amount - vm.balance) + ' هتبقى دفعة مقدمة عند المورد تتخصم من مستحق جاي، أكّد لو ده قصدك'
+            ? 'تقسيم الدفعة: ' + money(vm.balance) + ' سداد مستحق + ' + money(amount - vm.balance) + ' دفعة مقدمة عند المورد تتخصم من مستحق جاي — أكّد لو ده قصدك'
             : 'مفيش مستحق للمورد دلوقتي — الدفعة كلها (' + money(amount) + ') هتبقى دفعة مقدمة عند المورد، أكّد لو ده قصدك')
           : (vm.balance > 0.004
             ? 'المبلغ أكبر من المستحق عليه (' + money(vm.balance) + ') — الزيادة هتبقى «له» رصيد دائن، راجع الرقم'

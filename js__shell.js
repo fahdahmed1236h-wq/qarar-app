@@ -1276,6 +1276,7 @@
     EXTRA[id] = {
       id: id,
       label: String(opt.label || id),
+      aliases: Array.isArray(opt.aliases) ? opt.aliases.map(String) : [],
       group: String(opt.group || "أدوات"),
       icon: opt.icon || "tools",
       when: typeof opt.when === "function" ? opt.when : null,
@@ -1285,6 +1286,14 @@
     return true;
   };
   window.QShell.screens = function () { return Object.keys(EXTRA); };
+  /* قائمة الشاشات المسجلة بأسمائها ومرادفاتها — البحث الشامل بيفتش فيها
+     عشان اسم شاشة كامل زي «مشتريات برو» يرجع الشاشة نفسها مش صفر. */
+  window.QShell.screenList = function () {
+    return Object.keys(EXTRA).map(function (k) {
+      var e = EXTRA[k];
+      return { id: k, label: e.label, group: e.group, aliases: e.aliases || [] };
+    });
+  };
   function navNorm(t) {
     return String(null == t ? "" : t)
       .replace(/[\u064B-\u0652\u0640]/g, "")
@@ -1324,7 +1333,7 @@
         groups.forEach(function (g) { if (g && g.g === e.group) target = g; });
         if (!target) { target = { g: e.group, items: [] }; groups.splice(insAt++, 0, target); }
         if (!target.items.some(function (it) { return it.id === k; })) {
-          target.items.push({ id: k, t: e.label, ic: e.icon, when: e.when || undefined });
+          target.items.push({ id: k, t: e.label, ic: e.icon, when: e.when || undefined, aliases: e.aliases || [] });
         }
       });
     } catch (err) {}
@@ -1381,12 +1390,11 @@
     var html;
     if (q) {
       var hits = [];
+      var qtoks = q.split(" ").filter(Boolean);
       vis.forEach(function (t) {
         t.items.forEach(function (it) {
-          if (
-            navNorm(navLabel(it)).indexOf(q) > -1 ||
-            navNorm(t.g).indexOf(q) > -1
-          )
+          var hay = navNorm(navLabel(it) + " " + (it.aliases || []).join(" ") + " " + t.g);
+          if (qtoks.every(function (tk) { return hay.indexOf(tk) > -1; }))
             hits.push({ g: t.g, it: it });
         });
       });
@@ -5165,11 +5173,15 @@
     else {
       var _ownHtml;
       try {
-        _ownHtml = tt[r]
-          ? tt[r]()
-          : EXTRA[r] && EXTRA[r].render
-            ? EXTRA[r].render()
-            : "";
+        var _lazyHtml = window.QLazyGroups && window.QLazyGroups.placeholderFor
+          ? window.QLazyGroups.placeholderFor(r) : null;
+        _ownHtml = _lazyHtml != null
+          ? _lazyHtml
+          : tt[r]
+            ? tt[r]()
+            : EXTRA[r] && EXTRA[r].render
+              ? EXTRA[r].render()
+              : "";
       } catch (_renderErr) {
         _ownHtml = missingPanel(m[r] || "الشاشة دي", "حصل خطأ أثناء فتح الشاشة دي فوقفناها بدل ما نسيبها فاضية. بياناتك زي ما هي — جرّب تاني، ولو اتكرر ابعت للدعم اسم الشاشة.");
         try { console.error("[qarar] render failed:", r, _renderErr); } catch (_e) {}
@@ -5998,6 +6010,7 @@
         EXTRA[id] = {
           id: id,
           label: String(opt.label || id),
+          aliases: Array.isArray(opt.aliases) ? opt.aliases.map(String) : [],
           group: String(opt.group || "أدوات"),
           icon: opt.icon || "tools",
           when: typeof opt.when === "function" ? opt.when : null,
@@ -6008,6 +6021,12 @@
         return true;
       },
       screens: function () { return Object.keys(EXTRA); },
+      screenList: function () {
+        return Object.keys(EXTRA).map(function (k) {
+          var e = EXTRA[k];
+          return { id: k, label: e.label, group: e.group, aliases: e.aliases || [] };
+        });
+      },
       refresh: function (opts) { return window.QShellRefresh(opts); },
       refreshNow: function () { return qsrDoRefresh(true); },
       refreshState: function () {

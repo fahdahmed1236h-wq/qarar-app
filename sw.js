@@ -1,6 +1,6 @@
 /* QARAR 2 — Service Worker: التطبيق يفتح ويشتغل من غير نت.
    الملفات ببصمة محتوى (?v=hash) فالكاش-فيرست آمن، وصفحة HTML بتيجي من الشبكة الأول. */
-var CACHE = 'qarar-sw-beta-20261224-a31f'; /* بصمة المصالحة: لازم تتبدّل مع أي تغيير في ملفات الشل وإلا الكاش القديم يخفيه.
+var CACHE = 'qarar-sw-beta-20261224-a31g'; /* بصمة المصالحة: لازم تتبدّل مع أي تغيير في ملفات الشل وإلا الكاش القديم يخفيه.
    Rollback: ملفات a26 (qarar-a26-*) تفضل في الريبو عند النشر وما تتمسحش؛ الرجوع = إعادة نشر index/sw بتوع a26. */
 
 /* ملفا السولفر في الـprecache بنفس ?v= اللي في index.html (العميل بيطلب الـWorker
@@ -13,20 +13,20 @@ var SHELL = ['./', './manifest.json', './icon-192.png', './icon-512.png', './ico
   './js__ops-plan.js?v=wave3-20261223', './js__integrations-mock.js?v=wave3-20261223',
   './js__sync-sim.js?v=wave3-20261223', './js__i18n.js?v=wave4-20261223', './js__fake-banner.js?v=wave3-20261224',
   './css__specialty.css?v=audit-motion-20261223', './js__specialty.js?v=polish-20261224-4',
-  './js__safe-math.js?v=audit-motion4-20261223', './js__motion-adapters.js?v=wave5-20261224', './css__wave4.css?v=wave5-20261224', './js__motion.js?v=wave5-20261224', './js__building-catalog.js?v=beta-20261224-a31f', './js__buildings.js?v=beta-20261224-a31f', './css__buildings.css?v=beta-20261224-a31f', './js__ui.js?v=beta-20261224-a31f',
+  './js__safe-math.js?v=audit-motion4-20261223', './js__motion-adapters.js?v=wave5-20261224', './css__wave4.css?v=wave5-20261224', './js__motion.js?v=wave5-20261224', './js__building-catalog.js?v=beta-20261224-a31g', './js__buildings.js?v=beta-20261224-a31g', './css__buildings.css?v=beta-20261224-a31g', './js__ui.js?v=beta-20261224-a31g',
   './css__power.css?v=power110-20261223', './css__power-new10.css?v=audit-motion4-20261223', './js__batch-guard.js?v=power110-20261223', './js__power-ops.js?v=power110-20261223',
   './js__power-docs.js?v=wave4-20261224', './js__power-insights.js?v=wave3-20261224',
   './js__power-admin.js?v=wave3-20261224', './js__power-new10.js?v=wave3-20261224', './js__power-catalog.js?v=wave4-20261224',
   /* كسول: مش وسوم في index.html، بس في الـprecache عشان يفتح أوفلاين من أول زيارة */
-  './js__data-gate.js?v=datagate1-20261223', './js__lazy-groups.js?v=beta-20261224-a31f',
-  './js__reports-center.js?v=beta-20261224-a31f', './js__scope.js?v=beta-20261224-a31f', './js__manual-pay.js?v=wave5-20261224',
+  './js__data-gate.js?v=datagate1-20261223', './js__lazy-groups.js?v=beta-20261224-a31g',
+  './js__reports-center.js?v=beta-20261224-a31g', './js__scope.js?v=beta-20261224-a31g', './js__manual-pay.js?v=wave5-20261224',
   /* edition + دفع يدوي + محمّل إكسل: وسوم index بتتبعت ديناميكيًا من js__pwa.js،
      ودول ثابتين هنا عشان أول زيارة تقفل قبل رسالة precache ما تكسّرش أوفلاين */
   './js__edition.js?v=caf3cd57', './js__lazy-xlsx.js?v=wave5-20261224',
   /* مكتبة إكسل (932KB) مش في precache الإجباري عمدًا: بتتحمّل عند أول
      تصدير/استيراد فعلي وبعدها fetch handler بيكاشها runtime فتشتغل أوفلاين؛
      قبل أول استخدام أوفلاين الرسالة صريحة وCSV متاح. */
-  './manifest.json?v=beta-20261224-a31f', './icon-maskable-512.png',
+  './manifest.json?v=beta-20261224-a31g', './icon-maskable-512.png',
   './icons__icon-180.png', './icons__icon-192.png', './icons__icon-512.png',
   './css__fonts.css?v=f93297e3',
   './fonts__cairo-arabic.woff2', './fonts__cairo-latin-ext.woff2', './fonts__cairo-latin.woff2',

@@ -529,7 +529,12 @@
   }
   function solverPreview(data, specId, opts) {
     var spec=specialty(specId||loadState().selected), solver=applySolver(spec,opts);
-    if(!root.QDecision||!root.QDecision.objectivePlan)return{ok:false,msg:'QDecision غير متاح في البيئة دي',solver:solver};
+    if(!root.QDecision||!root.QDecision.objectivePlan){
+      /* محرك القرار بقى كسول (مجموعة dios): نطلب تحميله ونقول للمستخدم
+         يدوس تاني بعد ثواني بدل «غير متاح» النهائية. */
+      try{ if(root.QLazyGroups&&root.QLazyGroups.load) root.QLazyGroups.load('dios'); }catch(e){}
+      return{ok:false,msg:'بنجهّز محرك القرار لأول مرة — دوس «السولفر» تاني بعد ثواني.',solver:solver};
+    }
     var items=arr(data&&data.items).map(function(it){return{id:it.id||it.sku,name:it.name,cost:num(it.cost),price:num(it.price),stock:num(it.stock),
       daily:num(it.daily),sd:num(it.sd),lead:num(it.lead,spec.params.lead),expiryDays:it.expiryDays!=null?num(it.expiryDays):spec.params.expiryDays,
       shelfLifeDays:it.shelfLifeDays,moq:it.moq,packSize:it.packSize||it.pack,supplierOffers:it.supplierOffers||it.offers,batches:itemBatches(it)};});

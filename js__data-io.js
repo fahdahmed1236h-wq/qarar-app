@@ -135,6 +135,9 @@
   var state = { type: 'items', rows: [], head: [], map: {} };
 
   function openModal(type) {
+    /* تحليل/تحقق الاستيراد بيستخدم QDecision اختياريًا وهو بقى كسول:
+       نبدأ تحميل مجموعة dios من فتح النافذة عشان يبقى جاهز وقت اللزق. */
+    try { if (window.QLazyGroups && window.QLazyGroups.load) window.QLazyGroups.load('dios'); } catch (e) {}
     state = { type: type || 'items', rows: [], head: [], map: {} };
     var el = document.createElement('div');
     el.id = 'impModal';

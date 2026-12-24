@@ -55,12 +55,14 @@
     suppliers: 'M3 7h11v8H3zM14 10h4l3 3v2h-7zM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
     employees: 'M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 20a7 7 0 0 1 14 0',
     pos: 'M4 6h16M4 12h16M4 18h10',
+    screens: 'M4 5h16v11H4zM9 20h6M12 16v4',
     search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3'
   };
   function icon(k, cls) {
     return '<svg class="' + (cls || 'ic') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + (ICONS[k] || ICONS.search) + '"/></svg>';
   }
   var TYPES = [
+    { k: 'screens', t: 'شاشات' },
     { k: 'items', t: 'أصناف' },
     { k: 'customers', t: 'عملاء' },
     { k: 'invoices', t: 'فواتير' },
@@ -89,6 +91,22 @@
     var now = Date.now();
     if (CACHE.recs && now - CACHE.at < 1000) return CACHE.recs;
     var recs = [], D = data();
+
+    /* الشاشات نفسها قابلة للبحث بالاسم الكامل والمرادفات — «مشتريات برو»
+       لازم ترجع شاشة المشتريات، مش صفر عشان مفيش سجل بيانات بالاسم ده. */
+    try {
+      var scr = (window.QShell && window.QShell.screenList) ? window.QShell.screenList() : [];
+      scr.forEach(function (sc) {
+        if (!sc || !sc.id || sc.id === ROUTE) return;
+        recs.push({
+          type: 'screens', id: sc.id, rec: sc, title: sc.label,
+          sub: 'شاشة · ' + (sc.group || ''),
+          meta: 'افتح الشاشة',
+          hay: [sc.label, sc.group, sc.id].concat(sc.aliases || []),
+          pri: 8
+        });
+      });
+    } catch (e0) {}
 
     arr(D.items).forEach(function (it) {
       if (!it) return;
@@ -280,7 +298,7 @@
     return out;
   }
   function emptyHtml(q) {
-    return '<div class="qsp-empty"><b>مفيش نتائج</b><span>مفيش حاجة اسمها «' + esc(q) + '» في الأصناف ولا العملاء ولا الفواتير ولا الموردين ولا الموظفين. جرّب كلمة أقصر أو نوع تاني.</span></div>';
+    return '<div class="qsp-empty"><b>مفيش نتائج</b><span>مفيش حاجة اسمها «' + esc(q) + '» في الشاشات ولا الأصناف ولا العملاء ولا الفواتير ولا الموردين ولا الموظفين. جرّب كلمة أقصر أو نوع تاني.</span></div>';
   }
   function scopeHtml() {
     var recs = collect();
@@ -322,6 +340,7 @@
     if (!r) return;
     closeOv();
     var id = r.id;
+    if (r.type === 'screens') { go(id); return; }
     if (r.type === 'invoices') {
       go('invoices');
       try { if (window.QInvoices && window.QInvoices.open) window.QInvoices.open(id); } catch (e) {}
@@ -384,7 +403,7 @@
     d.setAttribute('hidden', '');
     d.innerHTML = '<div class="qsp-box" role="dialog" aria-modal="true" aria-label="البحث الشامل">' +
       '<div class="qsp-top">' + icon('search', 'qsp-sic') +
-      '<input id="qspInput" class="qsp-input" type="text" autocomplete="off" spellcheck="false" placeholder="ابحث في الأصناف، العملاء، الفواتير، الموردين، الموظفين…">' +
+      '<input id="qspInput" class="qsp-input" type="text" autocomplete="off" spellcheck="false" placeholder="ابحث في الشاشات، الأصناف، العملاء، الفواتير، الموردين…">' +
       '' +
       '<button type="button" class="qsp-x" id="qspClose" aria-label="إغلاق">×</button></div>' +
       '<div class="qsp-chips" id="qspChips"></div>' +

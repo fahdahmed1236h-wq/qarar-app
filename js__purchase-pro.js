@@ -1715,12 +1715,32 @@
       ['نقدي', 'تحويل بنكي', 'شيك', 'محفظة إلكترونية'].map(function (m) { return '<option>' + m + '</option>'; }).join('') + '</select></label>' +
       '<label><div class="fl">ملاحظة</div><input class="input" id="ppPayNote" placeholder="رقم التحويل…"></label>' +
       '</div>' +
-      '<div class="pp-note" style="margin-top:12px">الدفعة بتتخصم من أقدم مستحق أول (FIFO)، وبيفضل الباقي دفعة مقدمة عند المورد.</div>';
+      '<div class="pp-note" id="ppPaySplit" style="margin-top:12px">الدفعة بتتخصم من أقدم مستحق أول (FIFO)، وبيفضل الباقي دفعة مقدمة عند المورد.</div>';
     var attemptKey = 'ppui-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1679616).toString(36);
     var confirmArmed = '';
     return modal({
       title: 'تسجيل دفعة لمورد', sub: 'بتقلل المستحق وبتخرج من حساب وسيلتها في الخزنة مرة واحدة.', okText: 'سجّل الدفعة', body: body,
-      onMount: function () { bindDf('ppPayDate'); },
+      onMount: function (h) {
+        bindDf('ppPayDate');
+        /* تقسيم حي قبل التسجيل: مستحق 150 ودفعة 200 = 150 سداد + 50 مقدمة،
+           مش «الدفعة كلها مقدمة». بيقرا نفس payableOf الموحد. */
+        function split() {
+          var box = h.querySelector('#ppPaySplit'); if (!box) return;
+          var amt = num(h.querySelector('#ppPayAmt').value);
+          var due = payableOf(h.querySelector('#ppPaySup').value);
+          if (!(amt > 0)) {
+            box.textContent = 'المستحق الحالي ' + money(due) + ' — الدفعة بتتخصم من أقدم مستحق أول (FIFO)، والزيادة بس بتبقى دفعة مقدمة.';
+            return;
+          }
+          var settled = Math.min(amt, due), adv = Math.max(0, amt - due);
+          box.textContent = 'تقسيم الدفعة: ' + money(settled) + ' سداد مستحق' +
+            (adv > 0.004 ? ' + ' + money(adv) + ' دفعة مقدمة عند المورد' : '، ومفيش مقدمة') +
+            ' (المستحق الحالي ' + money(due) + ').';
+        }
+        h.querySelector('#ppPayAmt').oninput = split;
+        h.querySelector('#ppPaySup').onchange = split;
+        split();
+      },
       onOk: function (h, api) {
         var date = dv('ppPayDate');
         if (!date) return api.msg('التاريخ مش مفهوم', true), false;
@@ -1857,7 +1877,7 @@
   function registerNav() {
     try {
       if (window.QShell && window.QShell.registerScreen) {
-        window.QShell.registerScreen(ROUTE, { label: 'مشتريات برو', group: 'الشغل اليومي', icon: 'orders', render: function () { paint(); } });
+        window.QShell.registerScreen(ROUTE, { label: 'مشتريات برو', aliases: ['المشتريات', 'المشتريات المتقدمة', 'أوامر الشراء', 'مستحقات الموردين'], group: 'الشغل اليومي', icon: 'orders', render: function () { paint(); } });
       }
     } catch (e) {}
   }
