@@ -895,6 +895,12 @@
     } catch (e) {}
     return '<datalist id="crmItems">' + names.slice(0, 400).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
   }
+  /* الرصيد بالعربي: موجب = عليه/علينا، سالب = له (دفعة مقدمة). ممنوع رقم سالب على الشاشة */
+  function balText(balance, party) {
+    var b = num(balance);
+    if (b < -0.004) return (party === 'supplier' ? 'دفعة مقدمة ' : 'له ') + money(Math.abs(b)) + (party === 'supplier' ? ' (ليه عندنا)' : '');
+    return money(b);
+  }
   function statementTable(st, party) {
     var rows = st.lines.map(function (l) {
       var amt = l.plus ? '+ ' + money(l.plus) : (l.minus ? '\u2212 ' + money(l.minus) : '');
@@ -932,7 +938,7 @@
     }
     return '<div class="qcrm-lines">' + (rows || '<div class="qcrm-empty" style="padding:14px 4px">مفيش حركة على الحساب.</div>') + '</div>' +
       '<div class="qcrm-hint">' + (party === 'customer' ? 'عليه ' : 'علينا ') + money(st.totalPlus) +
-      ' \u00b7 اتدفع ' + money(st.totalMinus) + ' \u00b7 <b>الباقي ' + money(st.balance) + '</b></div>' + creditHTML;
+      ' \u00b7 اتدفع ' + money(st.totalMinus) + ' \u00b7 <b>' + (num(st.balance) < -0.004 ? balText(st.balance, party) : 'الباقي ' + money(st.balance)) + '</b></div>' + creditHTML;
   }
   function moveForm(party) {
     return '<div class="qcrm-mini">' +
@@ -975,7 +981,7 @@
 
     var api = markModal(window.QUI.modal({
       title: isNew ? 'عميل جديد' : 'ملف العميل — ' + c.name,
-      sub: isNew ? 'الاسم والتليفون بس يكفّوا للبداية' : ('عليه ' + money(c.balance) + (num(c.credit) > 0.004 ? ' · له ' + money(c.credit) : '') + ' · ' + fmt(c.orders) + ' طلب · إجمالي شراء ' + money(c.revenue)),
+      sub: isNew ? 'الاسم والتليفون بس يكفّوا للبداية' : ((num(c.balance) < -0.004 ? 'له ' + money(Math.abs(num(c.balance))) : 'عليه ' + money(c.balance)) + (num(c.credit) > 0.004 ? ' · له ' + money(c.credit) : '') + ' · ' + fmt(c.orders) + ' طلب · إجمالي شراء ' + money(c.revenue)),
       okText: isNew ? 'أضف العميل' : 'حفظ',
       body: body,
       onOk: function (root) {
@@ -1144,7 +1150,7 @@
 
     var api = markModal(window.QUI.modal({
       title: isNew ? 'مورد جديد' : 'ملف المورد — ' + s.name,
-      sub: isNew ? 'الاسم يكفي للبداية — الباقي يتكمّل وقت الحاجة' : ('ليه ' + money(s.balance) + ' · ' + fmt(s.posCount) + ' أمر شراء · التوريد ' + (s.leadDays ? s.leadDays + ' يوم' : 'مش محدد')),
+      sub: isNew ? 'الاسم يكفي للبداية — الباقي يتكمّل وقت الحاجة' : ((num(s.balance) < -0.004 ? balText(s.balance, 'supplier') : 'ليه ' + money(s.balance)) + ' · ' + fmt(s.posCount) + ' أمر شراء · التوريد ' + (s.leadDays ? s.leadDays + ' يوم' : 'مش محدد')),
       okText: isNew ? 'أضف المورد' : 'حفظ',
       body: body,
       onOk: function (root) {
@@ -1170,15 +1176,26 @@
              حتى بعد reload للصفحة. دفعة تانية بنفس المبلغ محتاجة تأكيد صريح. */
           var amtV = (q(root, '#mvAmt') || {}).value, noteV = (q(root, '#mvNote') || {}).value || '';
           var key = 'ui-sp-' + s.id + '-' + String(amtV).replace(/\s/g, '') + '-' + date + '-' + String(noteV).trim();
+          /* دفع أكتر من المستحق = دفعة مقدمة للمورد (التاجر بيدفع قبل ما يستلم). مش خطأ، بس محتاج تأكيد */
+          var dueNow = num((supplierById(s.id) || {}).balance);
+          var amtNum = num(amtV);
+          if (amtNum > dueNow + 0.004) {
+            var okOver = false;
+            try {
+              okOver = confirm('المستحق على المورد ' + money(dueNow) + ' — الـ' + money(amtNum) +
+                ' هيتسجلوا دفعة مقدمة (رصيد له). تحب تكمل؟');
+            } catch (eOv) { okOver = false; }
+            if (!okOver) { setMsg(root, 'اتلغت — الدفعة مش أكبر من المستحق'); return; }
+          }
           pay.disabled = true;
           var r = addPayment({ party: 'supplier', partyId: s.id, amount: amtV,
-            method: (q(root, '#mvMethod') || {}).value, date: date, note: noteV, idem: key });
+            method: (q(root, '#mvMethod') || {}).value, date: date, note: noteV, idem: key, allowOver: true });
           if (r && r.duplicate) {
             var again = false;
             try { again = confirm('الدفعة دي مسجلة بالفعل بنفس المبلغ والتاريخ. تحب تسجلها كدفعة تانية؟'); } catch (eQ) { again = false; }
             if (!again) { pay.disabled = false; setMsg(root, 'الدفعة موجودة بالفعل — مفيش حاجة اتكتبت'); return; }
             r = addPayment({ party: 'supplier', partyId: s.id, amount: amtV,
-              method: (q(root, '#mvMethod') || {}).value, date: date, note: noteV, idem: key + '-' + Date.now() });
+              method: (q(root, '#mvMethod') || {}).value, date: date, note: noteV, idem: key + '-' + Date.now(), allowOver: true });
           }
           if (!r.ok) { pay.disabled = false; setMsg(root, r.msg); return; }
           toast('الدفعة اتسجلت');
@@ -1279,7 +1296,7 @@
           '<td data-l="التليفون">' + phoneCell(s.phone) + '</td>' +
           '<td data-l="مدة التوريد" class="qcrm-num">' + (s.leadDays ? fmt(s.leadDays) + ' يوم' : '—') + '</td>' +
           '<td data-l="شروط الدفع">' + esc(s.terms) + '</td>' +
-          '<td data-l="الرصيد" class="qcrm-num ' + (s.balance > 0.004 ? 'qcrm-due' : 'qcrm-clear') + '">' + money(s.balance) + '</td>' +
+          '<td data-l="الرصيد" class="qcrm-num ' + (s.balance > 0.004 ? 'qcrm-due' : 'qcrm-clear') + '">' + balText(s.balance, 'supplier') + '</td>' +
           '<td data-l="آخر أمر شراء">' + (s.lastPO ? esc(arD(s.lastPO)) : '<span class="qcrm-sub">مفيش</span>') + '</td>' +
           '<td data-l="" class="act"><button class="btn sm" data-crm-file="' + esc(s.id) + '" data-crm-party="supplier">الملف</button></td>' +
           '</tr>';
