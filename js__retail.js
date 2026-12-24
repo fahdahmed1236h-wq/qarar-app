@@ -360,7 +360,11 @@
     if (amt > due) amt = due;
     inv.payments = inv.payments || [];
     var method = o.method || 'كاش';
-    inv.payments.push({ at: nowIso(), amount: amt, method: method, by: (meObj() || {}).name || '' });
+    /* تاج واحد لكل دفعة: نفس التاج مايتكتبش مرتين (توزيع اتكرر أو زرار اتضغط مرتين) */
+    var idem = String(o.idem || ('ui-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7)));
+    var dup = inv.payments.filter(function (p) { return p && p.idem === idem; })[0];
+    if (dup) return { ok: true, duplicate: true, invoice: inv, amount: num(dup.amount) };
+    inv.payments.push({ at: nowIso(), amount: amt, method: method, by: (meObj() || {}).name || '', idem: idem });
     inv.paid = r2(num(inv.paid) + amt);
     inv.due = Math.max(0, r2(num(inv.total) - num(inv.paid)));
     inv.status = inv.due <= 0.004 ? 'مدفوعة' : (num(inv.paid) > 0.004 ? 'مدفوعة جزئيًا' : 'غير مدفوعة');
@@ -370,7 +374,7 @@
     if (o.toCashbox) {
       try {
         moved = window.QCashbox.addMove('تحصيل آجل', amt, 'تحصيل فاتورة ' + inv.no + (inv.client ? ' · ' + inv.client : ''),
-          { tag: 'invpay-' + inv.id + '-' + (inv.payments.length - 1) });
+          { tag: 'invpay-' + inv.id + '-' + idem });
       } catch (e) { moved = { ok: false, msg: String(e && e.message || e) }; }
     }
     try {
