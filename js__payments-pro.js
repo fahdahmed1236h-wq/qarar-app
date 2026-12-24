@@ -128,6 +128,11 @@
   }
   function invoicePayments() {
     var out = [];
+    /* تاجات التحصيل اللي اتكتبت في السجل — دفعة الفاتورة المطابقة ليها ماتتعدّش تاني */
+    var inLedger = {};
+    try {
+      (db().payments || []).forEach(function (x) { if (x && x.invIdem) inLedger[String(x.invIdem)] = 1; });
+    } catch (e0) {}
     try {
       var r = window.QStore.kv('retail.invoices');
       r = r && r.items ? r.items : (r || []);
@@ -139,6 +144,8 @@
           if (!(amt > 0)) return;
           /* دفعة اتكتبت بتوزيع دفعة مسجلة في السجل: السجل هو اللي بيعدّها، مش الاتنين */
           if (p && p.idem && String(p.idem).indexOf('PP-') === 0) return;
+          /* دفعة تحصيل اتكتبت في السجل كمان (recordCollection) — السجل هو اللي بيعدّها */
+          if (p && p.idem && inLedger['invpay-' + String(inv.id) + '-' + String(p.idem)]) return;
           var at = inv.at || inv.date || '';
           out.push({
             id: 'invpay:' + (inv.id || inv.no || '') + ':' + i,
@@ -224,6 +231,34 @@
     return out;
   }
 
+  /* تحصيل اتعمل من جوه فاتورة الكاشير: بيتكتب في السجل كمان عشان أي تقرير بيعدّ الدفعات يشوفه.
+     التاج واحد (invpay-<الفاتورة>-<التاج>) فالتكرار مرفوض، والمرآة مش بتتحسب مرتين في الشاشة. */
+  function recordCollection(o) {
+    o = o || {};
+    var amt = r2(num(o.amount));
+    if (!(amt > 0)) return { ok: false, msg: 'مبلغ التحصيل لازم يكون أكبر من صفر' };
+    var d = db();
+    var tag = String(o.idem || '');
+    if (tag) {
+      var dup = d.payments.filter(function (x) { return x && x.invIdem === tag; })[0];
+      if (dup) return { ok: true, duplicate: true, payment: dup };
+    }
+    var name = String(o.customer || '').trim() || 'عميل نقدي';
+    var rec = {
+      id: uid('PP'), at: String(o.at || nowIso()), date: String(o.date || today()).slice(0, 10),
+      method: methodOf(o.method).k, amount: amt,
+      customer: { name: name, phone: String(o.phone || '').trim() },
+      ref: String(o.invoiceNo || '').trim(), wallet: '', bank: '', chequeNo: '', chequeDue: '', card4: '',
+      note: 'تحصيل على فاتورة ' + (o.invoiceNo || ''), receipt: '',
+      allocs: [{ invoiceId: String(o.invoiceId || ''), invoiceNo: String(o.invoiceNo || ''), amount: amt }],
+      cashbox: false, invIdem: tag, source: 'invoice', by: me().name || ''
+    };
+    d.payments.push(rec);
+    if (!save(d)) return { ok: false, msg: 'مقدرتش أحفظ الدفعة في سجل الدفعات' };
+    audit('تحصيل ' + moneyTxt(amt) + ' على فاتورة ' + (o.invoiceNo || '') + ' · ' + name, { module: 'payments' });
+    return { ok: true, payment: rec };
+  }
+
   function deletePayment(id) {
     var g = guard('cancel', 'إلغاء دفعة');
     if (!g.ok) return g;
@@ -246,12 +281,28 @@
   function openInvoices() {
     var rows = [];
     try { rows = window.QInvoices ? window.QInvoices.list({ status: 'سارية' }) : []; } catch (e) { rows = []; }
+    /* دفعات في السجل متوزعة على فاتورة والفاتورة نفسها لسه ماعرفهاش (توزيع قديم) —
+       بنخصمها هنا عشان «متأخرات العملاء» ماتقولش 128 وفواتير القايمة كلها مدفوعة. */
+    var led = [];
+    try { led = db().payments || []; } catch (e2) { led = []; }
     return rows.map(function (inv) {
       var c = window.QInvoices.calc(inv);
+      var idems = (inv.payments || []).map(function (p) { return String((p && p.idem) || ''); });
+      var extra = 0;
+      led.forEach(function (p) {
+        if (!p || p.invIdem) return;
+        (p.allocs || []).forEach(function (a) {
+          if (!a) return;
+          if (String(a.invoiceId) !== String(inv.id) && String(a.invoiceNo) !== String(inv.no)) return;
+          var mirrored = idems.some(function (t) { return t.indexOf(String(p.id)) === 0; });
+          if (!mirrored) extra += num(a.amount);
+        });
+      });
+      var dueAmt = Math.max(0, Math.round((num(c.due) - extra) * 100) / 100);
       return {
         id: inv.id, no: inv.no, date: inv.date, due: inv.due || '',
         customer: (inv.customer && inv.customer.name) || '', phone: (inv.customer && inv.customer.phone) || '',
-        total: c.total, paid: c.paid, dueAmt: c.due
+        total: c.total, paid: Math.round((num(c.paid) + extra) * 100) / 100, dueAmt: dueAmt
       };
     }).filter(function (x) { return x.dueAmt > 0.004; });
   }
@@ -1235,6 +1286,7 @@
     go: go,
     tab: function (k) { TAB = k || TAB; return TAB; },
     add: addPayment,
+    recordCollection: recordCollection,
     auto: autoAllocate,
     manual: manualAllocate,
     unallocate: unallocate,
