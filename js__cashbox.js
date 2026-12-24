@@ -100,12 +100,27 @@
     var sh = p.shifts.filter(function (x) { return !x.closed; })[0];
     if (!sh) return { ok: false, msg: 'مفيش وردية مفتوحة' };
     var T = shiftMath(p, sh);
+    sh.expected = Math.round(T.expected);   /* لقطة وقت الإقفال — الجدول بيقراها ومش بتتحرك بعد كده */
+    sh.expectedAt = new Date().toISOString();
     sh.counted = Number(counted) || 0;
-    sh.diff = sh.counted - T.expected;
+    sh.diff = Math.round((sh.counted - sh.expected) * 100) / 100;
     sh.reason = String(reason || '').trim();
     sh.closed = new Date().toISOString();
     save(p);
     return { ok: true, shift: sh, expected: T.expected, diff: sh.diff };
+  }
+  /* لقطة المتوقع لأي وردية قديمة اتقفلت قبل الإصلاح: تتحسب مرة واحدة وتتثبت */
+  function snapshotLegacy() {
+    var p = load(), changed = false;
+    (p.shifts || []).forEach(function (sh) {
+      if (sh && sh.closed && sh.expected == null) {
+        sh.expected = Math.round(shiftMath(p, sh).expected);
+        sh.expectedAt = String(sh.closed || new Date().toISOString());
+        changed = true;
+      }
+    });
+    if (changed) save(p);
+    return p;
   }
   function shiftMath(p, sh) {
     /* حركات الوردية = اللي اتسجلت بعد لحظة الفتح بس. قبل كده كان بياخد حركات اليوم كله،
@@ -158,7 +173,7 @@
   }
 
   function view() {
-    var p = load(), bal = balance(p), bankBal = bank(p), T = byType(p), S = salesToday();
+    var p = snapshotLegacy(), bal = balance(p), bankBal = bank(p), T = byType(p), S = salesToday();
     var open = p.shifts.filter(function (x) { return !x.closed; })[0];
     var mv = dayMoves(p).slice(0, 12);
     var rows = mv.map(function (m) {
@@ -194,8 +209,8 @@
     }
 
     var shiftRows = p.shifts.slice(0, 6).map(function (sh) {
-      var M2 = shiftMath(p, sh);
-      return '<tr><td>' + esc(ar(sh.opened)) + '</td><td class="num">' + money(M2.expected) + '</td>' +
+      var exp = (sh.expected != null) ? Number(sh.expected) : shiftMath(p, sh).expected;
+      return '<tr><td>' + esc(ar(sh.opened)) + '</td><td class="num">' + money(exp) + '</td>' +
         '<td class="num">' + (sh.counted == null ? '—' : money(sh.counted)) + '</td>' +
         '<td class="num" style="color:' + (sh.diff == null ? 'inherit' : (sh.diff === 0 ? 'var(--success-text)' : 'var(--danger-text)')) + '">' + (sh.diff == null ? '—' : money(sh.diff)) + '</td>' +
         '<td style="white-space:normal;font-size:11.5px;color:var(--text-2)">' + esc(sh.reason || '—') + '</td></tr>';
