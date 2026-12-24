@@ -16,7 +16,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-      <link rel="stylesheet" href="qarar-a15.css?v=e601234e">
+      <link rel="stylesheet" href="qarar-a16.css?v=e601234e">
 </head>
 <body>
 
@@ -157,13 +157,13 @@
   </div>
 </div>
 
-    <script defer src="qarar-a15-core.js?v=330434d3"></script>
+    <script defer src="qarar-a16-core.js?v=66fb679b"></script>
 <script>
 /* QARAR 2 — بوابة التحميل: النواة بتوصل الأول، وباقي الشاشات بتتحمّل بعد أول رسم.
    أي تنقّل قبل ما الباقي يوصل بيتأجل لحد ما يوصل — الشاشة ما بتتفتحش ناقصة. */
 (function () {
-  var SRC = 'qarar-a15-more.js?v=eecc44ac';
-  var FONTS = 'qarar-a15-fonts.css?v=6ddadb12';
+  var SRC = 'qarar-a16-more.js?v=15e2a317';
+  var FONTS = 'qarar-a16-fonts.css?v=6ddadb12';
   var ready = false, waiting = [], el = null, loading = false, fails = 0;
 
   function pill(text) {
@@ -218,8 +218,12 @@
   window.__qMore = function (fn) { if (ready) { try { fn(); } catch (e) {} return; } waiting.push(fn); pill('بنجهّز الشاشة…'); };
   window.__qMoreReady = function () { return ready; };
 
-  if (window.QShell && window.QShell.go) {
+  /* النواة بتوصل بعد البوابة (defer)، فـQShell مش موجود وقت التحميل —
+     بنلفّ go أول ما يظهر، وإلا التنقّل بيعدي على شاشات لسه مش متحمّلة. */
+  function wrapGo() {
+    if (!window.QShell || !window.QShell.go || window.QShell.__qWrapped) return;
     var go = window.QShell.go;
+    window.QShell.__qWrapped = true;
     window.QShell.go = function (route) {
       if (ready) return go.call(window.QShell, route);
       waiting.push(function () { go.call(window.QShell, route); });
@@ -228,6 +232,9 @@
       return undefined;
     };
   }
+  wrapGo();
+  document.addEventListener('DOMContentLoaded', wrapGo);
+  setTimeout(wrapGo, 0); setTimeout(wrapGo, 200); setTimeout(wrapGo, 800);
 
   document.addEventListener('click', function (e) {
     if (ready) return;
