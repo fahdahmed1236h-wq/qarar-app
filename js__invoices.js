@@ -292,7 +292,16 @@
     var d = db(), inv = byId(id, d);
     if (!inv) return { ok: false, msg: 'الفاتورة مش موجودة' };
     if (inv.status === 'ملغية') return { ok: false, msg: 'الفاتورة ملغية، مينفعش يتسجل عليها دفع' };
-    if (inv.src === 'retail') return { ok: false, msg: 'فاتورة الكاشير بتتعدل وتتحصّل من شاشة الكاشير' };
+    if (inv.src === 'retail') {
+      /* فاتورة الكاشير بتتحصل في مستندها هي — قبل كده كان بيرجع رسالة، والديالوج كان بيتقفل
+         من غير أي تغيير ولا سبب واضح */
+      var rrp = (window.QRetail && window.QRetail.payInvoice)
+        ? window.QRetail.payInvoice(inv.ref || inv.no, amount, { method: o.method, toCashbox: o.toCashbox !== false })
+        : null;
+      if (!rrp || !rrp.ok) return { ok: false, msg: (rrp && rrp.msg) || 'تحصيل فاتورة الكاشير مامشيش' };
+      paint();
+      return rrp;
+    }
     var c = calc(inv);
     if (c.due <= 0) return { ok: false, msg: 'الفاتورة مدفوعة بالكامل' };
     var amt = r2(num(amount));
