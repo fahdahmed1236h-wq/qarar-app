@@ -551,6 +551,7 @@
       if (window.QPurchasing && window.QPurchasing.ensureSupplier) {
         window.QPurchasing.ensureSupplier({ id: id, name: name, lead: lead, creditDays: 30, opening: num(o.opening) });
       }
+      if (window.QPurchasing && window.QPurchasing.invalidate) window.QPurchasing.invalidate();
     } catch (eES) {}
     audit('ملف مورد: ' + name + ' — حفظ', id);
     return { ok: true, id: id, docSynced: docOk, warn: docOk ? '' : 'الملف اتحفظ، بس المستند الأساسي مااتحفظش' };
@@ -658,6 +659,8 @@
       return { ok: false, msg: SAVE_FAIL };
     }
     audit((kind === 'payment' ? 'دفعة ' : 'تسوية ') + money(amount) + ' — ' + vm.name, party + ':' + o.partyId);
+    /* أي دفعة بتغيّر الرصيد — بنبطل لقطة دفتر الموردين عشان الكارت والجدول يقرأوا الجديد */
+    try { if (window.QPurchasing && window.QPurchasing.invalidate) window.QPurchasing.invalidate(); } catch (eInv) {}
     /* الرصيد في قايمة العملاء والموردين لازم يتحدث في نفس اللحظة — من غير reload */
     try { refreshList(); } catch (eRL) {}
     return { ok: true, move: rec, cashbox: cash };

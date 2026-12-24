@@ -177,21 +177,33 @@
     return s ? r2(num(s.balance)) : 0;
   }
   /* آخر الدفعات: دفتر الموردين + دفعات المشتريات المحلية لو فيه */
+  /* كل دفعة على الموردين مهما كان مسارها: دفتر الموردين · مشتريات برو · ملف المورد.
+     السجل بيقول المصدر الحقيقي، عشان أي رقم بيتغير يبقى وراه حركة ظاهرة. */
   function recentPays(p) {
     var out = p.pays.map(function (x) {
-      return { date: x.date, supplierId: x.supplierId, amount: num(x.amount), method: x.method || '', note: x.note || '' };
+      return { id: x.id, date: x.date, supplierId: x.supplierId, amount: num(x.amount), method: x.method || '', note: x.note || 'مشتريات برو' };
     });
     try {
       var Q = window.QPurchasing;
-      if (Q && Q.load) {
+      if (Q && Q.paymentFeed) {
+        Q.paymentFeed(40).forEach(function (y) {
+          out.push({ id: y.id, date: y.date, supplierId: y.supplierId, amount: num(y.amount), method: y.method || '', note: y.src || 'دفتر الموردين' });
+        });
+      } else if (Q && Q.load) {
         (Q.load().payments || []).forEach(function (y) {
           if (y.cancelled) return;
-          out.push({ date: (y.ts || '').slice(0, 10), supplierId: y.supplierId, amount: num(y.amount),
-            method: y.method || '', note: 'دفتر الموردين' });
+          out.push({ id: y.id, date: (y.ts || '').slice(0, 10), supplierId: y.supplierId, amount: num(y.amount),
+            method: y.method || '', note: y.src === 'pro' ? 'مشتريات برو' : 'دفتر الموردين' });
         });
       }
     } catch (e) {}
-    return out.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 12);
+    /* التكرار بيتشال بالرقم مش بالمبلغ — دفعتين بنفس القيمة في نفس اليوم حقيقيتين */
+    var seen = {};
+    return out.filter(function (x) {
+      var k = x.id || (x.date + '|' + x.supplierId + '|' + x.amount + '|' + x.method);
+      if (seen[k]) return false;
+      seen[k] = 1; return true;
+    }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 12);
   }
 
   /* ================= الحسابات ================= */
@@ -291,8 +303,10 @@
     });
     return best;
   }
-  function totalPayable() { return r2(doc().suppliers.reduce(function (a, s) { return a + payableOf(s.id); }, 0)); }
-  function totalOverdue() { return r2(doc().suppliers.reduce(function (a, s) { return a + overdueOf(s.id); }, 0)); }
+  /* لو اتبعتت قايمة الموردين (نفس اللقطة اللي الجدول بيرسم منها) بنحسب عليها،
+     عشان كارت فوق وجدول تحته ما يطلعوش رقمين مختلفين. */
+  function totalPayable(D) { return r2((D || doc()).suppliers.reduce(function (a, s) { return a + payableOf(s.id); }, 0)); }
+  function totalOverdue(D) { return r2((D || doc()).suppliers.reduce(function (a, s) { return a + overdueOf(s.id); }, 0)); }
   /* الأعمار: لم يستحق / 1–30 / 31–60 / 61–90 / أكثر من 90 */
   function agingOf(sid) {
     var b = { notdue: 0, d30: 0, d60: 0, d90: 0, d90p: 0 }, t = today();
@@ -821,8 +835,8 @@
   function kpisHTML(p, D, al) {
     var low = lowItems().length;
     return '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(172px,1fr))">' +
-      kpi('مستحق للموردين', money(totalPayable()), 'من الاستلامات والأرصدة الافتتاحية', 'red') +
-      kpi('متأخر عن الاستحقاق', money(totalOverdue()), 'عدّى تاريخ استحقاقه', totalOverdue() > 0 ? 'orange' : 'green') +
+      kpi('مستحق للموردين', money(totalPayable(D)), 'من الاستلامات والأرصدة الافتتاحية', 'red') +
+      kpi('متأخر عن الاستحقاق', money(totalOverdue(D)), 'عدّى تاريخ استحقاقه', totalOverdue(D) > 0 ? 'orange' : 'green') +
       kpi('أوامر مفتوحة', fmt(openPOs().length), money(openPOValue()) + ' لسه ما استلمتش', 'gold') +
       kpi('أصناف تحت حد الطلب', fmt(low), low ? 'محتاجة طلب' : 'كله فوق الحد', low ? 'orange' : 'green') +
       kpi('تنبيه مورد متأخر', fmt(al.length), al.length ? 'تحت الحد وموردها متأخر' : 'مفيش تنبيه', al.length ? 'red' : 'green') +
@@ -1076,7 +1090,7 @@
     return panel('مستحقات الموردين',
       tbl([{ t: 'المورد', w: '22%' }, { t: 'رصيد افتتاحي', w: '12%', n: true }, { t: 'الصافي المستحق', w: '13%', n: true },
         { t: 'منه متأخر', w: '12%', n: true }, { t: 'أقدم تأخير', w: '10%', n: true }, { t: 'دفعة مقدمة', w: '11%', n: true }, { t: '', w: '20%' }],
-        rows, 'مفيش موردين.'), '<span class="chip">' + money(totalPayable()) + '</span>') +
+        rows, 'مفيش موردين.'), '<span class="chip">' + money(totalPayable(D)) + '</span>') +
       '<div style="margin-top:14px">' + panel('أعمار الديون',
         tbl([{ t: 'المورد' }, { t: 'لم يستحق', n: true }, { t: '1–30', n: true }, { t: '31–60', n: true },
           { t: '61–90', n: true }, { t: 'أكثر من 90', n: true }, { t: 'الإجمالي', n: true }],

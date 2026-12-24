@@ -405,12 +405,22 @@
     /* رقم «مستحق» واحد في التطبيق كله: لو ملف العملاء والموردين فيه سجلات، هو المرجع.
        مش بنجمع الاتنين — ده كان هيعمل حساب مزدوج. لو ملف CRM فاضي، بنرجع للحساب القديم. */
     var recv = Math.round(due), pay = Math.round(D.suppliers.reduce(function (a, s) { return a + s.balance; }, 0));
+    /* ديون الموردين من نفس حساب دفتر الموردين (الافتتاحي + الفواتير − الدفعات)،
+       عشان النظرة العامة ما تطلعش صفر قبل ما شاشة تانية تفتح وتحمّل الأرقام. */
+    try {
+      var PUd = window.QPurchasing;
+      if (PUd && PUd.totalPayable) {
+        var puTot = PUd.totalPayable(PUd.load ? PUd.load() : null);
+        if (typeof puTot === 'number' && isFinite(puTot)) pay = Math.round(puTot);
+      }
+    } catch (ePU) {}
     try {
       var CRM = window.QCRM;
       if (CRM && CRM.totals) {
         var ct = CRM.totals();
         if (ct && ct.customers) recv = Math.round(ct.dueFromCustomers);
-        if (ct && ct.suppliers) pay = Math.round(ct.dueToSuppliers);
+        /* من غير دفتر موردين محمّل، بنرجع لملف العملاء والموردين */
+        if (ct && ct.suppliers && !(window.QPurchasing && window.QPurchasing.totalPayable)) pay = Math.round(ct.dueToSuppliers);
       }
     } catch (e) {}
     /* لو فيه فواتير، «المتبقي على العملاء» في النظرة العامة = نفس رقم شاشة الفواتير */
