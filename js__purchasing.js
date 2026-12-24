@@ -110,6 +110,41 @@
     return s;
   }
   function netOf(p, sid) { return debtOf(p, sid) - advanceOf(p, sid); }
+  /* ================= مصدر واحد لرصيد المورد =================
+     الفواتير والدفعات والإشعارات في الدفتر ده هي المصدر. أي شاشة تانية
+     (مشتريات برو · ملف المورد في CRM) بتقرا من supplierLedger عشان الرقم يبقى واحد. */
+  function supplierLedger(sid) {
+    var p = load(), s = sup(p, sid), rows = [], opening = s ? num(s.opening) : 0;
+    if (opening) {
+      rows.push({ kind: 'opening', ref: 'رصيد افتتاحي', date: s.openingDate || '', due: s.openingDate || '',
+        amount: opening, paid: 0, open: opening });
+    }
+    p.invoices.filter(function (x) { return x.supplierId === sid && !x.cancelled; }).forEach(function (x) {
+      var open = invoiceOpen(p, x);
+      rows.push({ kind: 'invoice', id: x.id, no: x.no || '', poId: x.poId || null, free: !!x.free,
+        ref: (x.free ? 'فاتورة مورد ' : 'فاتورة ') + (x.no || ''), date: x.issued || '',
+        due: x.due || x.issued || '', amount: num(x.amount), paid: num(x.amount) - open, open: open });
+    });
+    rows.sort(function (a, b) { return String(a.due || a.date).localeCompare(String(b.due || b.date)); });
+    var payments = p.payments.filter(function (y) { return y.supplierId === sid && !y.cancelled; }).map(function (y) {
+      var used = (y.allocations || []).reduce(function (a, x) { return a + num(x.amount); }, 0);
+      return { id: y.id, date: (y.ts || '').slice(0, 10), amount: num(y.amount), method: y.method || '',
+        allocated: Math.round(used * 100) / 100, advance: Math.round(Math.max(0, num(y.amount) - used) * 100) / 100 };
+    });
+    var payable = Math.round(rows.reduce(function (a, r) { return a + num(r.open); }, 0) * 100) / 100;
+    var adv = Math.round(advanceOf(p, sid) * 100) / 100;
+    return { supplierId: sid, name: s ? s.name : '', creditDays: s ? num(s.creditDays) : 30,
+      opening: opening, rows: rows, payments: payments, payable: payable, advance: adv,
+      net: Math.round((payable - adv) * 100) / 100 };
+  }
+  /* هل للمورد ده حركة في الدفتر؟ (بتحدد الشاشات التانية تقرا من هنا ولا من مخزنها) */
+  function hasBook(sid) {
+    var p = load(), s = sup(p, sid);
+    var docs = p.invoices.some(function (x) { return x.supplierId === sid; }) ||
+      p.payments.some(function (y) { return y.supplierId === sid; });
+    if (!s) return docs;
+    return docs || num(s.opening) > 0;
+  }
   function totalPayable(p) { return p.suppliers.reduce(function (a, s) { return a + debtOf(p, s.id); }, 0); }
   function totalAdvances(p) { return p.suppliers.reduce(function (a, s) { return a + advanceOf(p, s.id); }, 0); }
 
@@ -264,7 +299,7 @@
         }
       }
     } catch (e) {}
-    return { ok: true };
+    return { ok: true, supplier: rec };
   }
   function createPO(supplierId, itemName, qty, cost) {
     var p = load();
@@ -528,7 +563,7 @@
     return { ok: true, invoice: inv, amount: amount, due: inv.due };
   }
 
-  function paySupplier(sid, amount, method, allocs) {
+  function paySupplier(sid, amount, method, allocs, opts) {
     if (window.QSec) { var _g2 = window.QSec.guard('purchase', 'تسجيل دفعة لمورد'); if (!_g2.ok) return _g2; }
     if (window.QPeriod) { var _gp2 = window.QPeriod.guardDate(today(), 'دفعة'); if (!_gp2.ok) return _gp2; }
     var p = load(), amt = num(amount);
@@ -562,9 +597,7 @@
       posted = window.QCRM.supplierPay({ partyId: sid, name: _s ? _s.name : '', amount: amt, method: method || 'كاش',
         date: today(), note: _note, idem: _base });
       if (posted && posted.duplicate) {
-        if (!window.confirm('نفس الدفعة (' + money(amt) + ') مسجلة قبل كده — أسجلها دفعة تانية؟')) {
-          return { ok: false, msg: 'الدفعة ماتسجلتش — اتلغت' };
-        }
+        if (!(opts && opts.second)) return { ok: false, dup: true, msg: 'الدفعة دي مسجلة بالفعل — محتاجة تأكيد' };
         posted = window.QCRM.supplierPay({ partyId: sid, name: _s ? _s.name : '', amount: amt, method: method || 'كاش',
           date: today(), note: _note, idem: _base + '-x' + Date.now() });
       }
@@ -946,6 +979,25 @@
     });
   }
 
+  /* تأكيد جوه النافذة نفسها بدل نافذة المتصفح: المتصفح بيلغي confirm في حالات كتير
+     (والتاجر مش بيلاقي زرار) فيبقى مش قادر يسجل دفعة تانية بنفس القيمة خالص. */
+  function askIn(root, msg, okText, onYes) {
+    var card = (root && root.querySelector && root.querySelector('.qm-body')) || root;
+    if (!card) return;
+    var old = card.querySelector('#qmAskBar');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var bar = document.createElement('div');
+    bar.id = 'qmAskBar';
+    bar.style.cssText = 'margin-top:12px;padding:10px 12px;border:1px solid #e2d6c6;border-radius:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fffdf8';
+    bar.innerHTML = '<div style="flex:1 1 180px;font-size:12.5px;line-height:1.7;color:var(--text-2)">' + msg + '</div>' +
+      '<button type="button" class="btn sm primary" id="qmAskYes">' + okText + '</button>' +
+      '<button type="button" class="btn sm ghost" id="qmAskNo">إلغاء</button>';
+    card.appendChild(bar);
+    bar.querySelector('#qmAskYes').onclick = function () { if (bar.parentNode) bar.parentNode.removeChild(bar); onYes(); };
+    bar.querySelector('#qmAskNo').onclick = function () { if (bar.parentNode) bar.parentNode.removeChild(bar); };
+    try { bar.scrollIntoView({ block: 'center' }); } catch (e) {}
+  }
+
   function payModal(sid) {
     var p = load(), s = sup(p, sid); if (!s) return;
     var invs = p.invoices.filter(function (x) { return x.supplierId === sid && invoiceOpen(p, x) > 0; })
@@ -993,7 +1045,18 @@
       onOk: function (h, api) {
         var allocs = [];
         h.querySelectorAll('[data-al]').forEach(function (i) { allocs.push({ invoiceId: i.getAttribute('data-inv'), amount: i.value }); });
-        var res = paySupplier(sid, h.querySelector('#pyAmt').value, h.querySelector('#pyMethod').value, allocs);
+        var amtV = h.querySelector('#pyAmt').value, mthV = h.querySelector('#pyMethod').value;
+        var res = paySupplier(sid, amtV, mthV, allocs);
+        if (res && res.dup) {
+          /* نافذة المتصفح بتتلغي في حالات كتير — بنسأل جوه النافذة بزرارين */
+          askIn(h, 'نفس الدفعة (' + money(num(amtV)) + ') مسجلة قبل كده بنفس الطريقة واليوم. لو ده قسط تاني بنفس القيمة، سجّله لوحده.',
+            'دي دفعة تانية', function () {
+              var r2 = paySupplier(sid, amtV, mthV, allocs, { second: true });
+              if (!r2 || !r2.ok) { api.msg((r2 && r2.msg) || 'الدفعة ماتسجلتش', true); return; }
+              api.close(); window.__qarar2.go('purchasing');
+            });
+          return false;
+        }
         if (!res.ok) { api.msg(res.msg, true); return false; }
         window.__qarar2.go('purchasing');
       }
@@ -1137,6 +1200,7 @@
     debtOf: debtOf, advanceOf: advanceOf, netOf: netOf, totalPayable: totalPayable, totalAdvances: totalAdvances,
     aging: aging, ledger: ledger, poLines: poLines, poSummary: poSummary, threeWay: threeWay, invoiceOpen: invoiceOpen,
     supplierBalance: function (p, id) { return netOf(p || load(), id); },
+    supplierLedger: supplierLedger, hasBook: hasBook,
     openStatement: function (sid) { st.supplier = sid; if (window.__qarar2) window.__qarar2.go('purchasing'); }
   };
 })();

@@ -174,6 +174,8 @@
 
   function view() {
     var p = snapshotLegacy(), bal = balance(p), bankBal = bank(p), T = byType(p), S = salesToday();
+    /* دفعات اتحوّلت من البنك قبل ما يتسجل رصيده = رقم سالب مربك. بنقول للتاجر يعمل إيه بدل ما نعرضه. */
+    var bankWarn = bankBal < -0.004;
     var open = p.shifts.filter(function (x) { return !x.closed; })[0];
     var mv = dayMoves(p).slice(0, 12);
     var rows = mv.map(function (m) {
@@ -220,10 +222,16 @@
       '<button class="btn" data-go="money">الفلوس</button>', '<span class="chip">' + esc(today()) + '</span>') +
       '<div class="kpis top" style="grid-template-columns:repeat(auto-fit,minmax(176px,1fr))">' +
       kpi('رصيد الدرج', money(bal), 'من ' + fmt(scoped(p.moves).length) + ' حركة مسجلة', 'gold') +
-      kpi('رصيد البنك', money(bankBal), 'حساب منفصل — مش في تقفيل الوردية', 'blue') +
+      kpi('رصيد البنك', bankWarn ? 'مش متسجل' : money(bankBal),
+        bankWarn ? 'البنك مش عليه رصيد — سجّل رصيد افتتاحي أو إيداع' : 'حساب منفصل — مش في تقفيل الوردية',
+        bankWarn ? 'orange' : 'blue') +
       kpi('مبيعات كاش النهارده', money(T['مبيعات كاش'] || S.cash || 0), S.ok ? 'من طلبات اليوم' : '—', 'blue') +
       kpi('مصروفات النهارده', money(T['مصروف'] || 0), 'بسبب مكتوب', (T['مصروف'] ? 'orange' : 'green')) +
       kpi('تحصيل آجل النهارده', money(T['تحصيل آجل'] || 0), 'من العملاء', 'green') + '</div>' +
+      (bankWarn ? '<div class="panel" style="margin-top:12px"><div style="padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+        '<div style="flex:1;min-width:200px;font-size:13px;color:var(--text-2)"><b style="color:var(--text)">البنك مش عليه رصيد.</b> ' +
+        'فيه دفعات اتحوّلت من البنك قبل ما تسجّل رصيده، فالرقم مش حقيقي. سجّل رصيد افتتاحي أو إيداع مرة واحدة.</div>' +
+        '<button class="btn primary" id="cbBankFix">سجّل رصيد البنك</button></div></div>' : '') +
       codPanel() +
       '<div style="display:grid;grid-template-columns:1fr 1.15fr;gap:14px;margin-top:16px;align-items:start">' +
       '<div class="panel"><div class="panel-head"><h2>مصاريف الشهر الثابتة</h2><div class="spacer"></div><span class="chip">من بيانات المحل</span></div>' +
@@ -288,6 +296,15 @@
       var upd = function () { W.style.display = (T.value === 'تحويل صادر') ? '' : 'none'; };
       T.onchange = upd; upd();
     })();
+    var BF = $('cbBankFix');
+    if (BF) BF.onclick = function () {
+      var A2 = $('cbAcct'), T2 = $('cbType'), M2 = $('cbAmount');
+      if (A2) A2.value = 'بنك';
+      if (T2) { T2.value = 'رصيد افتتاحي'; if (T2.onchange) T2.onchange(); }
+      if (M2) { M2.value = ''; M2.focus(); }
+      var msg = $('cbMsg');
+      if (msg) msg.textContent = 'اكتب رصيد البنك الحقيقي في «المبلغ» واضغط «سجّل الحركة».';
+    };
     var F = $('cbFixed');
     if (F) F.onclick = function () { postFixed(); window.__qarar2.go('cashbox'); };
     var A = $('cbAdd');
