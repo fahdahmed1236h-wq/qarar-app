@@ -327,6 +327,15 @@
       at: nowIso(), by: me.name, byKey: me.key, shiftId: currentShiftId() };
     d.items.push(rec); save('retail.cn', d);
     if (settle === 'رصيد للعميل') rec.creditBalance = creditMove(rec.client, refundable, 'نشأ من مرتجع ' + cn, cn);
+    /* الرد النقدي لازم يخرج من الدرج فعلاً — قبل كده كان بيتسجل على الإشعار بس والخزنة ما بتتحركش */
+    try {
+      var cashOut = (plan || []).filter(function (p) { return p && p.method === 'كاش'; })
+        .reduce(function (a, x) { return a + num(x.amount); }, 0);
+      if (cashOut > 0 && window.QCashbox && window.QCashbox.addMove) {
+        window.QCashbox.addMove('مرتجع', cashOut, 'مرتجع نقدي ' + cn + ' على ' + inv.no, { tag: 'cn-' + rec.id });
+        rec.cashOut = cashOut;
+      }
+    } catch (eCO) {}
     var td = txDb();
     td.items.push({ id: uid('TX'), kind: 'مرتجع', creditNote: cn, invoice: inv.no, jobId: rec.jobId, client: rec.client, lines: rec.lines,
       total: refundable, settleAs: settle, at: rec.at, by: rec.by, shiftId: rec.shiftId });
