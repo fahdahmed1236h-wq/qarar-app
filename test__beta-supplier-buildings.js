@@ -190,7 +190,7 @@ function makeSupplier(e, name, opening) {
   let st = W.QBuildings.stateFromData({});
   ok(st.empty && st.buildings.length === 0, '6) بلا بيانات = فارغة بلا مبانٍ مخترعة');
   let html = W.QBuildings.renderHTML(st);
-  ok(html.includes('لسه مفيش بيانات') && html.includes('ابدأ من هنا'), '6) حالة فارغة بخطوة إدخال');
+  ok(html.includes('المبنى هادي لسه') && html.includes('ابدأ من هنا') && html.includes('qb-complex'), '6) مبنى كبير هادئ فارغ بخطوة إدخال');
   st = W.QBuildings.stateFromData({
     branches: [{ id: 'BR-01', name: 'الفرع الرئيسي', city: 'الجيزة' }],
     items: [{ name: 'أ', stock: 10, min: 2, cost: 5 }, { name: 'ب', stock: 8, min: 2, cost: 5 }],
@@ -199,9 +199,9 @@ function makeSupplier(e, name, opening) {
   ok(!st.empty && st.buildings.length >= 4, '6) مبانٍ طبيعية من بيانات حقيقية');
   ok(st.buildings.every(b => b.status === 'ok'), '6) كلها تمام في الحالة الطبيعية');
   html = W.QBuildings.renderHTML(st);
-  ok(html.includes('مباني المحل') && html.includes('aria-label') && html.includes('قائمة نصية'),
-    '6) مشهد + تسميات وصول + بديل نصي');
-  ok(html.includes('درج') && html.includes('600'), '6) مبنى الكاشير شايل رقم الدرج الحقيقي');
+  ok(html.includes('مبنى المحل') && html.includes('qb-complex') && html.includes('qb-zone') && html.includes('الاستلام') && html.includes('aria-label') && html.includes('قائمة نصية'),
+    '6) مجمع كبير واحد + مناطق ضغط + تسميات وصول + بديل نصي');
+  ok(html.includes('درج') && html.includes('600'), '6) قسم الكاشير شايل رقم الدرج الحقيقي');
   st = W.QBuildings.stateFromData({
     branches: [{ id: 'BR-01', name: 'الفرع الرئيسي' }],
     items: [{ name: 'أ', stock: 0, min: 2, cost: 5 }, { name: 'ب', stock: 1, min: 5, cost: 5 }],
