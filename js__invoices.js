@@ -1021,18 +1021,28 @@
   }
   /* مرتجع من الفاتورة: كمية (كلي أو جزئي) بترجع للمخزون، وبتخرج من الخزنة، وبتتسجل إشعار دائن */
   function openReturn(id) {
+    try { return openReturnInner(id); } catch (e) { toast('المرتجع مافتحش: ' + String(e && e.message || e)); return { ok: false }; }
+  }
+  function openReturnInner(id) {
     var inv = byId(id);
     if (!inv) { toast('الفاتورة مش موجودة'); return { ok: false }; }
     var R = window.QRetail;
     if (!R || !R.ret) { toast('مرتجع الفواتير مش متاح دلوقتي'); return { ok: false }; }
+    /* فاتورة الكاشير: ناخد سطورها الأصلية (بمعرّفاتها) من مستند الكاشير نفسه */
     var lines = inv.lines || [];
+    if (inv.src === 'retail' && window.QRetail && window.QRetail.invoice) {
+      try {
+        var raw = window.QRetail.invoice(inv.no);
+        if (raw && raw.lines && raw.lines.length) lines = raw.lines;
+      } catch (eR) {}
+    }
     var rows = lines.map(function (l, i) {
       var already = 0;
       try { already = R.returnedQty ? R.returnedQty(inv.no, l.lineId) : 0; } catch (e) { already = 0; }
       var left = Math.max(0, num(l.qty) - num(already));
       return '<tr><td>' + esc(l.label || l.name || l.sku || '') + '</td>' +
-        '<td class="num">' + fmt(l.qty) + '</td>' +
-        '<td class="num">' + fmt(already) + '</td>' +
+        '<td class="num">' + dec(l.qty) + '</td>' +
+        '<td class="num">' + dec(already) + '</td>' +
         '<td class="num">' + moneyTxt(num(l.unitNet != null ? l.unitNet : num(l.price) - num(l.disc))) + '</td>' +
         '<td style="width:90px">' + (left > 0
           ? '<input class="input num" id="qirQ' + i + '" inputmode="decimal" value="" placeholder="0" data-left="' + left + '">'
