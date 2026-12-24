@@ -58,12 +58,22 @@
     } catch (e) { return false; }
   }
 
-  function loggedIn() { try { return !!(window.QAuth && window.QAuth.session && window.QAuth.session()); } catch (e) { return false; } }
+  function loggedIn() {
+    try {
+      return !!((window.QAuth && window.QAuth.session && window.QAuth.session()) ||
+        (window.QIDs && window.QIDs.session && window.QIDs.session()));
+    } catch (e) { return false; }
+  }
   function pendingActivity() {
-    try { var p = JSON.parse(localStorage.getItem('qarar2.acct.pending') || 'null'); return p && p.activity ? String(p.activity) : ''; } catch (e) { return ''; }
+    try {
+      var p = JSON.parse(localStorage.getItem('qarar2.acct.activity') ||
+        localStorage.getItem('qarar2.acct.pending') || 'null');
+      return p && p.activity ? String(p.activity) : '';
+    } catch (e) { return ''; }
   }
   function askActivity(force) {
-    /* قبل الدخول مفيش سؤال نشاط: شاشة الدخول وبس */
+    /* قبل الدخول مفيش سؤال نشاط: شاشة الدخول وبس (origin). ونشاط اختير
+       وقت التسجيل ولسه ما اتكتبش في المستند ما يتسألش تاني. */
     if (!loggedIn()) return false;
     if (!force) {
       if (activity() || pendingActivity() || st().asked) return false;
@@ -78,7 +88,7 @@
     var m = window.QUI.modal({
       title: force ? 'غيّر نوع نشاطك' : 'إيه نوع نشاطك؟',
       sub: 'اختار مرة واحدة وهنبدأ على طول — تقدر تغيّره بعدين من إعدادات المحل',
-      body: '<div style="font-size:0.84375rem;line-height:1.9;margin-bottom:12px">ده اللي بيحدّد أسماء الحاجات في التطبيق (أصناف، فئات، كاشير).</div>' +
+      body: '<div style="font-size:13.5px;line-height:1.9;margin-bottom:12px">ده اللي بيحدّد أسماء الحاجات في التطبيق (أصناف، فئات، كاشير).</div>' +
         '<div style="display:flex;flex-wrap:wrap">' + chips + '</div>' +
         '<button class="btn ghost" type="button" id="qsActOther" style="margin-top:6px">نشاط تاني…</button>',
       okText: 'بعدين', cancelText: 'اختار من الشاشة',
@@ -146,7 +156,7 @@
     var next = 0;
     for (var i = 0; i < rows.length; i++) { if (!rows[i].ok) { next = i; break; } }
     var lead = empty
-      ? '<div id="qsLead" style="padding:12px 14px 0;font-size:0.78125rem;line-height:1.95;color:var(--text-2)">' +
+      ? '<div id="qsLead" style="padding:12px 14px 0;font-size:12.5px;line-height:1.95;color:var(--text-2)">' +
         'لسه مفيش أي بيانات على المحل، عشان كده كل الأرقام في الشاشة أصفار. ابدأ بأول صنف وهتلاقي كل حاجة بتتحرك لوحدها.' +
         '<div style="margin-top:8px"><span class="tag">أول خطوة: ضيف صنف</span></div></div>'
       : '';
@@ -159,10 +169,10 @@
       rows.map(function (r, i) {
         var active = i === next;
         return '<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid ' + (active ? 'var(--gold)' : 'var(--line)') + ';border-radius:12px;' + (r.ok ? 'opacity:.65' : '') + '">' +
-          '<span style="width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:0.8125rem;' +
+          '<span style="width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;' +
           (r.ok ? 'background:var(--green);color:#fff' : 'background:var(--surface-2);color:var(--text)') + '">' + (r.ok ? '✓' : r.n) + '</span>' +
-          '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:0.84375rem">' + r.t + '</div>' +
-          '<div style="font-size:0.71875rem;color:var(--text-2);margin-top:2px">' + esc(r.d) + '</div></div>' +
+          '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13.5px">' + r.t + '</div>' +
+          '<div style="font-size:11.5px;color:var(--text-2);margin-top:2px">' + esc(r.d) + '</div></div>' +
           (r.ok ? '' : '<button class="btn ' + (active ? 'primary' : '') + ' sm" type="button" data-qsstep="' + r.act + '">' + r.btn + '</button>') +
           '</div>';
       }).join('') +
@@ -174,7 +184,7 @@
     var has = demoTouched();
     return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
       '<span class="tag warn">بيانات تجريبية</span>' +
-      '<span style="font-size:0.71875rem;color:var(--text-2);flex:1;min-width:140px">عايز تشوف التطبيق شغال قبل ما تدخّل بياناتك؟ املأه بأصناف وفواتير تجريبية — وتقدر تمسحها في أي وقت.</span>' +
+      '<span style="font-size:11.5px;color:var(--text-2);flex:1;min-width:140px">عايز تشوف التطبيق شغال قبل ما تدخّل بياناتك؟ املأه بأصناف تجريبية موسومة — الاعتماد والتصدير بيقفلوا عليها، وتقدر تمسحها في أي وقت من غير ما بياناتك الحقيقية تتلمس.</span>' +
       (has
         ? '<button class="btn sm" type="button" data-qsdemo="clear">امسح البيانات التجريبية</button>'
         : '<button class="btn sm primary" type="button" data-qsdemo="seed">جرّب بيانات جاهزة</button>') +
@@ -193,59 +203,108 @@
     ['مياه ١.٥ لتر', 5, 8, 60, 'زجاجة', 'مشروبات']
   ];
 
+  /* شفاء حالة قديمة: أصناف موسومة demo من زرع سابق بلا علم داتاست —
+     نفعّل العلم بأثر رجعي عشان البانر وبوابات القفل يشوفوها. ما بنمسحش
+     ولا نوسم أي صنف هنا؛ المسح للمتتبع بالIDs بس في clearDemo. */
+  function healLegacyDemo() {
+    try {
+      var d = window.QD.load() || {};
+      var hasDemoItems = (d.items || []).some(function (x) { return x && x.demo === true; });
+      if ((hasDemoItems || demoTouched()) && d.demo !== true) {
+        d.demo = true;
+        if (!d.demoSeededBy) d.demoSeededBy = demoTouched() ? 'quickstart' : 'legacy-items';
+        if (window.QD.save) window.QD.save(d);
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function hasRealData() {
+    try {
+      var d = window.QD.load() || {};
+      var made = kv(DEMO, null) || {};
+      var demoIds = made.items || [];
+      var realItems = (d.items || []).filter(function (x) {
+        return x && x.demo !== true && demoIds.indexOf(x.id) === -1;
+      }).length;
+      var demoInv = made.invoices || [];
+      var realInv = invoices().filter(function (x) { return demoInv.indexOf(x.id || x.no) === -1; }).length;
+      return realItems > 0 || realInv > 0 || (d.orders || []).length > 0 ||
+        (d.customers || []).length > 0 || (d.suppliers || []).length > 0;
+    } catch (e) { return true; }
+  }
+
   function seedDemo() {
-    if (demoTouched()) { toast('البيانات التجريبية موجودة بالفعل'); return; }
-    var made = { items: [], invoices: [] };
+    healLegacyDemo();
+    if (demoTouched()) { toast('البيانات التجريبية موجودة بالفعل'); return { ok: false, msg: 'البيانات التجريبية موجودة بالفعل' }; }
+    var d0 = {};
+    try { d0 = window.QD.load() || {}; } catch (e) {}
+    if (d0.demo === true) {
+      toast('فيه بيانات تجريبية شغالة — امسحها الأول قبل ما تزرع تاني', true);
+      return { ok: false, msg: 'بيانات تجريبية قائمة' };
+    }
+    if (hasRealData()) {
+      toast('عندك بيانات حقيقية خلاص — مش هنخلطها ببيانات تجريبية', true);
+      return { ok: false, msg: 'زرع تجريبي فوق بيانات حقيقية مرفوض' };
+    }
+    var before = {};
+    items().forEach(function (x) { if (x && x.id) before[x.id] = 1; });
+    var made = { items: [], invoices: [], setDemoFlag: true, at: new Date().toISOString() };
     try {
       DEMO_ITEMS.forEach(function (r) {
-        window.QItems.add({ name: r[0], cost: r[1], price: r[2], stock: r[3], unit: r[4], cat: r[5] });
+        var res = window.QItems.add({ name: r[0], cost: r[1], price: r[2], stock: r[3], unit: r[4], cat: r[5] });
+        /* الIDs من نتيجة الإضافة أو فرق قبل/بعد — أبدًا بمطابقة الاسم،
+           عشان صنف حقيقي بنفس الاسم ما يتوسمش ولا يتمسح. */
+        if (res && res.ok && res.item && res.item.id && !before[res.item.id]) made.items.push(res.item.id);
       });
-      /* نعلّم الأصناف التجريبية بنفسها عشان المسح يبقى مظبوط ١٠٠٪ وميسّش أي صنف حقيقي */
+      if (!made.items.length) {
+        items().forEach(function (x) { if (x && x.id && !before[x.id]) made.items.push(x.id); });
+      }
       var d = window.QD.load() || {};
       (d.items || []).forEach(function (x) {
-        if (x && x.name && DEMO_ITEMS.some(function (r) { return r[0] === x.name; }) && !made.items.includes(x.id)) {
-          x.demo = true;
-          made.items.push(x.id);
-        }
+        if (x && made.items.indexOf(x.id) > -1) x.demo = true;
       });
+      /* حالة تجريبية معلنة كاملة: علم الداتاست هو مدخل بوابة البيانات
+         والبانر، والتسجيل في QTestData بيخلي purge يعرف البذرة. */
+      d.demo = true;
+      d.demoSeededBy = 'quickstart';
       if (window.QD.save) window.QD.save(d);
-    } catch (e) { toast('مش قادر أضيف الأصناف التجريبية', true); return; }
-    var lastErr = '';
-    try {
-      if (window.QRetail && window.QRetail.sell) {
-        var list = items().filter(function (x) { return made.items.indexOf(x.id) > -1; });
-        [0, 1].forEach(function (k) {
-          var pick = list[k % list.length];
-          if (!pick) return;
-          var r = window.QRetail.sell({
-            client: 'عميل تجريبي', customerType: 'تجزئة', method: 'كاش', onCredit: false,
-            lines: [{ name: pick.name, sku: pick.sku, qty: k + 1, price: pick.price || pick.priceRetail || 0, disc: 0 }]
-          });
-          if (r && r.ok && r.invoice) made.invoices.push(r.invoice.id || r.invoice.no);
-          else lastErr = (r && r.msg) || 'البيع التجريبي فشل';
-        });
-      }
-    } catch (e) { lastErr = String(e && e.message || e); }
-    made.err = lastErr || '';
+    } catch (e) { toast('مش قادر أضيف الأصناف التجريبية', true); return { ok: false, msg: 'إضافة الأصناف التجريبية فشلت' }; }
+    /* لا فواتير تجريبية عبر بيع حقيقي: آثار الخزنة/المخزون/العميل مش
+       قابلة للتراجع النظيف، فالبذرة أصناف موسومة بس وبصدق في النص. */
     setKv(DEMO, made);
-    toast(lastErr ? ('اتضافت الأصناف التجريبية، بس الفواتير التجريبية ما تمتش: ' + lastErr) : 'اتملّى المحل ببيانات تجريبية — امسحها في أي وقت من نفس الكارت');
+    try {
+      if (window.QTestData && window.QTestData.record) {
+        made.items.forEach(function (id) { window.QTestData.record('quickstart.items', id); });
+      }
+    } catch (e) {}
+    toast('اتملّى المحل بأصناف تجريبية موسومة — الاعتماد والتصدير مقفولين عليها، وامسحها في أي وقت من نفس الكارت');
     render();
+    return { ok: true, items: made.items.slice() };
   }
 
   function clearDemo() {
     var made = kv(DEMO, null);
-    if (!made) { toast('مفيش بيانات تجريبية'); return; }
+    if (!made) { toast('مفيش بيانات تجريبية'); return { ok: false, msg: 'مفيش بيانات تجريبية' }; }
+    var removed = 0;
     try {
       var d = window.QD.load() || {};
       if (Array.isArray(d.items)) {
         var ids = (made.items || []);
-        d.items = d.items.filter(function (x) {
-          if (!x) return false;
-          if (x.demo === true) return false;
-          return ids.indexOf(x.id) === -1;
-        });
-        window.QD.save(d);
+        var beforeN = d.items.length;
+        /* المتتبع بالIDs بس — أي demo:true غير متتبع ممكن يكون حقيقي
+           اتوسم خطأً بمطابقة اسم قديمة، فما يتمسحش. */
+        d.items = d.items.filter(function (x) { return x && ids.indexOf(x.id) === -1; });
+        removed = beforeN - d.items.length;
       }
+      /* علم الداتاست يتشال لو إحنا اللي حطيناه ومفيش تجريبي متبقي معلن */
+      var stillDemo = (d.items || []).some(function (x) { return x && x.demo === true; });
+      if ((made.setDemoFlag || d.demoSeededBy === 'quickstart' || d.demoSeededBy === 'legacy-items') && !stillDemo) {
+        d.demo = false;
+        delete d.demoSeededBy;
+      }
+      window.QD.save(d);
     } catch (e) {}
     try {
       var raw = window.QStore.kv('retail.invoices');
@@ -257,8 +316,12 @@
       }
     } catch (e) {}
     setKv(DEMO, null);
+    try {
+      if (window.QTestData && window.QTestData.untrack) window.QTestData.untrack('quickstart.items', made.items || []);
+    } catch (e) {}
     toast('اتمسحت البيانات التجريبية — بياناتك الحقيقية زي ما هي');
     render();
+    return { ok: true, removed: removed };
   }
 
   /* ================= الحقن في النظرة العامة ================= */
@@ -289,6 +352,7 @@
   }
 
   function render() {
+    healLegacyDemo();
     var host = document.getElementById('view');
     if (!host) return;
     if (!shouldShow()) { var old = document.getElementById('qsCard'); if (old) old.remove(); return; }
@@ -355,7 +419,7 @@
       '<div class="panel" id="qsActPanel" style="margin-top:14px"><div class="panel-head"><h2>نوع النشاط</h2>' +
       '<div class="spacer"></div><span class="chip">' + esc(cur) + '</span></div>' +
       '<div style="padding:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
-      '<div style="flex:1;min-width:160px;font-size:0.78125rem;color:var(--text-2);line-height:1.9">النشاط بيحدّد أسماء الحاجات وشاشات المحل. تغييره مابيمسحش بياناتك.</div>' +
+      '<div style="flex:1;min-width:160px;font-size:12.5px;color:var(--text-2);line-height:1.9">النشاط بيحدّد أسماء الحاجات وشاشات المحل. تغييره مابيمسحش بياناتك.</div>' +
       '<button class="btn" type="button" id="qsChangeAct">غيّر نوع النشاط</button></div></div>');
     var b2 = document.getElementById('qsChangeAct');
     if (b2) b2.onclick = function () { askActivity(true); };
@@ -363,10 +427,17 @@
 
   function boot() {
     try { watch(); } catch (e) {}
-    setTimeout(function () {
-      askActivity();
-      render();
-    }, 900);
+    /* سؤال النشاط بعد تسجيل الدخول بس — قبل كده كان بيحجب شاشة إنشاء الحساب */
+    var tries = 0;
+    var waitLogin = setInterval(function () {
+      tries++;
+      var signed = false;
+      try { signed = !!(window.QAuth && window.QAuth.session && window.QAuth.session()); } catch (e) {}
+      if (signed || tries > 120) {
+        clearInterval(waitLogin);
+        if (signed) { askActivity(); render(); }
+      }
+    }, 1000);
     /* لما يرجع من شاشة الكاشير بعد أول فاتورة، الكارت يتحدّث */
     setInterval(function () {
       if (document.getElementById('qsCard')) render();
@@ -374,7 +445,7 @@
   }
 
   window.QQuickStart = {
-    render: render, ask: askActivity, seed: seedDemo, clear: clearDemo,
+    render: render, ask: askActivity, seed: seedDemo, clear: clearDemo, heal: healLegacyDemo,
     state: function () { return { steps: stepsState(), flags: st(), demo: demoTouched() }; },
     reset: function () { setKv(KV, {}); render(); }
   };

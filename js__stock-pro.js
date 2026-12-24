@@ -83,6 +83,52 @@
     return { ok: true };
   }
   function toast(m, bad) { try { if (window.QUI && window.QUI.toast) window.QUI.toast(m, bad ? 3400 : 2400); } catch (e) {} }
+  /* بوابة تصدير/طباعة (موجة 3): بيانات وهمية/demo أو تالفة/corrupt = قفل
+     فعلي داخل المعالج نفسه (مش disabled ولا صلاحية بس)، فالنقر القسري
+     البرمجي أو إزالة disabled ما ينزّلش CSV تقييم ولا يطبع دفتر بأرقام
+     وهمية/تالفة. «ناقص للقرار» (canJudge=false — ومنه بوابة عرض الدفتر
+     ledgerGate) وحده ما يقفلش: دي سجلات مخزون فعلية بتتصدّر/تتطبع زي ما
+     هي مسجلة، فمن QDataGate بنقرا isDemo/isCorrupt بس.
+     مصادر الحكم: علم demo/corrupt على مستند QD، QTestData.active إن توفر،
+     صنف موسوم demo في QD.items، وبذرة quickstart.demo احتياطيًا.
+     حدّ موثق: مخزن الوحدة (stockpro) ومخزنا QRetail/QInvoices لا يعرضان
+     علم corrupt، فإشارة التلف هي علم مستند QD (أو isCorrupt المشتق منه).
+     قرار صريح: valuation/ledger/all دوال قراءة لعرض الشاشة لبيانات
+     المستخدم نفسه (لا تنزيل/فتح/نسخ فيها) فلا تُقفل؛ القفل على exportCsv
+     ومعالج الطباعة (بيطبع spMain أيًا كان التبويب: دفتر/جرد/حدود/تقييم). */
+  function exportGate(what) {
+    var D = null;
+    try { D = (window.QD && window.QD.load) ? window.QD.load() : null; } catch (e) { D = null; }
+    var corrupt = !!(D && D.corrupt === true);
+    var demo = !!(D && D.demo === true);
+    if (window.QDataGate && window.QDataGate.evaluate) {
+      try {
+        var g = window.QDataGate.evaluate(D || undefined);
+        if (g) { corrupt = corrupt || g.isCorrupt === true; demo = demo || g.isDemo === true; }
+      } catch (e2) {}
+    }
+    if (!demo) {
+      try { if (window.QTestData && window.QTestData.active) demo = !!window.QTestData.active(); } catch (e3) {}
+    }
+    if (!demo && D && Array.isArray(D.items))
+      demo = D.items.some(function (x) { return x && x.demo === true; });
+    if (!demo) {
+      try {
+        var made = (window.QStore && window.QStore.kv) ? window.QStore.kv('quickstart.demo') : null;
+        if (made && Array.isArray(made.items) && made.items.length) demo = true;
+      } catch (e4) {}
+    }
+    if (corrupt) return { ok: false, blocked: true, gate: 'corrupt',
+      msg: 'مقفول: البيانات تالفة/غير مقروءة سليم — ' + what + ' واقف لحد ما تسترجع نسخة سليمة، عشان ما يطلعش تقييم/دفتر بأرقام غلط.' };
+    if (demo) return { ok: false, blocked: true, gate: 'demo',
+      msg: 'مقفول: دي بيانات وهمية/تجريبية — ' + what + ' واقف لحد ما تمسح البيانات التجريبية وتدخل أصنافك الحقيقية.' };
+    return null;
+  }
+  /* سبب القفل باين على الزرار نفسه؛ والحارس الحقيقي جوه المعالج */
+  function gateAttr(what) {
+    var g = exportGate(what);
+    return g ? ' disabled title="' + esc(g.msg) + '"' : '';
+  }
   function refreshShell() { try { if (window.QShellRefresh) window.QShellRefresh(); } catch (e) {} }
   function afterPaint() {
     try { if (window.QMobile && window.QMobile.run) window.QMobile.run(); } catch (e) {}
@@ -118,6 +164,25 @@
     return D;
   }
   function items() { return doc().items.filter(function (x) { return x && x.id; }); }
+  /* بوابة دفتر الحركة: «كل الأصناف متوازنة» ادعاء على حركات مسجلة، مش على غيابها.
+     أصناف بلا أي حركة في الفترة رصيدها الأول = الأخير شكليًا — ده مش تحقق. */
+  function ledgerGateOf(rows) {
+    try { if (window.QDataGate && window.QDataGate.ledgerGate) return window.QDataGate.ledgerGate(rows); } catch (e) {}
+    var list = rows || [], moves = 0;
+    list.forEach(function (r) { moves += (r && Array.isArray(r.moves)) ? r.moves.length : 0; });
+    var canClaim = list.length > 0 && moves > 0;
+    return { level: !list.length ? 'empty' : (canClaim ? 'usable' : 'insufficient'),
+      canJudge: canClaim, canRecommend: canClaim, canClaimBalanced: canClaim,
+      missing: canClaim ? [] : [{ key: list.length ? 'ledger-no-moves' : 'ledger-no-items', severity: 'blocker',
+        label: list.length ? 'مفيش حركات مسجلة في الفترة' : 'مفيش أصناف في الدفتر',
+        nextStep: 'سجّل البيع والاستلام والجرد، وبعدها الدفتر يتحقق منه فعلًا.' }],
+      headline: canClaim ? 'فيه حركات مسجلة يتحقق منها التوازن' : 'توازن الدفتر مش متحقق منه لسه',
+      detail: '', nextStep: canClaim ? '' : 'سجّل حركات المخزون في الفترة.' };
+  }
+  function ledgerBannerHtml(rows) {
+    try { if (window.QDataGate) return window.QDataGate.banner(ledgerGateOf(rows)); } catch (e) {}
+    return '';
+  }
   function itemById(id) {
     var a = items();
     for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i];
@@ -363,7 +428,7 @@
     var date = String(meta.date || today()).slice(0, 10);
     var pg = guardDate(date, meta.what || 'تسوية المخزون');
     if (!pg.ok) return pg;
-    var clean = [], bad = '';
+    var clean = [], bad = '', negByItem = {};
     (lines || []).forEach(function (l) {
       if (bad) return;
       var it = itemById(l.itemId);
@@ -376,6 +441,19 @@
       if (after < 0) {
         bad = 'مينفعش رصيد «' + labelOf(it) + '» يبقى سالب: الموجود ' + qtyF(before) + ' والطلب ' + qtyF(Math.abs(d));
         return;
+      }
+      /* تسوية سالبة ما تنقصش من كمية مقفولة QC (مجمّعة على الصنف) */
+      if (d < 0) {
+        var negKey = it.id + '|' + String(l.batch || l.lot || '');
+        negByItem[negKey] = (negByItem[negKey] || 0) + Math.abs(d);
+        try {
+          if (window.QBatchGuard && window.QBatchGuard.guard) {
+            var bg = window.QBatchGuard.guard({ itemId: it.id, sku: it.sku, name: it.name,
+              batch: l.batch || l.lot || '', batches: it.batches || it.lots || [],
+              qty: negByItem[negKey], stock: before, kind: 'adjust' });
+            if (!bg.ok) { bad = bg.msg; return; }
+          }
+        } catch (eBg) { bad = 'حارس قفل الدفعات وقع — التسوية اتوقفت احتياطيًا'; return; }
       }
       clean.push({ id: it.id, name: labelOf(it), delta: d, reason: reason, before: before, after: after });
     });
@@ -541,7 +619,7 @@
     return '<div class="page-head"><div><h1>' + esc(TITLE) + '</h1>' +
       '<div class="desc">دفتر حركة لكل صنف، جرد بفروقات مكتوبة، حدود طلب، وتقييم يطابق شاشة المخزون — كله من نفس أرقام التطبيق.</div></div>' +
       '<div class="actions no-print">' +
-      '<button class="btn" data-sp-act="print" data-v="main">طباعة</button>' +
+      '<button class="btn" data-sp-act="print" data-v="main"' + gateAttr('طباعة المخزون') + '>طباعة</button>' +
       '<button class="btn" data-sp-act="refresh">تحديث</button>' +
       '<button class="btn primary" data-sp-act="adj">تسوية مخزون</button>' +
       '</div></div>';
@@ -584,12 +662,17 @@
 
   /* ================= تبويب ١: دفتر الحركة ================= */
   function ledgerKpis(rows, tot) {
+    var gate = ledgerGateOf(rows);
     return '<div class="sp-kpis">' +
       kpi('قيمة المخزون', money(tot.value), 'كمية × متوسط التكلفة', 'green') +
       kpi('أصناف', fmt(rows.length), 'في الدفتر', 'blue') +
       kpi('داخل الفترة', qtyF(tot.inQ), 'وحدات: مشتريات ومرتجعات بيع', 'gold') +
       kpi('خارج الفترة', qtyF(tot.outQ), 'وحدات: بيع ومرتجع مشتريات', 'orange') +
-      kpi('تسويات الفترة', qtyF(tot.adjNet), tot.bad ? fmt(tot.bad) + ' صنف مش متوازن' : 'كل الأصناف متوازنة', tot.bad ? 'red' : 'green') +
+      kpi('تسويات الفترة', qtyF(tot.adjNet),
+        tot.bad ? fmt(tot.bad) + ' صنف مش متوازن'
+          : gate.canClaimBalanced ? 'الأصناف اللي ليها حركات متوازنة في الفترة'
+          : (!rows.length ? 'مفيش أصناف في الدفتر' : 'لسه مفيش حركات مسجلة — التوازن مش متحقق منه'),
+        tot.bad ? 'red' : gate.canClaimBalanced ? 'green' : 'gold') +
       (tot.negative ? kpi('رصيد سالب', fmt(tot.negative) + ' صنف', 'لازم يتصلح فورًا', 'red') : '') +
       '</div>';
   }
@@ -671,7 +754,7 @@
       '<button class="btn sm" data-sp-act="back">كل الأصناف</button>' +
       '<button class="btn sm" data-sp-act="adj" data-v="' + esc(L.id) + '">تسوية</button>' +
       '<button class="btn sm" data-sp-act="tab" data-v="limits">حدود الصنف</button>' +
-      '<button class="btn sm ghost" data-sp-act="print" data-v="main">طباعة الدفتر</button>' +
+      '<button class="btn sm ghost" data-sp-act="print" data-v="main"' + gateAttr('طباعة دفتر الحركة') + '>طباعة الدفتر</button>' +
       '</div></div>' +
       '<div class="sp-kpis" style="padding:12px 16px 0">' +
       kpi('رصيد أول', qtyF(L.opening), arDate(ST.from), 'blue') +
@@ -695,7 +778,9 @@
       '<td class="num sp-mono">' + qtyF(L.closing) + '</td><td class="sp-dim">رصيد أول + داخل − خارج</td></tr>' +
       '</tbody></table></div>' +
       '<div style="padding:12px 16px;border-top:1px solid var(--border)" class="sp-dim">' +
-      (L.ok ? '<span class="sp-chip ok">الدفتر متوازن ✓</span> ' : '<span class="sp-chip bad">الدفتر مش متوازن</span> ') +
+      (!mv.length ? '<span class="sp-chip">مفيش حركات في الفترة — التوازن مش متحقق منه</span> '
+        : L.ok ? '<span class="sp-chip ok">الدفتر متوازن على الحركات المسجلة ✓</span> '
+        : '<span class="sp-chip bad">الدفتر مش متوازن</span> ') +
       'رصيد أول ' + qtyF(L.opening) + ' + داخل ' + qtyF(L.inQ) + ' − خارج ' + qtyF(L.outQ) + ' = ' + qtyF(L.closing) +
       ' · رصيد الصنف المسجل حاليًا ' + qtyF(L.stock) +
       '</div></div>';
@@ -708,6 +793,7 @@
     var html = periodBar() + '<div id="spMain">';
     if (!items().length) return html + noItemsPanel() + '</div>';
     html += ledgerKpis(rows, tot);
+    html += ledgerBannerHtml(rows);
     html += '<div style="height:12px"></div>';
     html += item ? itemLedgerPanel(item) : ledgerSummary(rows, tot);
     return html + '</div>';
@@ -925,7 +1011,7 @@
       '<div class="grow"><input class="sp-in" id="spValQ" data-sp-valq="1" value="' + esc(ST.valQ) + '" placeholder="ابحث باسم الصنف أو الكود"></div>' +
       '<select class="sp-in mid" id="spValCat" data-sp-valcat="1">' + catOpts + '</select>' +
       '<button class="sp-chip' + (ST.deadOnly ? ' on' : '') + '" data-sp-act="toggle" data-v="deadOnly">الراكد (' + fmt(dead) + ' يوم)</button>' +
-      '<button class="sp-chip" data-sp-act="export">تصدير ملف</button>' +
+      '<button class="sp-chip" data-sp-act="export"' + gateAttr('تصدير تقييم المخزون') + '>تصدير ملف</button>' +
       '</div></div>' +
       (rows.length ? '<div class="tbl-wrap" style="max-height:none"><table class="q-numrtl qcards sp-tbl"><thead><tr>' +
         '<th>الكود</th><th>الصنف</th><th>الكمية</th>' +
@@ -1072,12 +1158,16 @@
 
   /* ================= تصدير ================= */
   function exportCsv() {
-    try { if (window.QSec && window.QSec.can && !window.QSec.can('export')) { toast('التصدير محتاج صلاحية «تصدير وطباعة»', true); return; } } catch (e) {}
+    /* بوابة وهمي/تالف قبل الصلاحية وقبل أي Blob: صفر تنزيل حتى بنقر قسري */
+    var eg = exportGate('تصدير تقييم المخزون');
+    if (eg) { toast(eg.msg, true); return eg; }
+    try { if (window.QSec && window.QSec.can && !window.QSec.can('export')) { toast('التصدير محتاج صلاحية «تصدير وطباعة»', true); return { ok: false, msg: 'التصدير محتاج صلاحية «تصدير وطباعة»' }; } } catch (e) {}
     var v = valuation();
     var lines = ['الكود,الصنف,الفئة,الوحدة,الكمية,متوسط التكلفة,القيمة,آخر بيع'];
     v.rows.forEach(function (r) {
       lines.push([r.sku, r.name, r.cat, r.unit, r.qty, r.cost, r.value, r.lastSale || ''].map(function (x) {
         var s = String(x == null ? '' : x);
+        if (typeof x !== 'number' && (/^[ \t\r\n]*[=+\-@]/.test(s) || /^[\t\r]/.test(s))) s = "'" + s;
         return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
       }).join(','));
     });
@@ -1092,7 +1182,8 @@
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1200);
       audit('تصدير تقييم المخزون (' + v.rows.length + ' صنف)', { module: 'stockpro' });
       toast('الملف اتنزّل');
-    } catch (e) { toast('التصدير ماحصلش', true); }
+      return { ok: true, rows: v.rows.length, total: v.total };
+    } catch (e) { toast('التصدير ماحصلش', true); return { ok: false, msg: 'التصدير ماحصلش' }; }
   }
 
   /* ================= الأحداث ================= */
@@ -1104,7 +1195,12 @@
     if (act === 'toggle') { ST[v] = !ST[v]; paint(); return; }
     if (act === 'refresh') { toast('اتحدّث من بيانات المخزون'); paint(); return; }
     if (act === 'adj') { adjModal(v || ST.item || ''); return; }
-    if (act === 'print') { try { if (window.QUI && window.QUI.print) window.QUI.print($('spMain')); } catch (e) { toast('الطباعة ماحصلت', true); } return; }
+    if (act === 'print') {
+      /* بوابة داخل المعالج: صفر QUI.print على وهمي/تالف حتى بنقر قسري */
+      var egp = exportGate('طباعة المخزون');
+      if (egp) { toast(egp.msg, true); return; }
+      try { if (window.QUI && window.QUI.print) window.QUI.print($('spMain')); } catch (e) { toast('الطباعة ماحصلت', true); } return;
+    }
     if (act === 'go') { try { if (window.QShell && window.QShell.go) window.QShell.go(v); } catch (e) {} return; }
     if (act === 'period') {
       var to = today();
@@ -1233,6 +1329,12 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
+  /* تبديل حساب: مسودة جرد/حدود/بحث حساب ما تترحّلش على أصناف غيره */
+  try { window.addEventListener('qarar:account', function () {
+    ST.draft = {}; ST.limDraft = {}; ST.countNote = ''; ST.countQ = '';
+    ST.q = ''; ST.valQ = ''; ST.item = '';
+  }); } catch (e) {}
+
   /* ================= الواجهة البرمجية ================= */
   window.QStockPro = {
     ROUTE: ROUTE, TITLE: TITLE,
@@ -1242,6 +1344,7 @@
     limits: limitRows, minOf: minOf, maxOf: maxOf, setLimits: setLimits,
     addAdjustment: addAdjustment, applyAdjust: applyAdjust, postCount: postCount,
     counts: counts, adjustments: adjustments,
+    exportCsv: exportCsv, exportGate: exportGate,
     setPeriod: function (from, to) { ST.from = from; ST.to = to; }
   };
 })();

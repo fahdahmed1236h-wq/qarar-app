@@ -16,19 +16,22 @@
   function empDb() { var d = load('org.employees', { items: [] }); d.items = d.items || []; return d; }
   function workDb() { var d = load('org.work', { items: [] }); d.items = d.items || []; return d; }
 
-  /* عزل الفروع: طلب فرع معيّن بيرجّع بتاعه بس (السجلات القديمة من غير فرع بتتنسِب للرئيسي وقت الترحيل) */
+  /* عزل الفروع (Origin): لو QScope مربوط، طلب فرع معيّن بيرجّع بتاعه بس.
+     لو مش مربوط لسه (ملف هوية عند المنسق)، السلوك القديم يفضل: السجلات
+     اللي من غير فرع ما تختفيش من أي عرض. */
   function empBranch(e) { try { return window.QScope ? window.QScope.idOf(e) : (e && (e.bid || e.branchId)) || ''; } catch (x) { return (e && e.bid) || ''; } }
-  /* الفرع النشط: '' = فرعك الحالي (أو الكل لو مفيش فرع نشط) · '*' = كل الفروع */
   function activeBranch() { try { return window.QScope ? window.QScope.active() : ''; } catch (e) { return ''; } }
   function scopeBid(bid) { return bid === '*' ? '' : (bid || activeBranch()); }
   function employees(bid) {
+    if (!window.QScope) return empDb().items.filter(function (e) { return !bid || bid === '*' || e.bid === bid || !e.bid; });
     var b = scopeBid(bid);
     return empDb().items.filter(function (e) { return !b || empBranch(e) === b; });
   }
   function work(bid) {
-    var b = scopeBid(bid);
-    return workDb().items.filter(function (w) { return !b || empBranch(w) === b; })
-      .sort(function (a, b2) { return new Date(b2.at) - new Date(a.at); });
+    var rows = !window.QScope
+      ? workDb().items.filter(function (w) { return !bid || bid === '*' || w.bid === bid || !w.bid; })
+      : workDb().items.filter(function (w) { var b = scopeBid(bid); return !b || empBranch(w) === b; });
+    return rows.sort(function (a, b2) { return new Date(b2.at) - new Date(a.at); });
   }
   /* التوثيق اللي مكسب الموظفين بيعتمد عليه */
   function loadFor(bid) { return { employees: employees(bid), work: work(bid), clients: clients() }; }
@@ -322,6 +325,5 @@
 
   window.QOps = { load: load2, loadFor: loadFor, stats: stats, viewEmployees: viewEmployees, viewWork: viewWork, viewCrm: viewCrm, bind: bind,
     addEmployee: addEmployee, saveEmp: saveEmp, employees: employees, attGet: attGet, attSet: attSet, todayReport: todayReport, dayRate: dayRate, shiftRate: shiftRate,
-    addEmployee: addEmployee, setActive: setActive, addWork: addWork, setWorkStatus: setWorkStatus,
-    employees: employees, work: work };
+    setActive: setActive, addWork: addWork, setWorkStatus: setWorkStatus, work: work };
 })();

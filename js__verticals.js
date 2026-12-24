@@ -247,19 +247,25 @@
   var TC = { q: '', fam: 'all', sel: '' };
   function tcList() {
     var q = (TC.q || '').trim();
-    var out = DEFS.filter(function (d) {
+    var seen = {}, out = DEFS.filter(function (d) {
+      var key = String(d.name || '').trim().replace(/\s+/g, ' ');
+      if (seen[key]) return false;
+      seen[key] = 1;
       if (TC.fam !== 'all' && d.fam !== TC.fam) return false;
       if (q && (d.name + ' ' + d.famName).indexOf(q) < 0) return false;
       return true;
     });
     if (!out.length) return '<div style="padding:16px;color:var(--text-2);font-size:12.5px">مفيش نوع بالاسم ده — جرّب كلمة تانية أو اختار «نشاط تاني» تحت.</div>';
+    var total = out.length;
+    if (!q && TC.fam === 'all') out = out.slice(0, 24);
     return out.map(function (d) {
       var on = TC.sel === d.name;
       return '<button type="button" class="tc-item' + (on ? ' on' : '') + '" data-tc="' + d.id + '">' +
         '<span class="tc-ic">' + esc((d.name || '').trim().charAt(0)) + '</span>' +
         '<span class="tc-nm">' + esc(d.name) + '</span>' +
         '<span class="tc-fm">' + esc(d.famName) + '</span></button>';
-    }).join('');
+    }).join('') + (!q && TC.fam === 'all' && total > out.length
+      ? '<div style="padding:12px 14px;color:var(--text-2);font-size:12.5px;line-height:1.8">دي أشهر الأنشطة. اكتب اسم نشاطك في البحث أو اختار مجموعة عشان تشوف الباقي (' + fmt(total) + ' نشاط).</div>' : '');
   }
   function chooseHtml(selName) {
     TC.sel = selName || TC.sel || '';

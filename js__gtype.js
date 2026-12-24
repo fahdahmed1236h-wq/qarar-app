@@ -9,7 +9,152 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
   function num(v) { var n = Number(String(v == null ? '' : v).replace(/[^\d.-]/g, '')); return isFinite(n) ? n : 0; }
   function uid(p) { return p + '-' + String(Date.now()).slice(-6) + String(Math.floor(Math.random() * 90 + 10)); }
+  /* مفتاح عدم ازدواج لكل محاولة إرسال واحدة (موجة 3): نفس المدخلات = نفس
+     المفتاح، فإعادة النقر/إعادة المحاولة بعد نتيجة مش مؤكدة ترجع duplicate
+     من QRetail بدل إشعار تاني. تغيير أي مدخل أو reset بعد نجاح = مفتاح
+     جديد لمحاولة جديدة مقصودة. busy بيمنع إعادة الدخول أثناء التنفيذ،
+     وdone بيقفل نفس المودال بعد نجاح (المحاولة الجديدة من فتح المودال تاني). */
+  var attemptSeq = 0;
+  function submitAttempt() {
+    var a = { key: '', sig: '', busy: false, done: false };
+    a.keyFor = function (sig) {
+      if (!a.key || a.sig !== sig) {
+        attemptSeq++;
+        a.key = 'RET-' + Date.now().toString(36) + '-' + attemptSeq + '-' + Math.random().toString(36).slice(2, 10);
+        a.sig = sig;
+      }
+      return a.key;
+    };
+    a.reset = function () { a.key = ''; a.sig = ''; };
+    return a;
+  }
+  /* محاولة المرتجع من غير فاتورة بتعيش بره المودال (موجة 3): قفل المودال
+     وفتحه وإدخال نفس البيانات بالحرف = نفس المفتاح، فالخلفية ترجع
+     duplicate بنفس الإشعار بدل رصيد ومخزون مرتين (مفيش سقف كمية هنا
+     يحمي زي مرتجع الفاتورة). أي تغيير في البيانات = محاولة جديدة
+     مشروعة بمفتاح جديد — وده معناه إن مرتجعين بلا فاتورة متطابقين
+     تمامًا ورا بعض لازم يختلفوا في حقل (السبب مثلًا) عشان التاني يعدّي،
+     وهو تمن مقصود ضد التكرار الصامت. busy/done بس بيتصفروا عند الفتح. */
+  var niAttempt = submitAttempt();
+  /* محاولة مرتجع الفاتورة بتعيش بره المودال برضه: لو الإشعار اتسجل وخطوة
+     لاحقة وقفت (ok:false استكمال/تحذير خزنة) وقفل المستخدم المودال وفتحه
+     بنفس البيانات، نفس المفتاح بيكمل المعلّق duplicate بدل إشعار تاني.
+     النجاح بيعمل reset للمفتاح، فمرتجع جديد مقصود بنفس البيانات بعد نجاح
+     بياخد مفتاح جديد. busy/done بس بيتصفروا عند الفتح. */
+  var retAttempt = submitAttempt();
   function arD(iso) { try { return window.QAr ? window.QAr.date(new Date(iso)) : ''; } catch (e) { return ''; } }
+  /* مرتجعات معلّقة مهجورة (موجة 3): تنبيه صريح بعددها وزر استكمال لكل
+     إشعار على شاشة النوع ذات الصلة. العرض قراءة بس — مفيش استكمال
+     تلقائي صامت عند الفتح لأن الخطوة الناقصة ممكن تحرّك مخزون/رصيد/
+     خزنة، فلازم فعل مستخدم واعٍ (نقر + تأكيد بيشرح الخطوات)، والنتيجة
+     أو التحذير بيظهروا بصدق والمعلّق اللي لسه ناقص يفضل ظاهر بعد
+     إعادة الرسم. الملخص من QRetail آمن (بلا idemKey) وكل قيمة هنا
+     بتتهرب بـesc. شارة الشل «مرتجعات معلّقة: N» بتوجّه هنا
+     (data-go=gtype:<typeId>)، فالتنبيه لازم يظهر في أي مسار عرض —
+     بما فيه الرجوع المبكر (legacyView/بلا صلاحية عرض/تعريف مرفوض/
+     QTypes مش محمّلة) — وإلا الشارة توجّه لشاشة بلا أزرار والمعلّق
+     يفضل مخفي عمليًا. صفر معلّق = لا تنبيه ولا أي تغيير في المسارات.
+     قرار الصلاحية (موثّق): الاستكمال بيحرّك مخزون/رصيد/خزنة، ومفيش
+     صلاحية مرتجعات مستقلة في QSec (لا PERMS ولا TYPE_CAPS)، والشاشة
+     الطبيعية أصلًا حاطة الزر ورا canType(type,'view') — فبنفس الحد:
+     اللي له عرض النوع يشوف الملخص والزر ويستكمل بتأكيد، واللي مالوش
+     يشوف العدد بس ورسالة عربية صريحة إن الاستكمال محتاج دورًا له
+     صلاحية عرض النوع (المالك يفتحها من «الأمان والصلاحيات»)، من غير
+     أرقام إشعارات ولا مبالغ ولا فواتير ومن غير إخفاء صامت. النقر
+     القسري على زر مزروع/دور اتغير بعد العرض بيترفض صراحة في المعالج
+     نفسه بلا أي أثر. غياب QSec/canType = مفيش نظام صلاحيات محمّل،
+     زي باقي الشاشة (السعر/التكلفة بيظهروا) فالزر يظهر. */
+  var pendingCtx = '';   /* نوع آخر عرض: هدف إعادة الرسم بعد الاستكمال */
+  var acctReset = false; /* بعد qarar:account: العرض الجاي من profile الحالي بس */
+  function pendingReturnsList() {
+    try {
+      return (window.QRetail && window.QRetail.pendingReturns) ? window.QRetail.pendingReturns() : [];
+    } catch (e) { return []; }
+  }
+  function pendingCanResume(typeId) {
+    try {
+      if (!window.QSec || !window.QSec.canType) return true;
+      return !!window.QSec.canType(typeId || '', 'view');
+    } catch (e) { return false; }
+  }
+  function pendingReturnsHtml(typeId) {
+    var tid = typeId || current || '';
+    if (tid) pendingCtx = tid;
+    var list = pendingReturnsList();
+    if (!list.length) return '';
+    if (!pendingCanResume(tid)) {
+      var tname = '';
+      try { tname = (window.QTypes && window.QTypes.types[tid] && window.QTypes.types[tid].name) || ''; } catch (e) {}
+      return '<div class="qm-note warn" data-pending-returns="' + fmt(list.length) +
+        '" data-pending-blocked="permission" style="margin-bottom:12px"><b>⚠ مرتجعات معلّقة ما اكتملتش: ' +
+        fmt(list.length) + ' إشعار</b><div style="margin-top:4px">' +
+        'الاستكمال بيكمّل خطوات ناقصة ممكن تحرّك مخزون/رصيد/خزنة، فمحتاج دورًا له صلاحية عرض ' +
+        (tname ? 'نوع «' + esc(tname) + '»' : 'نوع المحل') + ' — ودورك الحالي مالوش الصلاحية دي، ' +
+        'فعشان كده مش ظاهر هنا غير العدد (لا أرقام إشعارات ولا مبالغ). ' +
+        'اطلب من المالك يفتح صلاحية عرض النوع لدورك من «الأمان والصلاحيات» ← «صلاحيات الأنواع»، ' +
+        'أو خلي دورًا له الصلاحية يستكملها. المعلّق مش هيتكمل لوحده ومش هيختفي لحد ما يكتمل.</div></div>';
+    }
+    return '<div class="qm-note warn" data-pending-returns="' + fmt(list.length) +
+      '" style="margin-bottom:12px"><b>⚠ مرتجعات معلّقة ما اكتملتش: ' + fmt(list.length) +
+      ' إشعار</b><div style="margin-top:4px">دي إشعارات اتسجلت وخطوة لاحقة وقفت (قفل/انهيار/خزنة). ' +
+      'مش هتتكمل لوحدها — راجع كل إشعار واضغط «استكمل المعلّق» بنفسك؛ الاستكمال بيكمل الخطوات الناقصة بس، ' +
+      'من غير إشعار جديد ومن غير تكرار أي خطوة منجزة.</div>' +
+      list.map(function (p) {
+        return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">' +
+          '<span>' + esc(p.summary) +
+          (p.invoiceNo ? ' · على فاتورة ' + esc(p.invoiceNo) : '') +
+          (p.refundTotal ? ' · إجمالي المرتجع ' + money(p.refundTotal) : '') + '</span>' +
+          '<button class="btn sm primary" data-gret-resume="' + esc(p.creditNote) +
+          '" data-gret-steps="' + esc((p.pendingSteps || []).join('، ')) +
+          '" data-gret-treasury="' + esc(p.treasuryPendingAmount || 0) +
+          '">استكمل المعلّق ' + esc(p.creditNote) + '</button></div>';
+      }).join('') + '</div>';
+  }
+  function bindPendingReturns(scope) {
+    var root = scope || document;
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('[data-gret-resume]').forEach(function (b) {
+      b.onclick = function () {
+        if (b.disabled) return;
+        /* قفل فعلي داخل المعالج: زر مزروع قسرًا أو دور فقد صلاحية
+           العرض بعد الرسم = رفض عربي صريح وصفر استكمال/أثر */
+        if (!pendingCanResume(pendingCtx || current || '')) {
+          alert('الاستكمال مقفول على دورك: محتاج دورًا له صلاحية عرض نوع المحل (المالك يفتحها من «الأمان والصلاحيات» ← «صلاحيات الأنواع»).\n' +
+            'ما اتعملش أي أثر — الإشعار لسه معلّق ومش هيختفي لحد ما دور له الصلاحية يستكمله.');
+          return;
+        }
+        var cn = b.getAttribute('data-gret-resume');
+        var steps = b.getAttribute('data-gret-steps') || '';
+        var treasury = num(b.getAttribute('data-gret-treasury'));
+        var ask = 'استكمال الإشعار المعلّق ' + cn + '؟\nالخطوات الناقصة: ' + steps +
+          (treasury > 0 ? '\nمنها حركة خزنة معلّقة ' + Math.round(treasury) + ' ج هتتسجل في الدرج.' : '') +
+          '\nالاستكمال بيكمل الناقص بس — مفيش إشعار جديد ومفيش تكرار لخطوة منجزة.';
+        if (typeof confirm === 'function' && !confirm(ask)) return;
+        b.disabled = true;
+        var r;
+        try {
+          r = (window.QRetail && window.QRetail.resumePendingReturn)
+            ? window.QRetail.resumePendingReturn(cn)
+            : { ok: false, msg: 'QRetail مش محمّلة — الاستكمال ما اتنفذش والإشعار لسه معلّق.' };
+        } catch (e) {
+          r = { ok: false, msg: 'الاستكمال وقع (' + String((e && e.message) || e) + ') — الإشعار لسه معلّق وهيظهر تاني.' };
+        } finally { b.disabled = false; }
+        if (!r.ok) {
+          alert('ما اكتملش استكمال الإشعار ' + cn + ':\n' + (r.msg || 'خطأ غير معروف') +
+            '\nالإشعار لسه معلّق ومش هيختفي — صلّح السبب واضغط الاستكمال تاني.');
+        } else if (r.stillPending || (r.treasuryPending && r.treasuryPending.length) || r.warning) {
+          alert('اتحاول استكمال الإشعار ' + cn + ' لكنه لسه معلّق:\n' + (r.msg || r.warning || '') +
+            '\nهيضل ظاهر في تنبيه المرتجعات المعلّقة لحد ما يكتمل.');
+        } else {
+          alert(r.msg || ('اكتملت الخطوات المعلّقة للإشعار ' + cn + ' من غير إشعار جديد.'));
+        }
+        /* إعادة رسم نفس سياق العرض اللي الزر ظهر فيه (ممكن يكون مسار
+           رجوع مبكر current ما اتحدّثش فيه) عشان المعلّق الباقي يفضل باين */
+        var backTo = pendingCtx || current || '';
+        if (window.__qarar2 && window.__qarar2.go) window.__qarar2.go(backTo ? 'gtype:' + backTo : 'gtype');
+      };
+    });
+  }
   /* مخزن موحّد لكل الأنواع: مفتاح واحد فيه خريطة بالمعرّف */
   var UKEY = 'gtypes';
   function all() { var a = null; try { a = window.QStore.kv(UKEY); } catch (e) {} return a || {}; }
@@ -125,6 +270,52 @@
     return out.join(' — ');
   }
 
+  /* بوابة نسخ الإيصال/رسالة العميل (موجة 3، نفس سياسة reports-center/
+     payments-pro): بيانات وهمية/demo (علم demo في المستند أو الشغلة،
+     صنف موسوم demo، QTestData.active، بذرة quickstart) أو تالفة/
+     corrupt (علم corrupt أو QD.load نفسه بيقع) = قفل فعلي داخل معالج
+     النسخ ضد النقر القسري، سبب عربي يسمي الحالة، وصفر clipboard/
+     فتح واتساب. «ناقص للحكم» (QDataGate.canJudge=false) لوحده ما
+     يقفلش: ده إيصال سجل فعلي مسجل، مش توصية — من QDataGate بنقرا
+     isDemo/isCorrupt بس. غياب QD/QTestData (ترتيب تحميل) مش دليل
+     وهمي/تالف فما يقفلش لوحده. ده مخرج النسخ/المشاركة الوحيد في
+     gtype (لا print/share/download/Blob/window.open هنا)؛ عرض النص
+     داخل المودال قراءة داخلية، والقفل على النسخ للعميل. */
+  function receiptGate(job) {
+    var demo = !!(job && job.demo === true), corrupt = false, d = null;
+    try { if (window.QTestData && window.QTestData.active && window.QTestData.active()) demo = true; } catch (e) {}
+    try {
+      d = (window.QD && window.QD.load) ? window.QD.load() : null;
+      if (d) {
+        if (d.demo === true) demo = true;
+        if (d.corrupt === true) corrupt = true;
+        if (!demo && Array.isArray(d.items)) {
+          demo = d.items.some(function (x) { return x && x.demo === true; });
+        }
+      }
+    } catch (e2) { corrupt = true; }
+    if (!demo) {
+      try {
+        var made = (window.QStore && window.QStore.kv) ? window.QStore.kv('quickstart.demo') : null;
+        if (made && Array.isArray(made.items) && made.items.length) demo = true;
+      } catch (e3) {}
+    }
+    if (window.QDataGate && window.QDataGate.evaluate) {
+      try {
+        var g = window.QDataGate.evaluate(d || undefined);
+        if (g) {
+          if (g.isCorrupt === true) corrupt = true;
+          if (g.isDemo === true) demo = true;
+          /* g.canJudge متعمدًا بره القفل — سجل فعلي يتنسخ */
+        }
+      } catch (e4) {}
+    }
+    if (corrupt) return { ok: false, reason: 'corrupt',
+      msg: 'النسخ مقفول: بيانات المحل تالفة ومش مقروءة سليم، فمش هننسخ إيصال بأرقام مش موثوقة لعميل. صلّح البيانات أو استرجع نسخة سليمة الأول.' };
+    if (demo) return { ok: false, reason: 'demo',
+      msg: 'النسخ مقفول: دي بيانات وهمية/تجريبية مش شغل محلك الحقيقي، فمش هننسخها كإيصال لعميل. امسح التجريبي وادخل أرقامك الحقيقية الأول.' };
+    return { ok: true, reason: '', msg: '' };
+  }
   /* إيصال ورسالة واتساب من التعريف: مفيش رقم أو شرط نوعي مكتوب في الكود */
   function receiptText(def, j) {
     var I = inv(def, j), L = [];
@@ -154,7 +345,32 @@
   }
 
   var current = 'najara';
-  function invalidScreen(T, bad) {
+  /* نوع المحل من profile الحساب الحالي بس (قراءة، صفر كتابة) */
+  function profileTypeId() {
+    try {
+      var d = (window.QD && window.QD.load) ? window.QD.load() : null;
+      var id = d && d.profile && d.profile.typeId;
+      return (typeof id === 'string' && /^[a-z0-9_-]+$/i.test(id)) ? id : '';
+    } catch (e) { return ''; }
+  }
+  /* تبديل حساب (qarar:account): window.__gtype وسياق النوع/المسودة
+     ممكن يكونوا من الحساب السابق والمسار الحالي gtype، فإعادة رسم
+     الشل كانت هتعرض بيانات B بسياق نوع A. بنصفّر ذاكرة الوحدة بس —
+     صفر كتابة تخزين — والعرض الجاي بيبني السياق من profile الحساب
+     الحالي فقط (acctReset في view)، أو من توجيه صريح gtype:<typeId>
+     جه بعد التبديل. محاولات المرتجع (مفتاح+توقيع بيانات A) بتتصفّر
+     عشان ما تتسربش لمحاولة تحت B. */
+  function resetAccountContext() {
+    try { window.__gtype = ''; } catch (e) {}
+    current = '';
+    pendingCtx = '';
+    acctReset = true;
+    [niAttempt, retAttempt].forEach(function (a) { a.reset(); a.busy = false; a.done = false; });
+  }
+  try {
+    if (window.addEventListener) window.addEventListener('qarar:account', resetAccountContext);
+  } catch (e) {}
+  function invalidScreen(T, bad, pendingHtml) {
     var rows = bad.map(function (b) {
       return '<div class="panel" style="margin-top:12px"><div class="panel-head"><h2>' + esc(b.name) + ' <span style="font-size:11px;color:var(--text-3)">' + esc(b.id) + '</span></h2>' +
         '<div class="spacer"></div><span class="tag bad">مرفوض</span></div>' +
@@ -163,25 +379,38 @@
     }).join('');
     return '<div class="page-head"><div><h1>التعريفات مرفوضة</h1>' +
       '<div class="desc">التعريف بيتفحص قبل ما يفتح: لو فيه مرحلة أو بوابة أو حقل مش متسق، بيترفض برسالة — مش بيسيب شاشة سلوكها غريب.</div></div></div>' +
+      (pendingHtml || '') +
       (rows || '<div class="qm-note">مفيش تعريفات محمّلة.</div>');
   }
 
   function view(which) {
     if (!which && window.__gtype) which = window.__gtype;
     var T = window.QTypes;
-    if (!T) return '<div class="page-head"><h1>الشاشة العامة</h1><div class="desc">ملف تعريف الأنواع مش محمّل.</div></div>';
+    /* بعد تبديل حساب: السياق من profile الحالي فقط، مش من current
+       السابق (اتصفّر في resetAccountContext) ولا من __gtype قديم.
+       توجيه صريح بعد التبديل (which) بيغلب، وبيستهلك علم التصفير. */
+    var want = which || (acctReset ? profileTypeId() : '') || current || 'najara';
+    acctReset = false;
+    pendingCtx = want;
+    /* أي رجوع مبكر تحت بيعدّي على pendingReturnsHtml(want/def.id):
+       شارة الشل ما توجّهش لشاشة بلا تنبيه/زر أو رسالة صلاحية صريحة.
+       صفر معلّق = '' فالمسارات الحالية زي ما هي بالحرف. */
+    if (!T) return '<div class="page-head"><h1>الشاشة العامة</h1><div class="desc">ملف تعريف الأنواع مش محمّل.</div></div>' +
+      pendingReturnsHtml(want);
     var bad = T.invalid();
-    var want = which || current;
     if (T.types[want] && !T.check(want).ok) {
       var c = T.check(want);
-      return invalidScreen(T, [{ id: want, name: T.types[want].name || want, errors: c.errors }]);
+      return invalidScreen(T, [{ id: want, name: T.types[want].name || want, errors: c.errors }],
+        pendingReturnsHtml(want));
     }
     var def = T.get(want) || T.get('najara') || null;
-    if (!def) return invalidScreen(T, bad);
+    if (!def) return invalidScreen(T, bad, pendingReturnsHtml(want));
     current = def.id;
+    pendingCtx = def.id;
     if (window.QSec) window.QSec.ensureTypes(T.list());
     if (window.QSec && !window.QSec.canType(def.id, 'view')) {
       return '<div class="page-head"><div><h1>' + esc(def.name) + '</h1><div class="desc">النوع ده مقفول على دورك.</div></div></div>' +
+        pendingReturnsHtml(def.id) +
         '<div class="panel"><div style="padding:22px;font-size:13px;color:var(--text-2)">' +
         'الصلاحية على نوع «' + esc(def.name) + '» مش مفتوحة لدورك. المالك يقدر يفتحها من «الأمان والصلاحيات» ← «صلاحيات الأنواع». ' +
         'الأنواع الجديدة بتدخل مقفولة افتراضياً، والمالك هو اللي يوسّعها.</div></div>';
@@ -194,7 +423,10 @@
     try { inherit = !!(window.QSec && (window.QSec.typeMatrix([def.id])[0] || {}).inherited); } catch (e) {}
     var p = load(def.id);
     if (p.legacyView) {
+      /* صلاحية العرض عدّت فوق، فالتنبيه كامل بأزرار الاستكمال الواعية
+         حتى لو شاشة النوع التفصيلية لسه خاصة — المعلّق ما يختفيش */
       return '<div class="page-head"><div><h1>' + esc(def.name) + '</h1><div class="desc">النوع ده لسه بشاشته الخاصة — بياناته بقت في المخزن الموحّد.</div></div></div>' +
+        pendingReturnsHtml(def.id) +
         '<div class="panel"><div style="padding:22px;font-size:13px;color:var(--text-2)">' +
         'شغل «' + esc(def.name) + '» اترحّل للمخزن الموحّد، بس شاشته التفصيلية لسه شغالة على شكل بياناته الأصلي. ' +
         'افتح الشاشة من القائمة: <b>' + esc(def.name) + '</b>. الشاشة العامة بتاخد النوع ده بعد ما شكل بياناته يتوحّد.</div></div>';
@@ -279,7 +511,7 @@
       (window.QPanels ? window.QPanels.buttons(def).map(function (b) {
         return '<button class="btn sm ghost" data-cap="' + esc(b.key) + '">' + esc(b.label) + '</button>';
       }).join('') : '') + '</div></div>' +
-      actBanner + banner +
+      actBanner + banner + pendingReturnsHtml() +
       '<div class="kpis top" style="display:flex;flex-wrap:wrap;gap:12px">' +
       '<div class="kpi" style="flex:1 1 200px"><div class="kpi-t">قيمة المفتوح</div><div class="kpi-v">' + pv(money(openJobs.reduce(function (a, j) { return a + total(def, j); }, 0))) + '</div><div class="kpi-d">بسعر البيع</div></div>' +
       '<div class="kpi" style="flex:1 1 200px"><div class="kpi-t">مستحق على العملاء</div><div class="kpi-v">' + pv(money(openJobs.reduce(function (a, j) { return a + Math.max(0, inv(def, j).gross - num(j.paid)); }, 0))) + '</div><div class="kpi-d">بعد التحصيل</div></div>' +
@@ -297,6 +529,7 @@
   }
 
   function bind() {
+    bindPendingReturns(document);
     var expBtn = document.querySelector('[data-exp]');
     if (expBtn) expBtn.onclick = function () {
       var d = window.QTypes.get(current); if (!d) return;
@@ -329,8 +562,7 @@
           scope[f.key] = f.type === 'checkbox' ? (el.checked ? 1 : 0) : Number(String(el.value).replace(/[^\d.-]/g, ''));
         });
         try {
-          var fn = new Function('s', 'with (s) { return (' + formula + '); }');
-          var v = fn(scope);
+          var v = window.QSafeMath.evaluate(formula, scope);
           inp.value = isFinite(v) ? Math.round(v * 100) / 100 : '';
         } catch (e) { inp.value = ''; }
       });
@@ -851,8 +1083,8 @@
                 '<div class="qm-note" style="margin-top:8px">التسليم والاستلام: العدّ ده يقفل القديمة ويفتح الجديدة بالمعدود فعلياً، والفرق يتحمل على القديمة. والقفل المتأخر بيتسجل بوقته الفعلي مش بتاريخ في الماضي.</div>',
               onMount: function (h2) {
                 var q2 = function (id) { return h2.querySelector(id); };
-                q2('#gClClose').onclick = function () { tryOpen({ mode: 'close_old', counted: num(q2('#gClCount').value) }); };
-                q2('#gClHand').onclick = function () { tryOpen({ mode: 'handover', counted: num(q2('#gClCount').value) }); };
+                q2('#gClClose').onclick = function () { tryOpen({ mode: 'close_old', counted: q2('#gClCount').value }); };
+                q2('#gClHand').onclick = function () { tryOpen({ mode: 'handover', counted: q2('#gClCount').value }); };
                 q2('#gClOther').onclick = function () {
                   var ap = (q2('#gClAppr') || {}).value || '';
                   if (!ap.trim()) { alert('الدرج التاني محتاج اعتماد مدير'); return; }
@@ -901,7 +1133,7 @@
           den.forEach(function (sel) { var el = q(sel); if (el) el.addEventListener('input', sumDen); });
           var cl = q('#gCloseShift');
           if (cl) cl.onclick = function () {
-            var cval = num(q('#gCounted').value);
+            var cval = q('#gCounted').value; /* خام: الفارغ يترفض في QShift مش صفر صامت */
             var r = window.QShift.count({ counted: cval, note: q('#gCountNote').value,
               approver: (q('#gLateAppr') || {}).value, approverRole: (q('#gLateRole') || {}).value });
             if (!r.ok) { alert(r.msg); return; }
@@ -941,6 +1173,8 @@
         var mine = invs.filter(function (x) { return x.jobId === id || (j.client && x.client === j.client); });
         var pool = (mine.length ? mine : invs.slice(-10)).slice(-12).reverse();
         var opts = pool.map(function (x) { return '<option value="' + esc(x.no) + '">' + esc(x.no) + ' · ' + esc(x.client || '') + ' · ' + money(x.total) + '</option>'; }).join('');
+        var attempt = retAttempt; /* مفتاح المحاولة يعيش عبر إعادة النقر وقفل/فتح المودال */
+        attempt.busy = false; attempt.done = false; /* المفتاح والتوقيع يعيشوا عبر القفل/الفتح */
         window.QUI.modal({
           title: 'مرتجع', sub: (j.client || '') + ' · إشعار دائن مربوط بالفاتورة الأصلية', okText: 'سجّل المرتجع',
           body: '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end">' +
@@ -972,6 +1206,7 @@
             h.querySelector('#gReInv').onchange = fillLines;
             fillLines();
             h.querySelector('#gReNoInv').onclick = function () {
+              niAttempt.busy = false; niAttempt.done = false; /* المفتاح والتوقيع يعيشوا عبر القفل/الفتح */
               window.QUI.modal({
                 title: 'مرتجع من غير فاتورة', sub: 'رصيد بس · بأقل سعر بيع للصنف في الفترة الأخيرة · باعتماد', okText: 'سجّل',
                 body: '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end">' +
@@ -982,30 +1217,59 @@
                   '<label><div class="fl">اعتماد مدير</div><input class="input" id="gNiApprover"></label>' +
                   '<label><div class="fl">السبب</div><input class="input" id="gNiReason"></label></div>',
                 onOk: function (hh) {
-                  var r = window.QRetail.retNoInvoice({ sku: hh.querySelector('#gNiSku').value, qty: num(hh.querySelector('#gNiQty').value),
+                  if (niAttempt.busy || niAttempt.done) return false;
+                  var niPayload = { sku: hh.querySelector('#gNiSku').value, qty: num(hh.querySelector('#gNiQty').value),
                     client: hh.querySelector('#gNiClient').value, condition: hh.querySelector('#gNiCond').value,
-                    approver: hh.querySelector('#gNiApprover').value, reason: hh.querySelector('#gNiReason').value });
+                    approver: hh.querySelector('#gNiApprover').value, reason: hh.querySelector('#gNiReason').value };
+                  /* نفس البيانات = نفس المفتاح حتى بعد قفل/فتح المودال (duplicate
+                     في الخلفية)، وأي تغيير = محاولة جديدة مشروعة */
+                  niPayload.idemKey = niAttempt.keyFor(JSON.stringify(niPayload));
+                  niAttempt.busy = true;
+                  var r;
+                  try { r = window.QRetail.retNoInvoice(niPayload); } finally { niAttempt.busy = false; }
                   if (!r.ok) { alert(r.msg); return false; }
-                  alert('إشعار ' + r.creditNote.creditNote + ' · رصيد العميل بقى ' + Math.round(r.creditNote.creditBalance));
+                  if (r.warning) {
+                    alert('إشعار ' + r.creditNote.creditNote + ' اتسجل.\n⚠ ' + r.warning +
+                      '\nبعد ما تتحل مشكلة الخزنة اضغط «سجّل» تاني بنفس البيانات — الإشعار مش هيتكرر.');
+                    return false;
+                  }
+                  niAttempt.done = true;
+                  alert((r.duplicate ? 'الإشعار ده كان متسجل قبل كده: ' : 'إشعار ') + r.creditNote.creditNote +
+                    (r.creditNote.creditBalance != null ? ' · رصيد العميل بقى ' + Math.round(r.creditNote.creditBalance) : ''));
                   window.__qarar2.go('gtype:' + def.id);
                 }
               });
             };
           },
           onOk: function (h) {
+            if (attempt.busy || attempt.done) return false; /* نقر مزدوج/إعادة دخول أثناء التنفيذ أو بعد نجاح */
             var inv = h.querySelector('#gReInv').value;
             if (!inv) { alert('مفيش فاتورة أصلية — استخدم «مرتجع من غير فاتورة»'); return false; }
-            var r = window.QRetail.ret({ invoiceNo: inv, lineId: h.querySelector('#gReLine').value,
+            var payload = { invoiceNo: inv, lineId: h.querySelector('#gReLine').value,
               qty: num(h.querySelector('#gReQty').value), condition: h.querySelector('#gReCond').value,
               settle: h.querySelector('#gReSettle').value, approver: h.querySelector('#gReApprover').value,
               serial: h.querySelector('#gReSerial').value, reason: h.querySelector('#gReReason').value,
               foodNoShelf: !!(def.food && def.food.enabled),
               windowDays: (def.returns && def.returns.windowDays) || 14,
               replacement: { sku: h.querySelector('#gReRepSku') ? h.querySelector('#gReRepSku').value : '',
-                qty: h.querySelector('#gReRepQty') ? num(h.querySelector('#gReRepQty').value) : 0 } });
+                qty: h.querySelector('#gReRepQty') ? num(h.querySelector('#gReRepQty').value) : 0 } };
+            /* نفس المدخلات = نفس المفتاح (إعادة المحاولة duplicate)، وأي تغيير = محاولة جديدة */
+            payload.idemKey = attempt.keyFor(JSON.stringify(payload));
+            attempt.busy = true;
+            var r;
+            try { r = window.QRetail.ret(payload); } finally { attempt.busy = false; }
             if (!r.ok) { alert(r.msg); return false; }
             var c = r.creditNote;
-            alert('إشعار ' + c.creditNote + ' على ' + c.invoiceNo + ' · ' + Math.round(c.refundTotal) + ' (' + c.settle + ')' +
+            if (r.warning) {
+              /* الإشعار اتسجل وحركة الدرج معلّقة: المودال يفضل مفتوح، ونفس
+                 البيانات بنفس المفتاح تعيد حركة الخزنة بس من غير إشعار تاني */
+              alert('إشعار ' + c.creditNote + ' اتسجل على ' + c.invoiceNo + '.\n⚠ ' + r.warning +
+                '\nبعد ما تتحل مشكلة الخزنة اضغط «سجّل المرتجع» تاني بنفس البيانات — الإشعار مش هيتكرر.');
+              return false;
+            }
+            attempt.done = true;
+            attempt.reset(); /* المفتاح يتجدد للمحاولة الجاية؛ done بيقفل المودال ده */
+            alert((r.duplicate ? 'الإشعار ده كان متسجل قبل كده: ' : 'إشعار ') + c.creditNote + ' على ' + c.invoiceNo + ' · ' + Math.round(c.refundTotal) + ' (' + c.settle + ')' +
               (c.stockNote ? ' · ' + c.stockNote : '') + (c.creditBalance != null ? ' · رصيد العميل ' + Math.round(c.creditBalance) : ''));
             window.__qarar2.go('gtype:' + def.id);
           }
@@ -1391,14 +1655,24 @@
         var id = b.getAttribute('data-grcp'), p = load(def.id);
         var j = p.jobs.filter(function (x) { return x.id === id; })[0]; if (!j) return;
         var txt = receiptText(def, j);
+        var gate = receiptGate(j);
         window.QUI.modal({
           title: 'إيصال ورسالة العميل', sub: 'كل سطر جاي من تعريف النوع وبيانات الشغلة', okText: 'تمام',
           body: '<pre id="gRcpTxt" style="white-space:pre-wrap;font-size:12.5px;line-height:1.9;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:10px;padding:12px;margin:0">' + esc(txt) + '</pre>' +
-            '<div style="display:flex;gap:8px;margin-top:10px;align-items:center"><button class="btn sm primary" id="gRcpCopy">انسخ النص</button>' +
-            '<span class="qdate-hint" id="gRcpMsg"></span></div>' +
+            '<div style="display:flex;gap:8px;margin-top:10px;align-items:center"><button class="btn sm primary" id="gRcpCopy"' +
+            (gate.ok ? '' : ' disabled aria-disabled="true" title="' + esc(gate.msg) + '"') + '>انسخ النص</button>' +
+            '<span class="qdate-hint' + (gate.ok ? '' : ' bad') + '" id="gRcpMsg">' + esc(gate.msg) + '</span></div>' +
             '<div class="qm-note" style="margin-top:8px">الإرسال على واتساب من البرنامج محتاج سيرفر (قريب) — انسخ النص وابعته من موبايلك.</div>',
           onMount: function (h) {
             h.querySelector('#gRcpCopy').onclick = function () {
+              /* إعادة فحص لحظة النقر: إزالة disabled/نقر قسري أو حالة
+                 اتغيرت بعد فتح المودال ما تفتحش النسخ — صفر clipboard */
+              var g2 = receiptGate(j);
+              if (!g2.ok) {
+                var m = h.querySelector('#gRcpMsg');
+                if (m) { m.textContent = g2.msg; m.className = 'qdate-hint bad'; }
+                return;
+              }
               var t = txt;
               try {
                 if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t);
@@ -1494,5 +1768,8 @@
   }
 
   window.QGType = { render: view, bind: bind, load: load, save: save, total: total, cost: cost, inv: inv,
-    stamp: stamp, stampState: stampState, diffText: diffText };
+    stamp: stamp, stampState: stampState, diffText: diffText, submitAttempt: submitAttempt,
+    pendingReturnsHtml: pendingReturnsHtml, bindPendingReturns: bindPendingReturns,
+    pendingCanResume: pendingCanResume, receiptGate: receiptGate,
+    resetAccountContext: resetAccountContext };
 })();

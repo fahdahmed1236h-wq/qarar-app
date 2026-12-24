@@ -16,7 +16,9 @@
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function today() { return window.QDay ? window.QDay.iso() : new Date().toISOString().slice(0, 10); }
   function addDays(iso, n) { var d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return window.QDay ? window.QDay.iso(d) : d.toISOString().slice(0, 10); }
-  function uid() { return 'EX-' + String(Date.now()).slice(-7) + String(Math.floor(Math.random() * 90 + 10)); }
+  var uidSeq = 0;
+  function uid() { return 'EX-' + Date.now().toString(36) + '-' + (++uidSeq).toString(36) + Math.floor(Math.random() * 1679616).toString(36); }
+  function uidPay() { return 'PA-' + Date.now().toString(36) + '-' + (++uidSeq).toString(36) + Math.floor(Math.random() * 1679616).toString(36); }
   function monthName() { var m = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر']; return m[new Date().getMonth()]; }
   function head(t, d) { return '<div class="page-head"><div><h1>' + esc(t) + '</h1><div class="desc">' + esc(d) + '</div></div></div>'; }
   function typeName(id) {
@@ -52,14 +54,7 @@
   /* ===== المخزن ===== */
   function db() { var d = load(KEY, { items: [] }); d.items = d.items || []; return d; }
   function save(d) { return saveKv(KEY, d); }
-  function rows(typeId) {
-    var all = db().items.filter(function (x) { return x.typeId === typeId; });
-    /* عزل الفروع: مصاريف الفرع النشط بس — الشاشة المجمّعة بتطلب allBranches */
-    if (window.QScope) { try { return window.QScope.filter(all); } catch (e) {} }
-    return all;
-  }
-  function rowsAll(typeId) { return db().items.filter(function (x) { return x.typeId === typeId; }); }
-  function brId() { try { return window.QScope ? window.QScope.current() : ''; } catch (e) { return ''; } }
+  function rows(typeId) { return db().items.filter(function (x) { return x.typeId === typeId; }); }
 
   /* ===== الكتالوج: من تعريف النوع + مصاريف المحل اللي في الإعداد ===== */
   function catalog(typeId) {
@@ -93,7 +88,7 @@
     cat.forEach(function (c) {
       var isYear = c.recurring === 'year';
       var period = isYear ? yr : mk;
-      var k = typeId + '|' + c.key + '|' + period + '|' + brId();
+      var k = typeId + '|' + c.key + '|' + period;
       if (d.items.some(function (x) { return x.k === k; })) return;
       var yy = isYear ? yr : period.slice(0, 4);
       var mm = isYear ? pad(num(c.month) || 1) : period.slice(5, 7);
@@ -105,13 +100,13 @@
       /* بند سنوي تاريخه عدّى: بيتفتح على السنة الجاية مش على استحقاق قديم */
       if (isYear && due < t) {
         yy = String(Number(yy) + 1);
-        k = typeId + '|' + c.key + '|' + yy + '|' + brId();
+        k = typeId + '|' + c.key + '|' + yy;
         if (d.items.some(function (x) { return x.k === k; })) return;
         due = mkDue(yy);
       }
       d.items.push({ id: uid(), k: k, typeId: typeId, key: c.key, label: c.label, amount: c.amount,
         due: due, recurring: c.recurring, paid: false, paidAt: '', method: '', note: '',
-        createdAt: new Date().toISOString(), branchId: brId() });
+        createdAt: new Date().toISOString() });
       changed = true;
     });
     if (changed) save(d);
@@ -180,46 +175,172 @@
     var due = String(o.due || '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return { ok: false, msg: 'تاريخ الاستحقاق مطلوب (يوم/شهر/سنة)' };
     var d = db();
-    d.items.push({ id: uid(), k: '', typeId: typeId, key: '', label: label, amount: num(o.amount), due: due,
+    var rec = { id: uid(), k: '', typeId: typeId, key: '', label: label, amount: num(o.amount), due: due,
       recurring: o.recurring || '', paid: false, paidAt: '', method: '', note: String(o.note || '').trim(),
-      createdAt: new Date().toISOString(),
-      branchId: (window.QScope ? (window.QScope.match(o.branchId) || window.QScope.current()) : String(o.branchId || '')) });
+      payHistory: [], createdAt: new Date().toISOString() };
+    d.items.push(rec);
     save(d);
-    return { ok: true };
+    return { ok: true, expense: rec };
   }
 
+  /* وسم الخزنة فريد لكل محاولة دفع ومحفوظ على سجل الدفع (payHistory +
+     cashTag/payAttemptId على البند): الوسم الثابت 'exp-<id>' كان بيخلي
+     فك الدفع وإعادة الدفع بنفس البيانات duplicate بلا خصم ثانٍ، وبمبلغ
+     مختلف تعارض وسم والبند يفضل «مدفوع» والنتيجة ok:true. دلوقتي:
+     حركة الخزنة الأول، والبند ما يتعلمش مدفوع إلا لو الحركة اتسجلت؛
+     فشل الخزنة = ok:false برسالة صريحة والبند غير مدفوع؛ إعادة نفس
+     المحاولة (o.attemptId) duplicate آمنة، وببيانات مختلفة تعارض معلن،
+     ومحاولة اتفكت ما يعادش استخدامها. المحاولة المعلقة (pendingPay)
+     بتتحفظ قبل الحركة عشان انقطاع بعد تسجيل الحركة يتلاقى بنفس الوسم. */
   function pay(id, o) {
     o = o || {};
     var d = db(), row = d.items.filter(function (x) { return x.id === id; })[0];
     if (!row) return { ok: false, msg: 'البند مش موجود' };
+    var attemptIn = String(o.attemptId || o.payId || '').trim();
+    var hist = Array.isArray(row.payHistory) ? row.payHistory : [];
+    var known = attemptIn ? hist.filter(function (h) { return h.id === attemptIn; })[0] : null;
+    if (known) {
+      if (known.status === 'reversed')
+        return { ok: false, attemptId: attemptIn, msg: 'محاولة الدفع دي اتفكت واتعكست في الخزنة — اعمل محاولة دفع جديدة' };
+      var wantAmt = o.amount != null ? num(o.amount) : num(known.amount);
+      var wantMethod = o.method || known.method;
+      var amtDiff = Math.abs(wantAmt - num(known.amount)) > 0.004;
+      if (amtDiff || wantMethod !== known.method) {
+        if (amtDiff && window.QCashbox && window.QCashbox.addMove) {
+          var cmv = window.QCashbox.addMove('مصروف', wantAmt, known.reason || row.label,
+            { account: known.account, tag: known.tag });
+          if (cmv && !cmv.ok) return { ok: false, msg: cmv.msg, cash: cmv, attemptId: attemptIn, tag: known.tag };
+        }
+        return { ok: false, attemptId: attemptIn, tag: known.tag, msg: 'تعارض محاولة دفع «' + attemptIn +
+          '»: مسجلة أصلًا بـ' + Math.round(num(known.amount)) + ' (' + known.method +
+          ') — البيانات المعدلة ما اتسجلتش، راجع الخزنة يدويًا' };
+      }
+      if (!window.QCashbox || !window.QCashbox.addMove)
+        return { ok: false, attemptId: attemptIn, msg: 'الخزنة مش محمّلة — ما قدرناش نأكد محاولة الدفع المسجلة' };
+      var dmv = window.QCashbox.addMove('مصروف', num(known.amount), known.reason || row.label,
+        { account: known.account, tag: known.tag });
+      if (!dmv || !dmv.ok)
+        return { ok: false, msg: (dmv && dmv.msg) || 'الخزنة رفضت الحركة', cash: dmv || { ok: false }, attemptId: attemptIn, tag: known.tag };
+      if (!row.paid) { /* حركة وسجل موجودين بس علامة مدفوع ضاعت: صلّحها من السجل */
+        row.paid = true; row.paidAt = String(known.at || '').slice(0, 10) || today();
+        row.method = known.method; row.payAttemptId = known.id; row.cashTag = known.tag;
+        delete row.pendingPay; save(d);
+      }
+      return { ok: true, duplicate: true, cash: dmv, attemptId: attemptIn, tag: known.tag };
+    }
     if (row.paid) return { ok: false, msg: 'البند متدفع بالفعل' };
     if (!(num(row.amount) > 0)) return { ok: false, msg: 'حدّد مبلغ البند الأول' };
-    row.paid = true;
-    row.paidAt = today();
-    row.method = o.method || 'كاش';
+    if (o.amount != null && Math.abs(num(o.amount) - num(row.amount)) > 0.004)
+      return { ok: false, msg: 'المبلغ المطلوب (' + Math.round(num(o.amount)) +
+        ') مش مطابق لمبلغ البند (' + Math.round(num(row.amount)) + ') — الدفع ما اتعملش' };
+    var pending = (row.pendingPay && row.pendingPay.id) ? row.pendingPay : null;
+    if (pending && attemptIn && attemptIn !== pending.id)
+      return { ok: false, msg: 'فيه محاولة دفع معلقة على البند ده (' + pending.id +
+        ') — أكملها بنفس المعرف أو راجع الخزنة قبل محاولة جديدة' };
+    var attemptId = attemptIn || (pending && pending.id) || uidPay();
+    var method = o.method || (pending && pending.method) || 'كاش';
+    var account = method === 'كاش' ? 'درج' : 'بنك';
+    var amount = num(row.amount);
+    var reason = row.label + (row.note ? ' — ' + row.note : '');
+    var tag = 'exp-' + row.id + '-' + attemptId;
+    if (!window.QCashbox || !window.QCashbox.addMove)
+      return { ok: false, attemptId: attemptId, tag: tag,
+        msg: 'الخزنة مش محمّلة — حركة المصروف ما اتسجلتش والبند لسه غير مدفوع' };
+    row.pendingPay = { id: attemptId, tag: tag, amount: amount, method: method,
+      account: account, reason: reason, at: new Date().toISOString() };
     save(d);
-    /* الدفع بيتسجل حركة خزنة كمان، عشان الدرج والبنك يطابقوا */
-    var cash = { ok: false, msg: '' };
-    try {
-      if (window.QCashbox && window.QCashbox.addMove) {
-        cash = window.QCashbox.addMove('مصروف', num(row.amount), row.label + (row.note ? ' — ' + row.note : ''),
-          { account: row.method === 'كاش' ? 'درج' : 'بنك', tag: 'exp-' + row.id });
-      }
-    } catch (e) { cash = { ok: false, msg: String(e.message || e) }; }
-    return { ok: true, cash: cash };
+    var cash;
+    try { cash = window.QCashbox.addMove('مصروف', amount, reason, { account: account, tag: tag }); }
+    catch (e) { cash = { ok: false, msg: String((e && e.message) || e) }; }
+    if (!cash || !cash.ok) {
+      /* عقد addMove: الرفض يعني مفيش حركة اتسجلت — شيل التعليق وسيب البند
+         غير مدفوع، وإعادة نفس attemptId بعد الإصلاح بتستخدم نفس الوسم بأمان */
+      var d2 = db(), row2 = d2.items.filter(function (x) { return x.id === id; })[0];
+      if (row2 && row2.pendingPay && row2.pendingPay.id === attemptId) { delete row2.pendingPay; save(d2); }
+      return { ok: false, cash: cash || { ok: false }, attemptId: attemptId, tag: tag,
+        msg: 'حركة الخزنة ما اتسجلتش والبند لسه غير مدفوع: ' + ((cash && cash.msg) || 'الخزنة رفضت الحركة') };
+    }
+    var d3 = db(), r3 = d3.items.filter(function (x) { return x.id === id; })[0];
+    if (!r3) return { ok: false, cash: cash, attemptId: attemptId, tag: tag,
+      msg: 'حركة الخزنة اتسجلت بس البند اختفى — راجع الخزنة يدويًا بوسم ' + tag };
+    r3.paid = true; r3.paidAt = today(); r3.method = method;
+    r3.payAttemptId = attemptId; r3.cashTag = tag; delete r3.pendingPay;
+    r3.payHistory = Array.isArray(r3.payHistory) ? r3.payHistory : [];
+    if (!r3.payHistory.some(function (h) { return h.id === attemptId; }))
+      r3.payHistory.push({ id: attemptId, tag: tag, amount: amount, method: method, account: account,
+        reason: reason, at: new Date().toISOString(), status: 'paid' });
+    save(d3);
+    return { ok: true, duplicate: !!cash.duplicate, cash: cash, attemptId: attemptId, tag: tag };
   }
 
+  /* فك الدفع = حركة «عكس مصروف» موثقة في الخزنة (compensate بنوع مقيد
+     reversalType:'عكس مصروف' ووسم الأصلية + '-comp'، الأصلية باقية
+     للتدقيق — مش «تعويض فشل حفظ» لأن الفك مش فشل حفظ) وبعدها بس البند
+     يرجع غير مدفوع. فشل العكس يفشل مغلقًا: البند يفضل مدفوعًا ورفض
+     معلن، عشان إعادة الدفع ما تخصمش مرتين. إعادة الفك بعد فك ناجح
+     duplicate بلا حركة عكس ثانية. بند قديم مدفوع قبل الوسوم: لو حركة
+     'exp-<id>' القديمة موجودة فعلًا بتتعكس، ولو مفيش حركة أصلًا الفك
+     ما بيخلقش فلوس، وفك قديم مسجل «تعويض فشل حفظ (وارد)» بنفس الوسم
+     بيتلاقى duplicate في الخزنة من غير حركة جديدة. */
   function unpay(id) {
     var d = db(), row = d.items.filter(function (x) { return x.id === id; })[0];
     if (!row) return { ok: false, msg: 'البند مش موجود' };
-    row.paid = false; row.paidAt = ''; row.method = '';
-    save(d);
-    return { ok: true };
+    if (!row.paid) {
+      var hist0 = Array.isArray(row.payHistory) ? row.payHistory : [];
+      var lastRev = hist0.filter(function (h) { return h.status === 'reversed'; }).slice(-1)[0];
+      if (lastRev && !hist0.some(function (h) { return h.status === 'paid'; }))
+        return { ok: true, duplicate: true, cash: { ok: true, duplicate: true },
+          reversalTag: lastRev.reversalTag || '', msg: 'الدفع ده اتفك أصلًا — مفيش حركة عكس ثانية' };
+      return { ok: false, msg: 'البند مش مدفوع أصلًا — مفيش دفع يتفك' };
+    }
+    var hist = Array.isArray(row.payHistory) ? row.payHistory : [];
+    var cur = hist.filter(function (h) { return h.id === row.payAttemptId; })[0] ||
+      hist.filter(function (h) { return h.status === 'paid'; }).slice(-1)[0] || null;
+    var tag = row.cashTag || (cur && cur.tag) || '';
+    var amount = cur ? num(cur.amount) : num(row.amount);
+    var account = cur ? cur.account : (row.method === 'كاش' ? 'درج' : 'بنك');
+    var cash = null, legacyNote = '';
+    if (!tag) {
+      var oldTag = 'exp-' + row.id, found = null;
+      try {
+        if (window.QCashbox && window.QCashbox.load)
+          found = (window.QCashbox.load().moves || []).filter(function (m) { return m.tag === oldTag; })[0] || null;
+      } catch (e) { found = null; }
+      if (found) { tag = oldTag; amount = num(found.amount) || amount; account = found.account || account; }
+      else legacyNote = 'البند كان متعلم مدفوع من غير حركة خزنة مسجلة — اتفك من غير حركة عكس، مفيش فلوس اتخلقت';
+    }
+    if (tag) {
+      if (!window.QCashbox || !window.QCashbox.compensate)
+        return { ok: false, msg: 'الخزنة مش محمّلة — فك الدفع ما اتعملش والبند لسه مدفوع عشان حركة العكس ما تضيعش' };
+      try {
+        cash = window.QCashbox.compensate('مصروف', amount, tag, account,
+          'فك دفع مصروف «' + row.label + '» وإرجاعه غير مدفوع', { reversalType: 'عكس مصروف' });
+      } catch (e) { cash = { ok: false, msg: String((e && e.message) || e) }; }
+      if (!cash || !cash.ok)
+        return { ok: false, cash: cash || { ok: false },
+          msg: 'حركة عكس الخزنة ما اتسجلتش والبند لسه مدفوع: ' + ((cash && cash.msg) || 'الخزنة رفضت الحركة') };
+    }
+    var d2 = db(), r2 = d2.items.filter(function (x) { return x.id === id; })[0];
+    if (!r2) return { ok: false, cash: cash, msg: 'حركة العكس اتسجلت بس البند اختفى — راجع الخزنة يدويًا' };
+    var prevMethod = r2.method, prevPaidAt = r2.paidAt;
+    r2.paid = false; r2.paidAt = ''; r2.method = ''; r2.payAttemptId = ''; r2.cashTag = '';
+    delete r2.pendingPay;
+    r2.payHistory = Array.isArray(r2.payHistory) ? r2.payHistory : [];
+    var h2 = cur ? r2.payHistory.filter(function (h) { return h.id === cur.id; })[0] : null;
+    if (h2) { h2.status = 'reversed'; h2.reversedAt = new Date().toISOString(); h2.reversalTag = tag ? tag + '-comp' : ''; }
+    else if (tag) r2.payHistory.push({ id: 'legacy-' + tag, tag: tag, amount: amount, method: prevMethod || '',
+      account: account, reason: row.label, at: prevPaidAt || '', status: 'reversed',
+      reversedAt: new Date().toISOString(), reversalTag: tag + '-comp', legacy: true });
+    save(d2);
+    var out = { ok: true, cash: cash || { ok: true, skipped: true } };
+    if (legacyNote) out.msg = legacyNote;
+    return out;
   }
 
   function setAmount(id, amount) {
     var d = db(), row = d.items.filter(function (x) { return x.id === id; })[0];
     if (!row) return { ok: false, msg: 'البند مش موجود' };
+    if (row.paid) return { ok: false, msg: 'البند مدفوع — فك الدفع الأول قبل تعديل المبلغ عشان الخزنة تطابق' };
     if (!(num(amount) > 0)) return { ok: false, msg: 'المبلغ لازم يكون أكبر من صفر' };
     row.amount = num(amount);
     save(d);
@@ -261,9 +382,9 @@
     var trs = sorted.map(function (x) {
       var paidTxt = x.paid ? ('<div style="display:flex;flex-direction:column;gap:2px;align-items:flex-start">' +
         '<span class="tag ok">' + esc(x.method || 'اتدفع') + '</span>' +
-        '<span style="font-size:0.71875rem;color:var(--text-2)">' + esc(window.QAr ? window.QAr.date(new Date(x.paidAt + 'T12:00:00')) : x.paidAt) + '</span></div>') : '—';
+        '<span style="font-size:11.5px;color:var(--text-2)">' + esc(window.QAr ? window.QAr.date(new Date(x.paidAt + 'T12:00:00')) : x.paidAt) + '</span></div>') : '—';
       return '<tr>' +
-        '<td>' + esc(x.label) + (x.note ? '<div style="font-size:0.6875rem;color:var(--text-2)">' + esc(x.note) + '</div>' : '') + '</td>' +
+        '<td>' + esc(x.label) + (x.note ? '<div style="font-size:11px;color:var(--text-2)">' + esc(x.note) + '</div>' : '') + '</td>' +
         '<td class="num">' + (num(x.amount) > 0 ? money(x.amount) : '<span style="color:var(--warn)">حدّد المبلغ</span>') + '</td>' +
         '<td>' + esc(window.QAr ? window.QAr.date(new Date(x.due + 'T12:00:00')) : x.due) + '</td>' +
         '<td>' + (x.recurring === 'month' ? 'كل شهر' : (x.recurring === 'year' ? 'كل سنة' : 'مرة واحدة')) + '</td>' +
@@ -279,8 +400,8 @@
 
     var empty = !s.rows.length;
     var emptyBlock = empty ? ('<div class="panel" style="margin-bottom:12px"><div style="padding:18px 16px;text-align:center;line-height:2">' +
-      '<div style="font-size:0.9375rem;font-weight:700;color:var(--dq-ink,#1C1917)">مفيش بنود مصاريف لسه</div>' +
-      '<div style="font-size:0.78125rem;color:var(--text-2)">تقدر تضيف بنودك واحدة واحدة من الفورم تحت، أو تبدأ ببنود شائعة لمحلك وتحدّد مبالغها.</div>' +
+      '<div style="font-size:15px;font-weight:700;color:var(--dq-ink,#1C1917)">مفيش بنود مصاريف لسه</div>' +
+      '<div style="font-size:12.5px;color:var(--text-2)">تقدر تضيف بنودك واحدة واحدة من الفورم تحت، أو تبدأ ببنود شائعة لمحلك وتحدّد مبالغها.</div>' +
       (cat.length ? '<button class="btn primary" id="expDefaults" style="margin-top:10px">ضيف البنود الشائعة (' + fmt(cat.length) + ')</button>' : '') +
       '</div></div>') : '';
 
@@ -374,13 +495,17 @@
     [].forEach.call(document.querySelectorAll('[data-exp-pay]'), function (b) {
       b.onclick = function () {
         var r = pay(b.getAttribute('data-exp-pay'), { method: 'كاش' });
-        if (!r.ok) { alert(r.msg); return; }
-        if (r.cash && !r.cash.ok && r.cash.msg) alert('اتسجل مدفوع، بس حركة الخزنة مامشيتش: ' + r.cash.msg);
+        if (!r.ok) { alert(r.msg); return; } /* فشل الخزنة = البند لسه غير مدفوع، الرسالة بتقول كده صراحة */
         window.__qarar2.go('expenses:' + typeId);
       };
     });
     [].forEach.call(document.querySelectorAll('[data-exp-unpay]'), function (b) {
-      b.onclick = function () { unpay(b.getAttribute('data-exp-unpay')); window.__qarar2.go('expenses:' + typeId); };
+      b.onclick = function () {
+        var r = unpay(b.getAttribute('data-exp-unpay'));
+        if (!r.ok) { alert(r.msg); return; }
+        if (r.msg) alert(r.msg);
+        window.__qarar2.go('expenses:' + typeId);
+      };
     });
     [].forEach.call(document.querySelectorAll('[data-exp-del]'), function (b) {
       b.onclick = function () {
@@ -399,7 +524,7 @@
     });
   }
 
-  window.QExpenses = { render: render, bind: bind, catalog: catalog, rows: rows, rowsAll: rowsAll, ensure: ensure, summary: summary, enableDefaults: enableDefaults,
+  window.QExpenses = { render: render, bind: bind, catalog: catalog, rows: rows, ensure: ensure, summary: summary, enableDefaults: enableDefaults,
     allSummary: allSummary, shopMonth: shopMonth, receivables: receivables, add: add, pay: pay, unpay: unpay,
     setAmount: setAmount, remove: remove, currentTypeId: currentTypeId, parseDate: parseDate };
 })();

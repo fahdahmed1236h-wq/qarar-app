@@ -187,6 +187,43 @@
     });
   }
 
+  /* بوابة موجة 3 الموحدة لنسخ رسالة واتساب: فحصت القوالب الفعلية في
+     js__types.js — الست رسائل واتساب الحالية عامة بلا {n}/{m}/{names}
+     وبلا أرقام محل في نصها. رغم كده النسخ بيتقفل على وهمي/تالف،
+     لسببين: (1) جاهزية الخطة نفسها جاية من مقياس على بيانات وهمية/
+     تالفة، ورسائل المستحق بتأكد للمستلم «فيه مبلغ متبقي على حسابك»
+     — تأكيد كاذب لو المستحق وهمي؛ (2) whatsText بيستبدل {n}/{m}/
+     {names} لو أي قالب (نوع جديد/معدّل) حطها، فالنص المنسوخ ممكن
+     يحمل أرقام وأسماء محل فعلًا. القفل داخل runPlan وضد النقر
+     القسري على زر معطّل، وبيتعاد لحظة النسخ في onOk ضد تبدّل
+     الحالة بعد فتح المودال: صفر مودال/حافظة/سجل فعل. «ناقص للحكم»
+     (canJudge=false) لوحده ما يقفلش رسالة سجل فعلي، فالبوابة ما
+     بتسألش QDataGate؛ نقص المقياس نفسه بيمنع ready أصلًا. خطط
+     do='record' سجل داخلي بس بلا إرسال/نسخ خارجي، فبره البوابة.
+     مفيش في الملف طباعة/تصدير/مشاركة تانية: النسخ ده وحده. */
+  function exportGate() {
+    var demo = false, corrupt = false;
+    try { demo = !!(window.QTestData && window.QTestData.active && window.QTestData.active()); } catch (e) {}
+    try {
+      var d = (window.QD && window.QD.load) ? window.QD.load() : null;
+      if (d) {
+        if (d.demo === true) demo = true;
+        if (d.corrupt === true) corrupt = true;
+        if (!demo && Array.isArray(d.items)) {
+          demo = d.items.some(function (x) { return x && x.demo === true; });
+        }
+      }
+    } catch (e2) { corrupt = true; }
+    if (corrupt) return { ok: false, reason: 'corrupt', msg: 'نسخ رسالة واتساب مقفول: بيانات المحل تالفة ومش مقروءة سليم، فمش هنسخ رسالة مبنية على أرقام مش موثوقة. صلّح البيانات أو استرجع نسخة سليمة الأول.' };
+    if (demo) return { ok: false, reason: 'demo', msg: 'نسخ رسالة واتساب مقفول: دي بيانات تجريبية وهمية مش أرقام محلك، فمش هنسخ رسالة مبنية عليها. امسح التجريبي وادخل أرقامك الحقيقية الأول.' };
+    return { ok: true, reason: '', msg: '' };
+  }
+  function notifyGate(msg, api) {
+    try { if (api && api.msg) api.msg(msg, true); } catch (e) {}
+    try { if (window.QUI && window.QUI.toast) { window.QUI.toast(msg); return; } } catch (e2) {}
+    try { alert(msg); } catch (e3) {}
+  }
+
   function whatsText(plan, m) {
     var t = (plan.msg || '').replace('{n}', fmt(m.value)).replace('{m}', m.money ? money(m.value) : fmt(m.value))
       .replace('{names}', (m.names || []).slice(0, 5).join(' · '));
@@ -214,6 +251,7 @@
         '<button class="btn primary sm" data-go="invoices">افتح الفواتير</button>' +
         '<button class="btn ghost sm" data-go="items-pro">الأصناف</button></div></div>';
     var ev = evaluate(typeId);
+    var gate = exportGate();
     var readyN = ev.filter(function (x) { return x.ready; }).length;
     var body = GROUPS.map(function (g) {
       var list = ev.filter(function (x) { return x.kind === g[0]; });
@@ -222,7 +260,13 @@
         '<span class="chip">' + fmt(list.filter(function (x) { return x.ready; }).length) + ' جاهزة</span></div>' +
         list.map(function (x) {
           var act = '';
-          if (x.ready) {
+          if (x.ready && x.def.do === 'whatsapp' && !gate.ok) {
+            /* وهمي/تالف: الزر معطّل والسبب ظاهر، وrunPlan بيقفل برضه
+               ضد النقر القسري — الشكل وحده مش البوابة */
+            act = '<button class="btn sm primary" data-plan="' + esc(x.def.id) + '" disabled aria-disabled="true" title="' + esc(gate.msg) + '">' +
+              esc(x.def.action || 'نفّذ') + ' — نسخ</button>' +
+              '<div class="qm-note" style="margin-top:6px;max-width:260px">' + esc(gate.msg) + '</div>';
+          } else if (x.ready) {
             /* فعل واتساب = رسالة جاهزة للنسخ، مفيش إرسال من التطبيق (محتاج سيرفر) */
             act = '<span class="tag ok" style="margin-inline-end:6px">الشرط متحقق</span>' +
               '<button class="btn sm primary" data-plan="' + esc(x.def.id) + '">' + esc(x.def.action || 'نفّذ') +
@@ -255,11 +299,17 @@
     if (!ev || !ev.ready) return;
     var d = ev.def;
     if (d.do === 'whatsapp') {
+      var g = exportGate();
+      if (!g.ok) { notifyGate(g.msg); return; }
       var text = whatsText(d, ev.m);
       window.QUI.modal({ title: d.action || 'رسالة جاهزة', sub: 'انسخ الرسالة وابعتها من واتساب',
         body: '<textarea class="input" id="gwTxt" style="height:120px;width:100%">' + esc(text) + '</textarea>' +
           '<div class="qm-note" style="margin-top:8px">مفيش إرسال تلقائي من التطبيق (محتاج سيرفر) — الرسالة جاهزة للنسخ.</div>',
-        okText: 'انسخ', cancelText: 'إغلاق', onOk: function (h) {
+        okText: 'انسخ', cancelText: 'إغلاق', onOk: function (h, api) {
+          /* إعادة فحص لحظة النسخ: الحالة ممكن تتبدل والمودال مفتوح،
+             والقفل هنا صفر حافظة وصفر سجل فعل والمودال يفضل مفتوح */
+          var gg = exportGate();
+          if (!gg.ok) { notifyGate(gg.msg, api); return false; }
           var el = h.querySelector('#gwTxt'); try { el.select(); document.execCommand('copy'); } catch (e) {}
           logAction(d, ev.title);
         } });
@@ -271,5 +321,6 @@
   }
 
   window.QGrowth = { render: render, evaluate: evaluate, metrics: METRICS, currentTypeId: currentTypeId,
+    runPlan: runPlan, exportGate: exportGate,
     actions: function () { return load('growth.actions', { items: [] }).items; } };
 })();

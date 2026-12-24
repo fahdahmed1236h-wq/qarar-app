@@ -55,6 +55,48 @@
     q: '', cat: '', method: 'كاش', client: 'عميل نقدي',
     paid: '', last: null, undo: null, busy: false, open: false
   };
+  /* محاولة بيع واحدة = مفتاح عدم ازدواج واحد (idemKey لطبقة البيع):
+     يثبت عبر إعادة النقر/إعادة المحاولة ما دامت مدخلات البيع نفسها
+     (السلة والدفع والعميل — بصمة sellOpts كاملة)، ويتجدد لو أي مدخل
+     اتغيّر، وبيتقفل بعد نجاح مؤكد بلا حركة درج معلّقة. لو الدرج معلّق
+     (treasuryPending) المحاولة ونسخة sellOpts بيفضلوا عشان زرار الإعادة
+     يبعت نفس البيانات بنفس المفتاح فيسجّل حركة الدرج بس (duplicate).
+     بدء بيع جديد صراحة (صنف بعد شاشة النتيجة / عميل جديد) بيقفلها —
+     المعلّق بيفضل متعلم على الفاتورة المخزنة للمطابقة، مش بيضيع. */
+  var attempt = { key: '', fp: '', opts: null };
+  var attemptSeq = 0;
+  var ATTEMPTKEY = 'pos.attempt.v1';
+  function attemptKeyFor(fp) {
+    if (!attempt.key || attempt.fp !== fp) {
+      attemptSeq++;
+      attempt.key = 'pos-' + Date.now().toString(36) + '-' + attemptSeq + '-' +
+        Math.random().toString(36).slice(2, 10);
+      attempt.fp = fp;
+      attempt.opts = null;
+    }
+    return attempt.key;
+  }
+  function resetAttempt() {
+    attempt.key = ''; attempt.fp = ''; attempt.opts = null;
+    persistAttempt();
+  }
+  /* المحاولة بتتحفظ (نفس يوم السلة بس) عشان refresh أثناء حركة معلّقة أو
+     بعد خطأ ما يضيّعش المفتاح: إعادة إدخال نفس البيانات بعد refresh ترجع
+     duplicate وتعيد الدرج، مش فاتورة ثانية. نجاح مؤكد/عميل جديد بيمسحها. */
+  function persistAttempt() {
+    try {
+      window.QStore.setKv(ATTEMPTKEY, attempt.key
+        ? { day: dayKey(), key: attempt.key, fp: attempt.fp, opts: attempt.opts }
+        : { day: '', key: '', fp: '', opts: null });
+    } catch (e) {}
+  }
+  function loadAttempt() {
+    var d = null;
+    try { d = window.QStore.kv(ATTEMPTKEY); } catch (e) { return; }
+    if (!d || !d.key || !d.fp || d.day !== dayKey()) return;
+    attempt.key = String(d.key); attempt.fp = String(d.fp);
+    attempt.opts = (d.opts && d.opts.idemKey === attempt.key) ? d.opts : null;
+  }
 
   /* ============================ 3) الكتالوج ============================ */
   function itemLabel(x) {
@@ -79,7 +121,8 @@
           price: num(x.priceRetail != null ? x.priceRetail : x.price),
           unit: String(x.unit || 'قطعة'),
           barcode: String(x.barcode || ''),
-          img: String(x.img || x.image || x.photo || '')
+          img: String(x.img || x.image || x.photo || ''),
+          expiry: expiryOf(x)
         });
       });
     } catch (e) {}
@@ -88,6 +131,65 @@
   function bySku(sku) {
     var l = catalog().filter(function (x) { return x.sku === sku; });
     return l.length ? l[0] : null;
+  }
+  /* صلاحية الصنف من بياناته المسجلة بس (دفعات أو تاريخ على الصنف).
+     مفيش تاريخ = known:false ومش بندّعي فحص. المنتهي المعروف كميته
+     ما يتباعش: القابل للبيع = الرصيد − كمية الدفعات المنتهية المعروفة. */
+  function expiryDaysVal(v) {
+    if (v == null || v === '') return null;
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    var s = String(v).trim();
+    if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
+    var m = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return null;
+    var exp = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+    var now = new Date();
+    var today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((exp - today) / 86400000);
+  }
+  function expiryOf(x) {
+    var stock = Math.max(0, num(x && x.stock));
+    var batches = (x && (x.batches || x.lots || x.batchStock)) || [];
+    var known = false, expiredQty = 0, nearest = null, batchQty = 0;
+    if (Array.isArray(batches)) batches.forEach(function (b) {
+      if (!b || typeof b !== 'object') return;
+      var q = Math.max(0, num(b.qty != null ? b.qty : (b.stock != null ? b.stock : b.onHand)));
+      var d = expiryDaysVal(b.expiryDays != null ? b.expiryDays :
+        (b.daysToExpiry != null ? b.daysToExpiry :
+        (b.expiryDate != null ? b.expiryDate :
+        (b.expireDate != null ? b.expireDate :
+        (b.bestBefore != null ? b.bestBefore : b.expiry)))));
+      if (d == null) return;
+      known = true; batchQty += q;
+      if (d < 0) expiredQty += q;
+      else if (q > 0 && (nearest == null || d < nearest)) nearest = d;
+    });
+    if (!known) {
+      var d0 = expiryDaysVal(x && (x.expiryDays != null ? x.expiryDays :
+        (x.daysToExpiry != null ? x.daysToExpiry :
+        (x.expiryDate != null ? x.expiryDate :
+        (x.expireDate != null ? x.expireDate :
+        (x.bestBefore != null ? x.bestBefore : x.expiry))))));
+      if (d0 != null) {
+        known = true;
+        if (d0 < 0) expiredQty = stock; else nearest = d0;
+      }
+    }
+    expiredQty = Math.min(stock, expiredQty);
+    return { known: known, expiredQty: expiredQty, nearestDays: nearest,
+      sellable: Math.max(0, stock - expiredQty),
+      near: nearest != null && nearest <= 7 };
+  }
+  function expiryWarn(it) {
+    if (!it || !it.expiry || !it.expiry.known) return '';
+    if (it.expiry.expiredQty > 0 && it.expiry.sellable <= 0)
+      return 'منتهي الصلاحية — البيع ممنوع';
+    if (it.expiry.expiredQty > 0)
+      return 'فيه ' + qtyTxt(it.expiry.expiredQty) + ' منتهي — القابل للبيع ' + qtyTxt(it.expiry.sellable) + ' بس';
+    if (it.expiry.near)
+      return it.expiry.nearestDays === 0 ? 'صلاحيته بتنتهي النهاردة' :
+        'قرب ينتهي: فاضل ' + qtyTxt(it.expiry.nearestDays) + ' يوم صلاحية';
+    return '';
   }
   function categories(list) {
     var m = {}, out = [];
@@ -154,6 +256,7 @@
 
   /* ============================ 5) حفظ السلة ============================ */
   function saveCart() {
+    if (!booted) return; /* قبل أول قراءة لسلة الحساب الحالي: الكتابة تمسح المحفوظ */
     try {
       window.QStore.setKv(CARTKEY, {
         day: dayKey(), client: state.client, method: state.method,
@@ -187,12 +290,12 @@
       '.qpos-tools{display:flex;gap:8px;align-items:center;padding:12px 12px 8px}',
       '.qpos-tools .chip{flex:0 0 auto;white-space:nowrap}',
       '.qpos-sbox{position:relative;flex:1 1 auto;min-width:0}',
-      '.qpos-sbox .input{width:100%;height:44px;padding-inline-start:38px;padding-inline-end:34px;font-size:0.875rem}',
+      '.qpos-sbox .input{width:100%;height:44px;padding-inline-start:38px;padding-inline-end:34px;font-size:14px}',
       '.qpos-sic{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--dim);pointer-events:none}',
-      '.qpos-x{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;font-size:0.8125rem;display:none}',
+      '.qpos-x{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;font-size:13px;display:none}',
       '.qpos-x.on{display:block}',
       '.qpos-cats{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 10px}',
-      '.qpos-cat{height:30px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:0.78125rem;font-weight:600;cursor:pointer;font-family:inherit}',
+      '.qpos-cat{height:30px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}',
       '.qpos-cat.on{background:rgba(216,183,120,.14);border-color:rgba(216,183,120,.45);color:var(--text)}',
       '.qpos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;padding:0 12px 12px;overflow:auto;max-height:calc(100vh - 262px)}',
       '.qpos-tile{position:relative;display:flex;flex-direction:column;gap:5px;text-align:right;padding:9px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);cursor:pointer;font-family:inherit;color:var(--text);min-height:112px;transition:border-color .12s,transform .08s}',
@@ -201,53 +304,60 @@
       '.qpos-tile.out{opacity:.45;cursor:not-allowed}',
       '.qpos-ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;line-height:1;flex:0 0 auto}',
       '.qpos-ico svg{display:block}',
-      '.qpos-nm{font-size:0.78125rem;font-weight:600;line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:36px}',
-      '.qpos-pr{font-size:0.8125rem;font-weight:700;font-variant-numeric:tabular-nums;margin-top:auto}',
-      '.qpos-st{font-size:0.65625rem;color:var(--dim)}',
-      '.qpos-bdg{position:absolute;top:6px;inset-inline-end:6px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--gold2);color:#1a1206;font-size:0.65625rem;font-weight:800;display:grid;place-items:center}',
-      '.qpos-empty{padding:26px 14px;text-align:center;color:var(--muted);font-size:0.8125rem;line-height:1.9}',
-      '.qpos-empty b{display:block;color:var(--text);font-size:0.90625rem;margin-bottom:2px}',
+      '.qpos-nm{font-size:12.5px;font-weight:600;line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:36px}',
+      '.qpos-pr{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:auto}',
+      '.qpos-st{font-size:11.5px;color:var(--dim)}',
+      '.qpos-exp{display:block;font-size:11.5px;font-weight:800;color:#8F2D12;background:#FDEEE6;border-radius:8px;padding:3px 7px;line-height:1.6}',
+      '.qpos-exp.bad{color:#fff;background:#B42318}',
+      '.qpos-cat{min-height:44px}',
+      '.qpos-bdg{position:absolute;top:6px;inset-inline-end:6px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--gold2);color:#1a1206;font-size:10.5px;font-weight:800;display:grid;place-items:center}',
+      '.qpos-empty{padding:26px 14px;text-align:center;color:var(--muted);font-size:13px;line-height:1.9}',
+      '.qpos-empty b{display:block;color:var(--text);font-size:14.5px;margin-bottom:2px}',
       '.qpos-cart{position:sticky;top:10px;display:flex;flex-direction:column;max-height:calc(100vh - 108px);overflow:hidden}',
       '.qpos-cart .panel-head{padding:9px 12px}',
       '.qpos-cust{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}',
-      '.qpos-cust label{font-size:0.71875rem;color:var(--muted);white-space:nowrap}',
-      '.qpos-cust .input{height:34px;font-size:0.8125rem;min-width:0}',
+      '.qpos-cust label{font-size:11.5px;color:var(--muted);white-space:nowrap}',
+      '.qpos-cust .input{height:34px;font-size:13px;min-width:0}',
       '.qpos-lines{flex:1 1 auto;overflow:auto;min-height:90px}',
       '.qpos-tbl{width:100%;border-collapse:collapse}',
-      '.qpos-tbl thead th{font-size:0.65625rem;font-weight:600;color:var(--dim);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);white-space:nowrap}',
-      '.qpos-tbl tbody td{padding:7px 4px;border-bottom:1px solid var(--line);font-size:0.78125rem;vertical-align:middle}',
+      '.qpos-tbl thead th{font-size:10.5px;font-weight:600;color:var(--dim);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);white-space:nowrap}',
+      '.qpos-tbl tbody td{padding:7px 4px;border-bottom:1px solid var(--line);font-size:12.5px;vertical-align:middle}',
       '.qpos-tbl .nm{font-weight:600;line-height:1.4;word-break:break-word;white-space:normal}',
-      '.qpos-tbl .sub{display:block;font-size:0.65625rem;color:var(--dim);font-weight:500;margin-top:2px}',
+      '.qpos-tbl .sub{display:block;font-size:10.5px;color:var(--dim);font-weight:500;margin-top:2px}',
       '.qpos-tbl .num{font-variant-numeric:tabular-nums;white-space:nowrap}',
       '.qpos-step{display:inline-flex;align-items:center;gap:2px}',
-      '.qpos-step button{width:24px;height:24px;border-radius:6px;border:1px solid var(--line2);background:transparent;color:var(--text);font-size:0.875rem;line-height:1;cursor:pointer;padding:0;font-family:inherit}',
-      '.qpos-step input{width:40px;height:24px;text-align:center;border:1px solid var(--line2);border-radius:6px;background:var(--bg2);color:var(--text);font-size:0.75rem;font-family:inherit;padding:0}',
-      '.qpos-disc{width:56px;height:24px;text-align:center;border:1px solid var(--line2);border-radius:6px;background:var(--bg2);color:var(--text);font-size:0.75rem;font-family:inherit;padding:0}',
-      '.qpos-rm{width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--red);cursor:pointer;font-size:0.875rem;line-height:1;padding:0}',
+      '.qpos-step button{width:24px;height:24px;border-radius:6px;border:1px solid var(--line2);background:transparent;color:var(--text);font-size:14px;line-height:1;cursor:pointer;padding:0;font-family:inherit}',
+      '.qpos-step input{width:40px;height:24px;text-align:center;border:1px solid var(--line2);border-radius:6px;background:var(--bg2);color:var(--text);font-size:12px;font-family:inherit;padding:0}',
+      '.qpos-disc{width:56px;height:24px;text-align:center;border:1px solid var(--line2);border-radius:6px;background:var(--bg2);color:var(--text);font-size:12px;font-family:inherit;padding:0}',
+      '.qpos-rm{width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--red);cursor:pointer;font-size:14px;line-height:1;padding:0}',
       '.qpos-tot{padding:9px 12px;border-top:1px solid var(--line);display:grid;gap:5px}',
-      '.qpos-tot>div{display:flex;justify-content:space-between;align-items:baseline;font-size:0.78125rem;color:var(--muted)}',
+      '.qpos-tot>div{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:var(--muted)}',
       '.qpos-tot>div b{color:var(--text);font-variant-numeric:tabular-nums}',
-      '.qpos-tot .grand{border-top:1px dashed var(--line2);margin-top:4px;padding-top:7px;color:var(--text);font-size:0.8125rem}',
-      '.qpos-tot .grand b{font-size:1.5rem;font-weight:800;letter-spacing:-.02em;color:var(--gold2)}',
+      '.qpos-tot .grand{border-top:1px dashed var(--line2);margin-top:4px;padding-top:7px;color:var(--text);font-size:13px}',
+      '.qpos-tot .grand b{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--gold2)}',
       '.qpos-paid{display:flex;gap:8px;align-items:center;padding:0 12px 8px}',
-      '.qpos-paid label{font-size:0.71875rem;color:var(--muted);white-space:nowrap}',
-      '.qpos-paid .input{height:34px;font-size:0.8125rem;min-width:0}',
-      '.qpos-chg{font-size:0.71875rem;white-space:nowrap;color:var(--teal);font-weight:700}',
+      '.qpos-paid label{font-size:11.5px;color:var(--muted);white-space:nowrap}',
+      '.qpos-paid .input{height:34px;font-size:13px;min-width:0}',
+      '.qpos-chg{font-size:11.5px;white-space:nowrap;color:var(--teal);font-weight:700}',
       '.qpos-chg.bad{color:var(--red)}',
       '.qpos-pay{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:0 12px 10px}',
-      '.qpos-pay .btn{height:46px;font-size:0.875rem;font-weight:700;padding:0 6px}',
-      '.qpos-msg{padding:0 12px 10px;font-size:0.75rem;line-height:1.7;color:var(--muted);min-height:0}',
+      '.qpos-pay .btn{height:46px;font-size:14px;font-weight:700;padding:0 6px}',
+      '.qpos-msg{padding:0 12px 10px;font-size:12px;line-height:1.7;color:var(--muted);min-height:0}',
       '.qpos-msg.bad{color:var(--red);font-weight:600}',
       '.qpos-msg.ok{color:var(--teal);font-weight:600}',
       '.qpos-done{padding:16px 14px;text-align:center}',
-      '.qpos-ok{width:52px;height:52px;margin:0 auto 8px;border-radius:50%;display:grid;place-items:center;font-size:1.625rem;background:rgba(47,209,180,.14);color:var(--teal);border:1px solid rgba(47,209,180,.4)}',
-      '.qpos-okttl{font-size:1.0625rem;font-weight:800}',
-      '.qpos-oksub{font-size:0.71875rem;color:var(--muted);margin-top:2px;line-height:1.7}',
+      '.qpos-ok{width:52px;height:52px;margin:0 auto 8px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:rgba(47,209,180,.14);color:var(--teal);border:1px solid rgba(47,209,180,.4)}',
+      '.qpos-okttl{font-size:17px;font-weight:800}',
+      '.qpos-oksub{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.7}',
       '.qpos-okrows{margin:12px 0;border-top:1px dashed var(--line2);border-bottom:1px dashed var(--line2);padding:8px 0;display:grid;gap:5px}',
-      '.qpos-okrows>div{display:flex;justify-content:space-between;font-size:0.78125rem;color:var(--muted)}',
+      '.qpos-okrows>div{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted)}',
       '.qpos-okrows>div b{color:var(--text);font-variant-numeric:tabular-nums}',
-      '.qpos-okrows .big b{font-size:1.1875rem;color:var(--gold2)}',
+      '.qpos-okrows .big b{font-size:19px;color:var(--gold2)}',
       '.qpos-done .btn{height:44px;margin-top:6px}',
+      '.qpos-warn{margin:10px 0;padding:10px 12px;border-radius:12px;text-align:right;background:#FDEEE6;border:1px solid #E8A87C;color:#7A2E0E;font-size:12.5px;line-height:1.8}',
+      '.qpos-warn b{display:block;font-size:13.5px}',
+      '.qpos-warn .raw{display:block;margin-top:4px;font-size:11px;opacity:.85;word-break:break-word}',
+      '.qpos-dupinfo{margin:10px 0;padding:9px 12px;border-radius:12px;text-align:right;background:rgba(47,209,180,.1);border:1px solid rgba(47,209,180,.4);color:var(--text);font-size:12.5px;line-height:1.8}',
       '.qpos-ov,.qpos-bar,.qpos-close{display:none}',
       '@media (max-width:900px){.qpos{grid-template-columns:minmax(0,1fr) 340px}}',
       '@media (max-width:600px){',
@@ -258,46 +368,46 @@
       '.qpos-cats{padding:0 10px 9px}',
       '.qpos-cart{position:fixed;inset-inline:0;bottom:0;top:auto;max-height:88vh;border-radius:16px 16px 0 0;z-index:70;transform:translateY(103%);transition:transform .22s ease;box-shadow:0 -14px 40px rgba(0,0,0,.5);display:flex}',
       '.qpos-cart.open{transform:none}',
-      '.qpos-close{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--line2);border-radius:8px;background:transparent;color:var(--text);font-size:0.875rem;cursor:pointer}',
+      '.qpos-close{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--line2);border-radius:8px;background:transparent;color:var(--text);font-size:14px;cursor:pointer}',
       '.qpos-ov{display:block;position:fixed;inset:0;background:rgba(3,7,13,.62);z-index:69;opacity:0;pointer-events:none;transition:opacity .22s}',
       '.qpos-ov.on{opacity:1;pointer-events:auto}',
       '.qpos-bar{display:flex;position:fixed;inset-inline:0;bottom:0;z-index:65;align-items:center;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(0,0,0,.4)}',
       '.qpos-bar-tot{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;line-height:1.3}',
-      '.qpos-bar-tot span{font-size:0.6875rem;color:var(--muted)}',
-      '.qpos-bar-tot b{font-size:1.3125rem;font-weight:800;color:var(--gold2);font-variant-numeric:tabular-nums}',
-      '.qpos-bar .btn{height:46px;min-width:124px;flex:0 0 auto;font-size:0.90625rem;font-weight:700}',
+      '.qpos-bar-tot span{font-size:11px;color:var(--muted)}',
+      '.qpos-bar-tot b{font-size:21px;font-weight:800;color:var(--gold2);font-variant-numeric:tabular-nums}',
+      '.qpos-bar .btn{height:46px;min-width:124px;flex:0 0 auto;font-size:14.5px;font-weight:700}',
       /* جدول السلة → كروت على الموبايل (٦٠٠px) */
       '.qpos-tbl thead{display:none}',
       '.qpos-tbl,.qpos-tbl tbody{display:block;width:auto}',
       '.qpos-tbl tr{display:grid;grid-template-columns:1fr auto;gap:7px 8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 10px;position:relative}',
-      '.qpos-tbl tbody td{display:flex;align-items:center;gap:8px;border:0!important;padding:0;font-size:0.8125rem;white-space:normal}',
-      '.qpos-tbl td[data-l]::before{content:attr(data-l);color:var(--dim);font-size:0.71875rem;min-width:32px}',
-      '.qpos-tbl td.c-nm{grid-column:1/-1;display:block;padding-inline-end:30px;font-size:0.84375rem;font-weight:700}',
+      '.qpos-tbl tbody td{display:flex;align-items:center;gap:8px;border:0!important;padding:0;font-size:13px;white-space:normal}',
+      '.qpos-tbl td[data-l]::before{content:attr(data-l);color:var(--dim);font-size:11.5px;min-width:32px}',
+      '.qpos-tbl td.c-nm{grid-column:1/-1;display:block;padding-inline-end:30px;font-size:13.5px;font-weight:700}',
       '.qpos-tbl td.c-nm::before{content:none}',
       '.qpos-tbl td.c-nm .sub{display:block;margin-top:2px;font-weight:500}',
       '.qpos-tbl td.c-qty{grid-row:2;grid-column:1}',
-      '.qpos-tbl td.c-tot{grid-row:2;grid-column:2;justify-content:flex-end;font-size:1rem}',
+      '.qpos-tbl td.c-tot{grid-row:2;grid-column:2;justify-content:flex-end;font-size:16px}',
       '.qpos-tbl td.c-disc{grid-row:3;grid-column:1/-1}',
       '.qpos-tbl td.c-act{position:absolute;top:9px;inset-inline-end:9px;padding:0}',
       '.qpos-tbl td.c-act::before{content:none}',
       '.qpos-pay{padding:0 12px calc(12px + env(safe-area-inset-bottom))}',
-      '.qpos-step input{width:52px;height:30px;font-size:0.8125rem}',
-      '.qpos-step button{width:30px;height:30px;font-size:1rem}',
-      '.qpos-disc{width:64px;height:30px;font-size:0.8125rem}',
-      '.qpos-rm{width:28px;height:28px;font-size:1rem}',
-      '.qpos-tot .grand b{font-size:1.625rem}',
-      '.qpos-pay .btn{height:50px;font-size:0.9375rem}',
-      '.qpos-cust .input,.qpos-paid .input{height:40px;font-size:0.875rem}',
+      '.qpos-step input{width:52px;height:30px;font-size:13px}',
+      '.qpos-step button{width:30px;height:30px;font-size:16px}',
+      '.qpos-disc{width:64px;height:30px;font-size:13px}',
+      '.qpos-rm{width:28px;height:28px;font-size:16px}',
+      '.qpos-tot .grand b{font-size:26px}',
+      '.qpos-pay .btn{height:50px;font-size:15px}',
+      '.qpos-cust .input,.qpos-paid .input{height:40px;font-size:14px}',
       '}',
       /* إيصال حراري 80مم */
       '.qpos-camwrap{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:12px;overflow:hidden}',
       '.qpos-camwrap video{width:100%;height:100%;object-fit:cover;display:block}',
       '.qpos-camwrap.off{display:none}',
       '.qpos-camln{position:absolute;inset-inline:8%;top:50%;height:2px;background:rgba(216,183,120,.9);box-shadow:0 0 14px rgba(216,183,120,.85)}',
-      '.qpos-cammsg{margin-top:10px;font-size:0.78125rem;color:var(--muted);line-height:1.7;text-align:center}',
+      '.qpos-cammsg{margin-top:10px;font-size:12.5px;color:var(--muted);line-height:1.7;text-align:center}',
       '.qpos-cammsg.bad{color:var(--red);font-weight:600}',
-      '.qpos-camhint{margin-top:6px;font-size:0.6875rem;color:var(--dim);line-height:1.7;text-align:center}',
-      '.qpos-receipt{width:80mm;font-family:system-ui,Tahoma,sans-serif;font-size:0.6875rem;color:#000;background:#fff;padding:2mm;line-height:1.5}',
+      '.qpos-camhint{margin-top:6px;font-size:11px;color:var(--dim);line-height:1.7;text-align:center}',
+      '.qpos-receipt{width:80mm;font-family:system-ui,Tahoma,sans-serif;font-size:11px;color:#000;background:#fff;padding:2mm;line-height:1.5}',
       '@media print{body{margin:0}}'
     ].join('\n');
     document.head.appendChild(st);
@@ -350,6 +460,7 @@
         '<span class="qpos-nm">' + esc(it.name) + '</span>' +
         '<span class="qpos-pr">' + money(it.price) + '</span>' +
         '<span class="qpos-st">' + (out ? 'خلص من المخزون' : 'متاح ' + qtyTxt(it.stock) + ' ' + esc(it.unit)) + '</span>' +
+        (expiryWarn(it) ? '<span class="qpos-exp' + (it.expiry.sellable <= 0 && it.expiry.expiredQty > 0 ? ' bad' : '') + '" role="status">⚠ ' + esc(expiryWarn(it)) + '</span>' : '') +
         '</button>';
     }).join('');
     return tiles + (list.length > LIMIT ? '<div class="qpos-empty" style="grid-column:1/-1">فيه ' + fmt(list.length - LIMIT) + ' نتيجة كمان — ضيّق البحث</div>' : '');
@@ -367,22 +478,24 @@
   /* ============================ 9) واجهة السلة ============================ */
   function linesHTML() {
     if (!cart.length) {
-      return '<div class="qpos-empty"><b>السلة فاضية</b>دوس على صنف أو امسح باركود<br>مفتاح الإدخال بيحصّل · مفتاح الخروج بيفرّغ</div>' +
+      return '<div class="qpos-empty"><b>السلة فاضية</b>دوس على صنف أو امسح باركود عشان تبدأ فاتورة</div>' +
         (state.undo ? '<div style="padding:0 12px 12px"><button class="btn sm ghost wide" data-undo="1">رجّع السلة السابقة</button></div>' : '');
     }
     var rows = cart.map(function (l, i) {
+      var expW = expiryWarn(bySku(l.sku));
       return '<tr data-i="' + i + '">' +
-        '<td class="nm c-nm" data-l="الصنف">' + esc(l.name) + '<span class="sub">' + money(l.price) + ' للوحدة</span></td>' +
+        '<td class="nm c-nm" data-l="الصنف">' + esc(l.name) + '<span class="sub">' + money(l.price) + ' للوحدة</span>' +
+        (expW ? '<span class="sub qpos-exp' + (/ممنوع|منتهي/.test(expW) ? ' bad' : '') + '" role="status">⚠ ' + esc(expW) + '</span>' : '') + '</td>' +
         '<td class="num c-qty" data-l="كمية"><span class="qpos-step">' +
         '<button type="button" data-dec="' + i + '" aria-label="قلّل الكمية">−</button>' +
         '<input data-qty="' + i + '" value="' + qtyTxt(l.qty) + '" inputmode="decimal" aria-label="الكمية">' +
         '<button type="button" data-inc="' + i + '" aria-label="زوّد الكمية">+</button></span></td>' +
-        '<td class="num c-disc" data-l="خصم"><input class="qpos-disc" data-disc="' + i + '" value="' + (num(l.disc) ? plain(l.disc) : '') + '" inputmode="decimal" placeholder="0" aria-label="خصم السطر"></td>' +
+        '<td class="num c-disc" data-l="خصم (ج)"><span class="qpos-discwrap"><input class="qpos-disc" data-disc="' + i + '" value="' + (num(l.disc) ? plain(l.disc) : '') + '" inputmode="decimal" placeholder="0" aria-label="خصم السطر بالجنيه"><span>ج</span></span></td>' +
         '<td class="num c-tot" data-l="إجمالي" data-tot="' + i + '"><b>' + money(lineTotal(l)) + '</b></td>' +
         '<td class="act c-act"><button type="button" class="qpos-rm" data-rm="' + i + '" aria-label="شيل الصنف">✕</button></td>' +
         '</tr>';
     }).join('');
-    return '<table class="qpos-tbl"><thead><tr><th>الصنف</th><th>كمية</th><th>خصم</th><th>إجمالي</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+    return '<table class="qpos-tbl"><thead><tr><th>الصنف</th><th>كمية</th><th>خصم السطر (جنيه)</th><th>إجمالي</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
   function totalsHTML() {
     var t = totals();
@@ -394,21 +507,46 @@
   }
   function doneHTML() {
     var d = state.last, inv = d.inv;
+    var pending = (d.treasuryPending && d.treasuryPending.length) ? d.treasuryPending : [];
+    var warnBox = '';
+    if (pending.length || d.warning) {
+      /* الفاتورة اتسجلت وحركة الدرج معلّقة: التحذير لازم يتشاف، وإعادة
+         الضغط بنفس البيانات (نفس idemKey) بتسجل حركة الدرج بس */
+      warnBox = '<div class="qpos-warn" role="alert">' +
+        '<b>⚠ الفاتورة اتسجلت، بس حركة الدرج معلّقة</b>' +
+        pending.map(function (p) {
+          return '<span>معلّقة: ' + esc(p.method || '') + ' ' + money(p.amount) +
+            (p.msg ? ' — ' + esc(p.msg) : '') + '</span><br>';
+        }).join('') +
+        '<span>دوس «إعادة تسجيل حركة الدرج» بنفس البيانات: هتتسجل حركة الدرج بس، ' +
+        'من غير فاتورة جديدة ولا خصم مخزون تاني. ما تعيدش البيع من الأول.</span>' +
+        (d.warning ? '<span class="raw">' + esc(d.warning) + '</span>' : '') +
+        '</div>' +
+        (pending.length ? '<button type="button" class="btn primary wide" data-retry-treasury="1">إعادة تسجيل حركة الدرج</button>' : '');
+    } else if (d.duplicate) {
+      warnBox = '<div class="qpos-dupinfo" role="status">البيع ده كان متسجل قبل كده — ' +
+        'ما اتعملتش فاتورة جديدة ولا خصم مخزون تاني، ومفيش حركة درج معلّقة على الفاتورة دي.</div>';
+    }
     return '<div class="qpos-done">' +
       '<div class="qpos-ok">✓</div>' +
-      '<div class="qpos-okttl">تم البيع</div>' +
-      '<div class="qpos-oksub">فاتورة <b>' + esc(inv.no) + '</b><br>' + esc(arDT(inv.at)) + '</div>' +
+      '<div class="qpos-okttl">' + (d.duplicate ? 'مسجل قبل كده' : 'تم البيع') + '</div>' +
+      '<div class="qpos-oksub">' + (d.duplicate
+        ? 'فاتورة <b>' + esc(inv.no) + '</b> اتسجلت قبل كده<br>'
+        : 'فاتورة <b>' + esc(inv.no) + '</b><br>') + esc(arDT(inv.at)) + '</div>' +
+      warnBox +
       '<div class="qpos-okrows">' +
       '<div class="big"><span>الإجمالي</span><b>' + money(inv.total) + '</b></div>' +
       '<div><span>طريقة الدفع</span><b>' + esc(d.method) + '</b></div>' +
-      (d.method === 'آجل' ? '<div><span>العميل</span><b>' + esc(d.client) + '</b></div>' : '') +
-      (d.paid != null ? '<div><span>المدفوع</span><b>' + money(d.paid) + '</b></div>' : '') +
-      (d.change > 0 ? '<div><span>الباقي للعميل</span><b>' + money(d.change) + '</b></div>' : '') +
+      ((d.method === 'آجل' || num(inv.remaining) > 0) ? '<div><span>العميل</span><b>' + esc(d.client || inv.client) + '</b></div>' : '') +
+      (inv.paid != null ? '<div><span>المدفوع</span><b>' + money(inv.paid) + '</b></div>' : (d.paid != null ? '<div><span>المدفوع</span><b>' + money(d.paid) + '</b></div>' : '')) +
+      (num(inv.change) > 0 ? '<div><span>الباقي للعميل</span><b>' + money(inv.change) + '</b></div>' : '') +
+      (num(inv.remaining) > 0 ? '<div><span>المتبقي آجل</span><b>' + money(inv.remaining) + '</b></div>' : '') +
       '</div>' +
       '<button type="button" class="btn primary wide" data-print="1">اطبع الإيصال</button>' +
       '<button type="button" class="btn wide" data-new="1">عميل جديد</button>' +
       '</div>';
   }
+  var wasDone = false;
   function renderCart(keepMsg) {
     var lines = $id('posLines'), tot = $id('posTot'), cartEl = $id('posCart');
     if (!lines) return;
@@ -427,74 +565,26 @@
     if (barN) barN.textContent = qtyTxt(totals().pieces) + ' قطعة';
     if (!keepMsg) msg('');
     syncPaid();
-    syncChip();
     saveCart();
-  }
-  /* ===== حالة المزامنة على شاشة البيع =====
-     البيع بيتحفظ على الجهاز الأول، فلازم الكاشير يعرف إذا كان وصل للسحابة ولا لسه — من غير ما يشك إنه ضاع. */
-  function syncChip() {
-    var el = $id('posSync');
-    if (!el) return;
-    var st = null;
-    try { st = (window.QSync && window.QSync.state) ? window.QSync.state() : null; } catch (e) { st = null; }
-    if (!st || !st.on) {
-      el.style.display = 'none'; el.textContent = '';
-      return;
+    /* نجاح البيع/الإيصال لازم يبان فورًا لا تحت الطية: تمرير مرة واحدة عند
+       الانتقال لحالة «تم» فقط، وباحترام تقليل الحركة */
+    if (done && !wasDone) {
+      var doneEl = lines.querySelector ? lines.querySelector('.qpos-done') : null;
+      if (doneEl && doneEl.scrollIntoView) {
+        var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        setTimeout(function () { try { doneEl.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' }); } catch (e) {} }, 30);
+      }
     }
-    var q = num(st.pending) || 0;
-    var txt, color;
-    if (st.err && q > 0) { txt = 'المزامنة فشلت — بحاول تاني · ' + fmt(q) + ' تغيير مستني'; color = '#F59E0B'; }
-    else if (q > 0) { txt = 'اتحفظ على الجهاز — مستني المزامنة · ' + fmt(q) + ' تغيير'; color = '#F59E0B'; }
-    else if (!st.online) { txt = 'مفيش نت — الشغل محفوظ على الجهاز'; color = '#9CA3AF'; }
-    else if (st.last) { txt = 'متزامن — آخر رفع ' + timeAgoShort(st.last); color = '#22C55E'; }
-    else { txt = 'لسه مزامنش — الشغل محفوظ على الجهاز'; color = '#9CA3AF'; }
-    el.style.display = 'block';
-    el.style.color = color;
-    el.textContent = txt;
-  }
-  function timeAgoShort(t) {
-    var d = Math.floor((Date.now() - num(t)) / 1000);
-    if (d < 60) return 'دلوقتي';
-    if (d < 3600) return Math.floor(d / 60) + ' دقيقة';
-    if (d < 86400) return Math.floor(d / 3600) + ' ساعة';
-    return Math.floor(d / 86400) + ' يوم';
-  }
-  /* ===== رصيد العميل الدائن: بيتخصم من الفاتورة الجاية ===== */
-  function creditAvailable() {
-    var client = String(state.client || '').trim();
-    if (!client || client === 'عميل نقدي') return 0;
-    try {
-      var v = (window.QRetail && window.QRetail.clientCredit) ? num(window.QRetail.clientCredit(client)) : 0;
-      return v > 0.004 ? v : 0;
-    } catch (e) { return 0; }
-  }
-  function creditWanted() {
-    var box = $id('posUseCredit'), av = creditAvailable();
-    if (!box || !box.checked || !(av > 0)) return 0;
-    var t = totals();
-    return Math.min(av, Math.max(0, num(t.total)));
-  }
-  function refreshCredit() {
-    var row = $id('posCredit'), box = $id('posUseCredit'), amt = $id('posCreditAmt');
-    if (!row) return;
-    var av = creditAvailable();
-    if (!(av > 0)) { row.style.display = 'none'; if (box) box.checked = false; state.creditClient = ''; return; }
-    row.style.display = 'flex';
-    var use = Math.min(av, Math.max(0, num(totals().total))) || av;
-    if (amt) amt.textContent = money(use);
-    if (box && state.creditClient !== String(state.client || '')) {
-      state.creditClient = String(state.client || '');
-      box.checked = true;
-    }
+    wasDone = done;
   }
   function syncPaid() {
     var box = $id('posChange');
     if (!box) return;
     var t = totals(), paid = state.paid === '' ? null : num(state.paid);
-    var net = Math.max(0, num(t.total) - creditWanted());
     if (state.method !== 'كاش' || paid == null) { box.textContent = ''; box.className = 'qpos-chg'; return; }
-    if (paid + 0.004 < net) { box.textContent = 'ناقص ' + money(net - paid); box.className = 'qpos-chg bad'; return; }
-    box.textContent = 'الباقي ' + money(paid - net); box.className = 'qpos-chg';
+    if (paid <= 0 && t.total > 0) { box.textContent = 'المدفوع صفر — اكتب المدفوع أو سيب الحقل فاضي لو بالمظبوط'; box.className = 'qpos-chg bad'; return; }
+    if (paid + 0.004 < t.total) { box.textContent = 'دفع جزئي — المتبقي آجل ' + money(t.total - paid) + ' (محتاج اسم العميل)'; box.className = 'qpos-chg'; return; }
+    box.textContent = 'الباقي ' + money(paid - t.total); box.className = 'qpos-chg';
   }
   function msg(t, kind) {
     var m = $id('posMsg');
@@ -507,18 +597,18 @@
   var booted = false;
   function render() {
     injectCSS();
-    if (!booted) { booted = true; try { loadCart(); } catch (e) {} }
+    if (!booted) { booted = true; try { loadCart(); } catch (e) {} try { loadAttempt(); } catch (e) {} }
     state.open = false;
     var list = catalog();
     var html = '<div class="page-head qpos-head"><div><h1>كاشير سريع</h1>' +
-      '<div class="desc">بيع في لمستين: صنف ← دفع · باركود كاميرا أو قارئ باركود · F2 للبحث · مفتاح الإدخال للتحصيل · مفتاح الخروج للتفريغ.</div></div>' +
+      '<div class="desc">بيع في لمستين: اختار الصنف، وبعدين طريقة الدفع. الخصم بالجنيه على السطر كله، مش نسبة.</div></div>' +
       '<div class="actions"><button class="btn sm" id="posScanTop" type="button">مسح بالكاميرا</button>' +
       '<button class="btn sm ghost" type="button" data-go="stock">المخزون</button></div></div>' +
       '<div class="qpos" id="posWrap">' +
       '<section class="panel qpos-prod">' +
       '<div class="qpos-tools"><div class="qpos-sbox">' +
       '<svg class="qpos-sic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
-      '<input class="input" id="posQ" type="search" autocomplete="off" placeholder="امسح باركود أو ابحث بالاسم… (F2)">' +
+      '<input class="input" id="posQ" type="search" autocomplete="off" placeholder="ابحث بالاسم أو الباركود…">' +
       '<button class="qpos-x' + (state.q ? ' on' : '') + '" id="posQx" type="button" aria-label="امسح البحث">✕</button></div>' +
       '<span class="chip" id="posCount">' + fmt(list.length) + ' صنف</span>' +
       '<button class="btn sm" id="posScan" type="button">مسح</button></div>' +
@@ -533,20 +623,16 @@
       '<div class="qpos-cust" id="posCust"><label for="posClient">العميل</label>' +
       '<input class="input" id="posClient" autocomplete="off" list="posCusts" value="' + esc(state.client) + '" placeholder="عميل نقدي">' +
       '<datalist id="posCusts">' + customersOptions() + '</datalist></div>' +
-      '<div class="qpos-credit" id="posCredit" style="display:none;align-items:center;gap:8px;font-size:12.5px;padding:0 2px 8px">' +
-      '<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="posUseCredit"> ' +
-      'استخدم رصيد العميل <b id="posCreditAmt">0</b> ج</label></div>' +
       '<div class="qpos-lines" id="posLines">' + linesHTML() + '</div>' +
       '<div id="posTot">' + totalsHTML() + '</div>' +
       '<div class="qpos-paid" id="posPaidRow"><label for="posPaid">المدفوع</label>' +
       '<input class="input" id="posPaid" inputmode="decimal" autocomplete="off" placeholder="سيبها فاضية لو بالمظبوط" value="' + esc(state.paid) + '">' +
       '<div class="qpos-chg" id="posChange"></div></div>' +
+      '<div class="qpos-msg" id="posMsg" role="alert" aria-live="polite"></div>' +
       '<div class="qpos-pay" id="posPay">' +
       '<button class="btn primary" type="button" data-pay="كاش">كاش</button>' +
       '<button class="btn" type="button" data-pay="محفظة">محفظة</button>' +
       '<button class="btn ghost" type="button" data-pay="آجل">آجل</button></div>' +
-      '<div class="qpos-sync" id="posSync" style="display:none;font-size:11.5px;padding:0 2px 8px"></div>' +
-      '<div class="qpos-msg" id="posMsg"></div>' +
       '</aside>' +
       '<div class="qpos-ov" id="posOv"></div>' +
       '<div class="qpos-bar" id="posBar"><div class="qpos-bar-tot"><span id="posBarN">' + qtyTxt(totals().pieces) + ' قطعة</span>' +
@@ -624,6 +710,11 @@
         if (el.hasAttribute('data-dec')) return dec(Number(el.getAttribute('data-dec')));
         if (el.hasAttribute('data-rm')) return rm(Number(el.getAttribute('data-rm')));
         if (el.hasAttribute('data-undo')) return undo();
+        if (el.hasAttribute('data-retry-treasury')) return retryTreasury();
+        /* حارس double-tap: النقرة التانية على الدفع كانت بتقع على أزرار
+           الإيصال (عميل جديد/طباعة/إغلاق) فتقفله قبل ما يتشاف. 700ms بس. */
+        if (state.last && Date.now() - (state.doneAt || 0) < 700 &&
+            (el.hasAttribute('data-print') || el.hasAttribute('data-new') || el.id === 'posClose')) return;
         if (el.hasAttribute('data-print')) return printLast();
         if (el.hasAttribute('data-new')) return newCustomer();
         if (el.hasAttribute('data-pay')) return pay(el.getAttribute('data-pay'));
@@ -635,12 +726,11 @@
         if (!t || !t.getAttribute) return;
         if (t.hasAttribute('data-qty')) return setQty(Number(t.getAttribute('data-qty')), t.value);
         if (t.hasAttribute('data-disc')) return setDisc(Number(t.getAttribute('data-disc')), t.value);
-        if (t.id === 'posUseCredit') { syncPaid(); return; }
       };
       cartEl.oninput = function (e) {
         var t = e.target;
         if (!t || !t.getAttribute) return;
-        if (t.id === 'posClient') { state.client = t.value; saveCart(); refreshCredit(); }
+        if (t.id === 'posClient') { state.client = t.value; saveCart(); }
         if (t.id === 'posPaid') { state.paid = t.value; syncPaid(); }
       };
       cartEl.onkeydown = function (e) {
@@ -654,14 +744,14 @@
     if (scanTop) scanTop.onclick = openScan;
     var barBtn = $id('posBarBtn'), ov = $id('posOv');
     if (barBtn) barBtn.onclick = function () { sheet(true); };
-    if (ov) ov.onclick = function () { sheet(false); };
+    if (ov) ov.onclick = function () {
+      /* بعد نجاح البيع الإيصال يفضل ظاهر: نقرة تانية بالغلط (double-tap على
+         الدفع) كانت بتقع على الـoverlay وتقفل الإيصال قبل ما يتشاف/يتطبع.
+         الإغلاق من ✕ أو «عميل جديد» أو Escape بس. */
+      if (state.last) return;
+      sheet(false);
+    };
     syncPaid();
-    refreshCredit();
-    syncChip();
-    try {
-      if (window.__posSyncTimer) clearInterval(window.__posSyncTimer);
-      window.__posSyncTimer = setInterval(function () { if ($id('posSync')) syncChip(); else clearInterval(window.__posSyncTimer); }, 5000);
-    } catch (eST) {}
     installKeys();
     installScanner();
   }
@@ -685,14 +775,25 @@
     return hit;
   }
   function add(sku) {
+    /* إضافة قبل أول رسم (شاشة قديمة بعد تبديل حساب): اقرأ سلة/محاولة
+       الحساب الحالي المحفوظة الأول عشان الإضافة تندمج معاها مش تمسحها */
+    if (!booted) { booted = true; try { loadCart(); } catch (e) {} try { loadAttempt(); } catch (e) {} }
     var it = bySku(sku);
     if (!it) { msg('الصنف مش موجود في المخزون', 'bad'); return false; }
     if (it.stock <= 0) { msg('«' + it.name + '» خلص من المخزون', 'bad'); return false; }
+    if (it.expiry && it.expiry.known && it.expiry.sellable <= 0) {
+      msg('«' + it.name + '» منتهي الصلاحية — البيع ممنوع. شيله من الرف وسجّل الهالك من المخزون.', 'bad');
+      return false;
+    }
     var line = null;
     cart.forEach(function (l) { if (l.sku === sku) line = l; });
     if (line) {
       if (num(line.qty) + 1 > it.stock + 1e-9) {
-        msg('المخزون من «' + it.name + '» ' + qtyTxt(it.stock) + ' ' + it.unit + ' بس', 'bad');
+        msg('المخزون من «' + it.name + '» ' + qtyTxt(it.stock) + ' ' + (it.unit || 'وحدة') + ' بس', 'bad');
+        return false;
+      }
+      if (it.expiry && it.expiry.known && num(line.qty) + 1 > it.expiry.sellable + 1e-9) {
+        msg('القابل للبيع من «' + it.name + '» ' + qtyTxt(it.expiry.sellable) + ' بس — الباقي (' + qtyTxt(it.expiry.expiredQty) + ') منتهي الصلاحية وممنوع بيعه.', 'bad');
         return false;
       }
       line.qty = Math.round((num(line.qty) + 1) * 1000) / 1000;
@@ -700,6 +801,10 @@
     } else {
       cart.push({ sku: it.sku, name: it.name, price: it.price, qty: 1, disc: 0, stock: it.stock });
     }
+    /* صنف بعد شاشة النتيجة = بيع جديد لعميل جديد: اقفل محاولة البيع
+       السابق (حتى لو درجها معلّق ومتعلم على فاتورتها) عشان سلة مطابقة
+       ما تتاخدش duplicate بالغلط */
+    if (state.last) resetAttempt();
     state.last = null; state.undo = null;
     renderCart(); renderGrid();
     return true;
@@ -741,9 +846,9 @@
   function setDisc(i, v) {
     var l = cart[i]; if (!l) return;
     var d = num(v);
-    if (d < 0) d = 0;
+    if (d < 0) { d = 0; msg('الخصم ماينفعش يكون بالسالب', 'bad'); }
     var max = num(l.price) * num(l.qty);
-    if (d > max) { d = max; msg('الخصم أكبر من قيمة السطر — اتظبط على ' + money(max), 'bad'); }
+    if (d > max) { d = max; msg('الخصم بالجنيه على السطر كله، وأقصاه قيمة السطر ' + money(max) + ' — اتظبط عليها', 'bad'); }
     l.disc = Math.round(d * 100) / 100;
     renderCart(true);
   }
@@ -760,6 +865,7 @@
     renderCart();
   }
   function newCustomer() {
+    resetAttempt(); /* عميل جديد صراحة = محاولة جديدة بمفتاح جديد */
     state.last = null; state.paid = ''; state.client = 'عميل نقدي'; state.q = ''; state.cat = '';
     var c = $id('posClient'); if (c) c.value = 'عميل نقدي';
     var p = $id('posPaid'); if (p) p.value = '';
@@ -783,10 +889,17 @@
       return;
     }
     var paid = state.paid === '' ? null : num(state.paid);
-    var creditAmt = creditWanted();
-    var netTotal = Math.max(0, Math.round((num(t.total) - creditAmt) * 100) / 100);
-    if (method === 'كاش' && paid != null && paid > 0 && paid + 0.004 < netTotal) {
-      msg('المدفوع ' + money(paid) + ' أقل من المطلوب ' + money(netTotal) + (creditAmt > 0 ? ' (بعد خصم رصيد ' + money(creditAmt) + ')' : ''), 'bad');
+    /* صفر مكتوب صراحة ≠ حقل فاضي «بالمظبوط»: ممنوع تسجيل بيع كاش بمدفوع صفر */
+    if (method === 'كاش' && paid != null && paid <= 0 && t.total > 0) {
+      msg('المدفوع صفر والإجمالي ' + money(t.total) + ' — اكتب المدفوع الحقيقي، أو سيب الحقل فاضي لو العميل دفع بالمظبوط. ما اتسجلتش فاتورة.', 'bad');
+      var pz = $id('posPaid'); if (pz) { pz.focus(); try { pz.select(); } catch (e) {} }
+      return;
+    }
+    /* دفع جزئي كاش مسموح: المتبقي آجل على عميل مسمى، والخزنة يدخلها المدفوع بس */
+    var partial = method === 'كاش' && paid != null && paid + 0.004 < t.total;
+    if (partial && client === 'عميل نقدي') {
+      msg('الدفع الجزئي متبقيه آجل ' + money(t.total - paid) + ' — اكتب اسم العميل عشان المتبقي يتسجل عليه', 'bad');
+      var cp = $id('posClient'); if (cp) { cp.focus(); try { cp.select(); } catch (e) {} }
       return;
     }
     /* فحص المخزون لحظة البيع — ممكن يكون حد باع الصنف من جهاز تاني */
@@ -799,43 +912,85 @@
         msg('المخزون من «' + l.name + '» بقى ' + qtyTxt(it.stock) + ' — قلّل الكمية', 'bad');
         return;
       }
+      if (it.expiry && it.expiry.known && num(l.qty) > it.expiry.sellable + 1e-9) {
+        msg('«' + l.name + '» فيه ' + qtyTxt(it.expiry.expiredQty) + ' منتهي الصلاحية — القابل للبيع ' + qtyTxt(it.expiry.sellable) + ' بس والمطلوب ' + qtyTxt(l.qty) + '. قلّل الكمية أو شيل الصنف. ما اتسجلتش فاتورة.', 'bad');
+        return;
+      }
     }
     var lines = cart.map(function (l) {
       var per = num(l.qty) ? Math.round((num(l.disc) / num(l.qty)) * 10000) / 10000 : 0;
       return { sku: l.sku, qty: num(l.qty), price: num(l.price), disc: per };
     });
-    state.busy = true;
+    state.busy = true; /* حارس نقر مزدوج أثناء التنفيذ: pay المتداخلة بترجع فورًا */
     var r = null;
-    /* الآجل ممكن يبقى دفع جزئي: المدفوع بيتسجل في الفاتورة، والباقي يتحسب على العميل */
-    var paidAmt = (paid != null && paid > 0) ? Math.min(paid, netTotal) : 0;
-    var payLines = [];
-    if (creditAmt > 0) payLines.push({ method: 'رصيد العميل', amount: creditAmt });
-    if (method === 'كاش') { var cashLine = (paidAmt > 0 ? paidAmt : netTotal); if (cashLine > 0.004) payLines.push({ method: 'كاش', amount: cashLine }); }
-    else if (method !== 'آجل' && netTotal > 0) payLines.push({ method: method, amount: netTotal });
     try {
-      r = window.QRetail.sell({ client: client, customerType: 'تجزئة', method: method, onCredit: method === 'آجل', payments: payLines, lines: lines });
+      /* payments = المطبق على الفاتورة، وtendered = المستلم نقدًا (فائضه باقي للعميل) */
+      var sellOpts = { client: client, customerType: 'تجزئة', method: method, onCredit: method === 'آجل', lines: lines };
+      if (method === 'كاش' && paid != null) {
+        sellOpts.tendered = paid;
+        if (partial) sellOpts.payments = [{ method: 'كاش', amount: paid }];
+      }
+      /* بصمة المدخلات كلها (سلة+دفع+عميل): نفس البيانات = نفس idemKey عبر
+         إعادة النقر/المحاولة، وأي تغيير مدخل = مفتاح جديد. نسخة opts
+         بتتحفظ عشان إعادة حركة الدرج المعلّقة تبعت نفس البيانات بالحرف. */
+      sellOpts.idemKey = attemptKeyFor(JSON.stringify(sellOpts));
+      attempt.opts = JSON.parse(JSON.stringify(sellOpts));
+      persistAttempt(); /* قبل الإرسال: لو الصفحة وقعت بعده، المفتاح محفوظ */
+      r = window.QRetail.sell(sellOpts);
     } catch (e) {
       r = { ok: false, msg: (e && e.message) || 'البيع فشل' };
     }
     state.busy = false;
-    if (!r || !r.ok) { msg((r && r.msg) || 'البيع فشل — حاول تاني', 'bad'); return; }
-    /* الرصيد بيتصرف بعد ما الفاتورة تتسجل — والخصم نفسه مسجل على الفاتورة كدفعة «رصيد العميل» */
-    if (creditAmt > 0) {
-      try {
-        var crUse = window.QRetail.useCredit(client, creditAmt, r.invoice.no);
-        if (crUse && crUse.ok === false) msg('الفاتورة اتسجلت، بس خصم الرصيد مامشيش: ' + (crUse.msg || ''), 'bad');
-      } catch (eCR) {}
-    }
+    /* فشل: المحاولة بتفضل بنفس المفتاح — إعادة الضغط بنفس البيانات آمنة
+       حتى لو الفاتورة كانت اتسجلت قبل ما الخطأ يظهر (duplicate بلا تكرار) */
+    if (!r || !r.ok || !r.invoice) { msg((r && r.msg) || 'البيع فشل — حاول تاني بنفس البيانات', 'bad'); return; }
     state.method = method;
-    var total = num(r.invoice && r.invoice.total);
-    state.last = {
-      inv: r.invoice, method: method, client: client, credit: creditAmt,
-      paid: (method === 'كاش' && paid != null) ? paid : null,
-      change: (method === 'كاش' && paid != null) ? Math.max(0, Math.round((paid - netTotal) * 100) / 100) : 0
-    };
+    recordResult(r, method, client, partial);
     cart = []; state.paid = ''; state.undo = null;
     var p = $id('posPaid'); if (p) p.value = '';
-    renderCart(); renderGrid(); syncChip();
+    renderCart(); renderGrid();
+  }
+  /* نتيجة بيع/إعادة: duplicate وwarning وtreasuryPending بيتحفظوا لشاشة
+     النتيجة. نجاح مؤكد بلا معلّق بيقفل المحاولة (البيع الجاي بمفتاح جديد
+     حتى لو سلة مطابقة)؛ معلّق بيخلي المحاولة وopts لزرار الإعادة. */
+  function recordResult(r, method, client, partial) {
+    var pending = (r.treasuryPending && r.treasuryPending.length) ? r.treasuryPending
+      : ((r.invoice && r.invoice.treasuryPending) || []);
+    state.last = {
+      inv: r.invoice, method: partial ? 'كاش جزئي' : method,
+      client: client || (r.invoice && r.invoice.client) || '',
+      paid: r.invoice.paid != null ? num(r.invoice.paid) : null,
+      change: num(r.invoice.change),
+      remaining: num(r.invoice.remaining),
+      duplicate: !!r.duplicate,
+      warning: r.warning || (r.invoice && r.invoice.treasuryWarning) || '',
+      treasuryPending: pending
+    };
+    state.doneAt = Date.now();
+    if (!pending.length) resetAttempt();
+  }
+  /* إعادة تسجيل حركة الدرج المعلّقة: نفس sellOpts ونفس idemKey بالحرف،
+     فطبقة البيع ترجع duplicate وتعيد الحركات المعلّقة بس — لا فاتورة
+     ولا خصم مخزون ولا حركة درج مكررة. */
+  function retryTreasury() {
+    if (state.busy) return; /* حارس نقر مزدوج أثناء التنفيذ */
+    if (!attempt.opts || !attempt.key) { msg('مفيش حركة درج معلّقة من محاولة البيع دي', 'bad'); return; }
+    if (!window.QRetail || !window.QRetail.sell) { msg('طبقة البيع مش محمّلة — افتح الصفحة تاني', 'bad'); return; }
+    var d = state.last || {};
+    state.busy = true;
+    var r = null;
+    try {
+      r = window.QRetail.sell(JSON.parse(JSON.stringify(attempt.opts)));
+    } catch (e) {
+      r = { ok: false, msg: (e && e.message) || 'إعادة حركة الدرج فشلت' };
+    }
+    state.busy = false;
+    if (!r || !r.ok || !r.invoice) {
+      msg((r && r.msg) || 'إعادة حركة الدرج فشلت — حاول تاني بنفس البيانات', 'bad');
+      return;
+    }
+    recordResult(r, d.method || attempt.opts.method, d.client || attempt.opts.client, false);
+    renderCart(); renderGrid();
   }
 
   /* ============================ 14) الإيصال الحراري ============================ */
@@ -849,14 +1004,21 @@
     });
     var disc = Math.max(0, grossRaw - num(inv.gross));
     var pay = (inv.payments || []).map(function (p) { return p.method; }).join(' · ') || (e.method || '');
+    /* paid/change/remaining من الفاتورة المحفوظة (إعادة طباعة بعد refresh)،
+       والفواتير القديمة بلا الحقول تتحسب من payments والإجمالي */
+    var paidAmt = inv.paid != null ? num(inv.paid)
+      : (inv.payments || []).reduce(function (a, p) { return a + num(p.amount); }, 0);
+    var remainingAmt = inv.remaining != null ? num(inv.remaining) : Math.max(0, num(inv.total) - paidAmt);
+    var changeAmt = inv.change != null ? num(inv.change) : num(e.change);
+    var showPaid = remainingAmt > 0.004 || changeAmt > 0.004 || e.paid != null;
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(inv.no) + '</title><style>' +
       '@page{size:80mm auto;margin:0}html,body{margin:0;padding:0;background:#fff;color:#000}' +
-      '.rc{width:76mm;margin:0 auto;padding:2mm 0;font-family:system-ui,Tahoma,Arial,sans-serif;font-size:0.6875rem;line-height:1.55}' +
-      '.c{text-align:center}.b{font-weight:700}.lg{font-size:0.9375rem}' +
+      '.rc{width:76mm;margin:0 auto;padding:2mm 0;font-family:system-ui,Tahoma,Arial,sans-serif;font-size:11px;line-height:1.55}' +
+      '.c{text-align:center}.b{font-weight:700}.lg{font-size:15px}' +
       'hr{border:0;border-top:1px dashed #000;margin:2mm 0}' +
-      'table{width:100%;border-collapse:collapse}th{font-size:0.625rem;text-align:right;border-bottom:1px solid #000;padding:1mm 0}' +
-      'td{padding:1mm 0;vertical-align:top}.nm{font-size:0.65625rem}.q,.t{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}' +
-      '.row{display:flex;justify-content:space-between;gap:6px}.tot{font-size:0.875rem;font-weight:700}' +
+      'table{width:100%;border-collapse:collapse}th{font-size:10px;text-align:right;border-bottom:1px solid #000;padding:1mm 0}' +
+      'td{padding:1mm 0;vertical-align:top}.nm{font-size:10.5px}.q,.t{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}' +
+      '.row{display:flex;justify-content:space-between;gap:6px}.tot{font-size:14px;font-weight:700}' +
       '</style></head><body><div class="rc">' +
       '<div class="c b lg">' + esc(s.name) + '</div>' +
       (s.phone ? '<div class="c">ت ' + esc(s.phone) + '</div>' : '') +
@@ -870,11 +1032,12 @@
       (disc > 0.004 ? '<div class="row"><span>الإجمالي قبل الخصم</span><span>' + plain(grossRaw) + '</span></div><div class="row"><span>الخصم</span><span>- ' + plain(disc) + '</span></div>' : '') +
       '<div class="row tot"><span>الإجمالي</span><span>' + plain(inv.total) + ' ج</span></div>' +
       '<div class="row"><span>طريقة الدفع</span><span>' + esc(pay) + '</span></div>' +
-      (e.paid != null ? '<div class="row"><span>المدفوع</span><span>' + plain(e.paid) + '</span></div>' : '') +
-      (e.change > 0 ? '<div class="row"><span>الباقي</span><span>' + plain(e.change) + '</span></div>' : '') +
+      (showPaid ? '<div class="row"><span>المدفوع</span><span>' + plain(paidAmt) + '</span></div>' : '') +
+      (changeAmt > 0.004 ? '<div class="row"><span>الباقي للعميل</span><span>' + plain(changeAmt) + '</span></div>' : '') +
+      (remainingAmt > 0.004 ? '<div class="row"><span>المتبقي آجل</span><span>' + plain(remainingAmt) + '</span></div>' : '') +
       '<hr><div class="c">المرتجع خلال ' + fmt(s.returnDays) + ' يوم بفاتورة الأصل</div>' +
       '<div class="c">' + esc(s.footer || 'شكرًا لزيارتكم') + '</div>' +
-      '<div class="c" style="margin-top:2mm;font-size:0.59375rem">الأسعار بالجنيه المصري</div>' +
+      '<div class="c" style="margin-top:2mm;font-size:9.5px">الأسعار بالجنيه المصري</div>' +
       '</div></body></html>';
   }
   function printDoc(html) {
@@ -898,6 +1061,14 @@
 
   /* ============================ 15) قارئ الباركود بالكاميرا ============================ */
   var cam = { stream: null, timer: null, det: null, canvas: null, busy: false };
+  /* جيل الحساب + رقم محاولة الكاميرا: الفتح بيلتقط الاتنين قبل أي انتظار
+     (setTimeout فتح المودال/getUserMedia/detect/إعادة تشغيل المؤقت)، ولو
+     الحساب اتبدّل أو المحاولة اتقفلت/اتستبدلت فاللي يوصل متأخر باطل:
+     tracks تتوقف فورًا، صفر تركيب video، صفر إضافة للسلة/رسالة/إغلاق
+     مودال تحت الحساب الجديد، ورفض getUserMedia بعد التبديل صامت.
+     مستمع التبديل (resetAccountState) بيوقف stream/timer الحاليين فورًا
+     حتى لو عنصر الفيديو مش معروض، بدل انتظار watcher الـ400ms. */
+  var acctGen = 0, camSeq = 0;
   var L_CODE = { '0001101': 0, '0011001': 1, '0010011': 2, '0111101': 3, '0100011': 4, '0110001': 5, '0101111': 6, '0111011': 7, '0110111': 8, '0001011': 9 };
   var G_CODE = { '0100111': 0, '0110011': 1, '0011011': 2, '0100001': 3, '0011101': 4, '0111001': 5, '0000101': 6, '0010001': 7, '0001001': 8, '0010111': 9 };
   var R_CODE = { '1110010': 0, '1100110': 1, '1101100': 2, '1000010': 3, '1011100': 4, '1001110': 5, '1010000': 6, '1000100': 7, '1001000': 8, '1110100': 9 };
@@ -987,10 +1158,13 @@
 
   function stopWatch() { if (cam.timer) { clearInterval(cam.timer); cam.timer = null; } }
   function stopCam() {
+    camSeq++; /* إبطال أي getUserMedia/detect/إعادة تشغيل لسه معلّقة من المحاولة دي */
     stopWatch();
     try { if (cam.stream) cam.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
     cam.stream = null;
-    var v = $id('posVid');
+    cam.busy = false;
+    var v = null;
+    try { v = $id('posVid'); } catch (e) {}
     if (v) { try { v.srcObject = null; } catch (e) {} }
   }
   function camMsg(t, bad) {
@@ -1001,28 +1175,37 @@
     if (bad) { var w = document.querySelector('.qpos-camwrap'); if (w) w.classList.add('off'); }
   }
   function tick() {
+    var gen = acctGen, seq = camSeq;
+    function stale() { return gen !== acctGen || seq !== camSeq; }
     var v = $id('posVid');
-    if (!v) { stopWatch(); return; }
+    if (!v || !cam.stream) { stopWatch(); return; }
     if (cam.busy || !v.videoWidth || !v.videoHeight) return;
     cam.busy = true;
     var w = 640, h = Math.max(1, Math.round(v.videoHeight * (w / v.videoWidth)));
     if (!cam.canvas) cam.canvas = document.createElement('canvas');
     cam.canvas.width = w; cam.canvas.height = h;
     var ctx = cam.canvas.getContext('2d', { willReadFrequently: true });
-    try { ctx.drawImage(v, 0, 0, w, h); } catch (e) { cam.busy = false; return; }
+    try { ctx.drawImage(v, 0, 0, w, h); } catch (e) { if (!stale()) cam.busy = false; return; }
+    var restartLater = function () {
+      setTimeout(function () {
+        if (stale()) return; /* ما يعيدش تشغيل مؤقت محاولة قديمة تحت حساب جديد */
+        if (cam.stream && $id('posVid')) { stopWatch(); cam.timer = setInterval(tick, 240); }
+      }, 2000);
+    };
     var finish = function (code) {
+      if (stale()) return; /* قراءة بدأت تحت حساب/محاولة قديمة: صفر إضافة/رسالة/إغلاق تحت الجديد */
       cam.busy = false;
       if (!code) return;
       stopWatch();
       if (!exact(code)) {
         camMsg('الباركود ' + code + ' مش مسجل في المخزون — ضيفه من شاشة المخزون', true);
-        setTimeout(function () { if (cam.stream && $id('posVid')) { stopWatch(); cam.timer = setInterval(tick, 240); } }, 2000);
+        restartLater();
         return;
       }
       var ok = addByCode(code);
       if (ok) { try { window.QUI.closeAll(); } catch (e) {} return; }
       camMsg((document.getElementById('posMsg') || {}).textContent || 'مش قادر يضيف الصنف', true);
-      setTimeout(function () { if (cam.stream && $id('posVid')) { stopWatch(); cam.timer = setInterval(tick, 240); } }, 2000);
+      restartLater();
     };
     if (cam.det) {
       cam.det.detect(cam.canvas).then(function (res) {
@@ -1036,8 +1219,10 @@
       finish(decodeCanvas(ctx, w, h));
     }
   }
-  function startCam() {
-    var v = $id('posVid');
+  function startCam(genAtOpen) {
+    /* genAtOpen: جيل لحظة فتح المودال (قبل setTimeout الـ60ms) لو جاي من
+       openScan؛ لو الحساب اتبدّل في الانتظار ده ما نفتحش كاميرا أصلًا. */
+    if (genAtOpen != null && genAtOpen !== acctGen) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       camMsg('المتصفح ده مش بيدعم الكاميرا — استخدم قارئ باركود أو اكتب الباركود في البحث', true);
       return;
@@ -1055,20 +1240,31 @@
         } catch (e1) { cam.det = null; }
       }
     } catch (e2) { cam.det = null; }
+    stopCam(); /* أي محاولة سابقة (شغالة أو معلّقة) تتقفل قبل فتح جديد */
+    var gen = acctGen, seq = ++camSeq;
+    function stale() { return gen !== acctGen || seq !== camSeq; }
     navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false
     }).then(function (stream) {
-      cam.stream = stream;
-      if (v) {
-        v.srcObject = stream;
-        var p = v.play();
-        if (p && p.catch) p.catch(function () {});
+      if (stale()) { /* وصل بعد تبديل/إغلاق: صفر تركيب/رسالة/مؤقت تحت الجديد */
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        return;
       }
+      var v = $id('posVid'); /* العنصر الحالي وقت الوصول، مش اللي اتلقط قبل الانتظار */
+      if (!v) {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        return;
+      }
+      cam.stream = stream;
+      v.srcObject = stream;
+      var p = v.play();
+      if (p && p.catch) p.catch(function () {});
       camMsg('وجّه الكاميرا على الباركود…');
       stopWatch();
       cam.timer = setInterval(tick, 240);
     }).catch(function (err) {
+      if (stale()) return; /* رفض/إلغاء بعد التبديل/الإغلاق صامت على شاشة الجديد */
       var n = (err && err.name) || '';
       if (n === 'NotAllowedError' || n === 'SecurityError') camMsg('المتصفح رفض فتح الكاميرا — اسمح بالكاميرا من إعدادات الموقع', true);
       else if (n === 'NotFoundError' || n === 'OverconstrainedError') camMsg('مفيش كاميرا على الجهاز ده', true);
@@ -1078,6 +1274,7 @@
   }
   function openScan() {
     if (!window.QUI || !window.QUI.modal) return;
+    var gen = acctGen; /* التقاط الجيل قبل أي انتظار (تركيب المودال/60ms) */
     window.QUI.modal({
       title: 'مسح باركود بالكاميرا',
       sub: 'وجّه الكاميرا ناحية الباركود — الصنف بيتضاف للسلة لوحده',
@@ -1089,10 +1286,11 @@
       onMount: function (h) {
         var c = h.querySelector('#qmCancel');
         if (c) c.style.display = 'none';
-        setTimeout(startCam, 60);
+        setTimeout(function () { startCam(gen); }, 60);
       }
     });
     var watch = setInterval(function () {
+      if (gen !== acctGen) { clearInterval(watch); return; } /* التبديل وقّف كاميرا A خلاص؛ ما نقفلش كاميرا B */
       if (!document.getElementById('posVid')) { clearInterval(watch); stopCam(); }
     }, 400);
   }
@@ -1148,11 +1346,49 @@
     }, true);
   }
 
+  /* ============================ تبديل الحساب ============================
+     سلة/عميل/إيصال/undo/بحث/محاولة حساب ما يظهروش ولا يتباعوا ولا
+     يتطبعوا تحت حساب تاني، ولا يتكتبوا في مخزنه. التصفير ذاكرة وعرض
+     بس: ممنوع saveCart/renderCart هنا (بيكتبوا في خزنة الحساب الجديد
+     ويمسحوا سلته المحفوظة)، وممنوع resetAttempt/persistAttempt (المحاولة
+     المحفوظة في kv معزولة بالخزنة أصلًا — كتابة فاضية هنا تمسح محاولة
+     الحساب الجديد المعلّقة؛ ذاكرة المحاولة بس اللي بتتصفّر).
+     booted=false فأول render جاي يقرأ سلة/محاولة الحساب الجديد هو. */
+  function resetAccountState() {
+    acctGen++;
+    stopCam(); /* stream/timer الحاليين يتوقفوا فورًا حتى لو الفيديو مش معروض؛ والمعلّق يبقى باطل بالجيل */
+    cart = [];
+    state.q = ''; state.cat = ''; state.method = 'كاش'; state.client = 'عميل نقدي';
+    state.paid = ''; state.last = null; state.undo = null;
+    state.busy = false; state.open = false;
+    attempt.key = ''; attempt.fp = ''; attempt.opts = null;
+    booted = false;
+    /* الشاشة القديمة لو لسه مرسومة: مسح عرض فقط بلا أي حفظ */
+    try {
+      var c = $id('posClient'); if (c) c.value = 'عميل نقدي';
+      var p = $id('posPaid'); if (p) p.value = '';
+      var q = $id('posQ'); if (q) q.value = '';
+      var x = $id('posQx'); if (x && x.classList) x.classList.remove('on');
+      ['posCust', 'posPaidRow', 'posPay'].forEach(function (id) {
+        var el = $id(id); if (el && el.style) el.style.display = '';
+      });
+      var lines = $id('posLines'); if (lines) lines.innerHTML = linesHTML();
+      var tot = $id('posTot'); if (tot) tot.innerHTML = totalsHTML();
+      var n = $id('posN'); if (n) n.textContent = '0';
+      var bar = $id('posBarTot'); if (bar) bar.textContent = money(0);
+      var barN = $id('posBarN'); if (barN) barN.textContent = '0 قطعة';
+      msg('');
+      sheet(false);
+      renderCats(); renderGrid();
+    } catch (e) {}
+  }
+  try { window.addEventListener('qarar:account', resetAccountState); } catch (e) {}
+
   /* ============================ 17) التركيب على مسار «كاشير سريع» ============================ */
   function screen() {
     try { return render(); } catch (e) {
       return '<div class="page-head"><div><h1>كاشير سريع</h1></div></div>' +
-        '<div class="panel"><div style="padding:18px;font-size:0.8125rem">تعذّر فتح الكاشير: ' + esc(e && e.message) + '</div></div>';
+        '<div class="panel"><div style="padding:18px;font-size:13px">تعذّر فتح الكاشير: ' + esc(e && e.message) + '</div></div>';
     }
   }
   function install() {
@@ -1163,8 +1399,10 @@
   }
   window.QPOS = {
     render: screen, install: install, add: add, addByCode: addByCode, pay: pay, print: printLast,
+    retryTreasury: retryTreasury,
     receipt: receiptDoc, decode: function (ctx, w, h) { return decodeCanvas(ctx, w, h); },
-    state: state, cart: function () { return cart.slice(); }, totals: totals
+    state: state, cart: function () { return cart.slice(); }, totals: totals,
+    expiryOf: expiryOf, expiryWarn: expiryWarn, catalog: catalog
   };
   install();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);

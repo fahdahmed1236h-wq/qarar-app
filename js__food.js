@@ -68,9 +68,15 @@
     if (kg <= 0) return { ok: false, msg: 'الوزن لازم يكون أكبر من صفر' };
     var pricePerKg = o.pricePerKg != null ? num(o.pricePerKg) : (it.unit === 'كيلو' ? num(it.priceRetail) : 0);
     if (!pricePerKg) return { ok: false, msg: 'الصنف مش متسعر بالكيلو — اكتب سعر الكيلو' };
+    if (window.QBatchGuard && window.QBatchGuard.guard) {
+      var bgw = window.QBatchGuard.guard({ itemId: it.id, sku: it.sku, name: it.name,
+        qty: kg, stock: num(it.stock), kind: 'sell' });
+      if (!bgw.ok) return bgw;
+    }
     var fefo = consumeFefo(it.sku, kg);
     if (!fefo.ok) return fefo;
-    window.QItems.adjust(it.id, -kg, 'بيع بالوزن', '');
+    var adjw = window.QItems.adjust(it.id, -kg, 'بيع بالوزن', '', { kind: 'sell' });
+    if (!adjw.ok) return adjw;
     var rec = { id: uid('WS'), sku: it.sku, label: window.QItems.label(it), kg: kg, pricePerKg: pricePerKg,
       total: kg * pricePerKg, lots: fefo.used, at: nowIso(), by: (window.QSec ? window.QSec.me().name : '') };
     var d = load('food.weightSales', { items: [] }); d.items = d.items || []; d.items.push(rec); save('food.weightSales', d);
@@ -93,8 +99,10 @@
     var cost = num(it.cost) * qty;
     var rec = { id: uid('WS'), sku: it.sku, label: window.QItems.label(it), qty: qty, kind: o.kind, reason: reason,
       cost: cost, day: dayKey(), at: nowIso(), by: (window.QSec ? window.QSec.me().name : ''), lot: o.lot || '' };
+    var adjWaste = window.QItems.adjust(it.id, -qty, 'هالك: ' + o.kind + ' — ' + reason, rec.id,
+      { batch: o.lot || '', kind: 'waste' });
+    if (!adjWaste.ok) return adjWaste;
     d.items.push(rec); save('food.waste', d);
-    window.QItems.adjust(it.id, -qty, 'هالك: ' + o.kind + ' — ' + reason, rec.id);
     audit('هالك ' + o.kind + ': ' + rec.label + ' ' + qty + ' (تكلفة ' + Math.round(cost) + ')', { module: 'food' });
     return { ok: true, waste: rec };
   }
@@ -121,6 +129,11 @@
       var inIt = window.QItems ? window.QItems.find(inputs[i].sku || inputs[i].barcode || inputs[i].name) : null;
       if (!inIt) return { ok: false, msg: 'خامة مش موجودة: ' + (inputs[i].sku || '') };
       if (num(inIt.stock) < num(inputs[i].qty)) return { ok: false, msg: 'الخامة «' + window.QItems.label(inIt) + '» رصيدها ' + inIt.stock + ' بس' };
+      if (window.QBatchGuard && window.QBatchGuard.guard) {
+        var bgp = window.QBatchGuard.guard({ itemId: inIt.id, sku: inIt.sku, name: inIt.name,
+          qty: num(inputs[i].qty), stock: num(inIt.stock), kind: 'consume' });
+        if (!bgp.ok) return bgp;
+      }
     }
     var costTotal = 0, usedInputs = [];
     inputs.forEach(function (x) {
@@ -189,6 +202,11 @@
         .reduce(function (a, b) { return a + num(b.qty); }, 0);
       if (liveQty < need - 0.0001) {
         if (!(allowExpired && liveQty + expQty >= need - 0.0001)) return { ok: false, msg: 'تشغيلات «' + window.QItems.label(it) + '» الصالحة ' + liveQty + ' بس (المطلوب ' + need + ')' + (expQty ? ' — فيه ' + expQty + ' منتهية محتاجة اعتماد' : '') };
+      }
+      if (window.QBatchGuard && window.QBatchGuard.guard) {
+        var bgb = window.QBatchGuard.guard({ itemId: it.id, sku: it.sku, name: it.name,
+          qty: need, stock: num(it.stock), kind: 'consume' });
+        if (!bgb.ok) return bgb;
       }
     }
     var cost = 0, usedLines = [];

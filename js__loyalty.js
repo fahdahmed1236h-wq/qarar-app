@@ -19,6 +19,14 @@
   var LAST = null;
   var TMP = null;
 
+  /* تبديل حساب: مسودة شرائح/بحث/عميل مختار/نقاط من حساب ما تتقدمش على إعدادات غيره
+     ولا تتحفظ تحته. تصفير ذاكرة بس — صفر كتابة في مخزن الحساب الجديد أثناء التصفير. */
+  try {
+    window.addEventListener('qarar:account', function () {
+      TAB = 'balances'; Q = ''; PICK = ''; PTS = ''; LAST = null; TMP = null;
+    });
+  } catch (e) {}
+
   var DEF = {
     pointPerEgp: 10,
     pointValue: 0.25,

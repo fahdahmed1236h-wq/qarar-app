@@ -45,7 +45,8 @@
     if (!num(d.seq)) d.seq = 0;
     return d;
   }
-  function save(d) { try { window.QStore.setKv(KEY, d); return true; } catch (e) { return false; } }
+  /* setKv بيرجع false عند الرفض/فشل الكتابة من غير ما يرمي — لازم يتحسب فشل */
+  function save(d) { try { return window.QStore.setKv(KEY, d) !== false; } catch (e) { return false; } }
   function runs() { return store().runs.slice(); }
   function runFor(m) { return runs().filter(function (x) { return x.month === m; })[0] || null; }
 
@@ -90,72 +91,126 @@
     return { ok: true, run: rec };
   }
 
-  /* ===== الاعتماد: مصروف واحد + خزنة واحدة + تصفير السلف + قفل ===== */
+  /* ===== الاعتماد: مصروف واحد + خزنة واحدة + تصفير السلف + قفل =====
+     قرار التاريخ (موجة 3): حركة الدرج بتتسجل بتاريخ الدفع الفعلي بس —
+     مفيش تعديل ts لحركة مسجلة ولا إعادة كتابة مخزن خزنة/مصروفات كامل
+     ولا catch صامت (التأريخ الخلفي كان بيتجاوز حارس الفترة، وحفظ المخزن
+     الكامل من نسخة قديمة ممكن يمسح حركات أحدث). شهر الاستحقاق محفوظ
+     محاسبيًا في مكانه الصح: due على المصروف = آخر يوم في شهر المسير،
+     وسبب حركة الخزنة (label + note المصروف) فيه شهر الاستحقاق وتاريخه
+     ومرجع المسير، وعلى سجل المسير dueDate + paidAt الفعلي.
+     إعادة المحاولة آمنة: مرجع المصروف ومعرّف محاولة دفع ثابت
+     (paypro-<run.no>) بيتحفظوا على المسير قبل الدفع، وQExpenses.pay
+     بنفس attemptId بيرجع duplicate بلا حركة ثانية؛ وأي فشل في أي خطوة
+     بيرجع ok:false برسالة صريحة والمسير يفضل مسودة (مش «معتمد» كذبًا)
+     والسلف ما تتصفّرش إلا بعد دفع مؤكد. */
   function approve(month) {
     month = month || MONTH || monthNow();
     var d = store(), run = null;
     d.runs.forEach(function (x) { if (x.month === month) run = x; });
     if (!run) return { ok: false, msg: 'احسب المسير الأول' };
-    if (run.status === 'معتمد') return { ok: false, msg: 'المسير معتمد بالفعل' };
+    if (run.status === 'معتمد') return { ok: false, duplicate: true, msg: 'المسير معتمد بالفعل — مفيش دفع ثانٍ' };
     var t = run.totals || totalsOf(run.rows);
     if (!(t.net > 0)) return { ok: false, msg: 'صافي المسير صفر — مفيش حاجة تتعتمد' };
+    if (!window.QExpenses || !window.QExpenses.add || !window.QExpenses.pay || !window.QExpenses.rows)
+      return { ok: false, msg: 'المصروفات مش محمّلة — الاعتماد ما اتعملش والمسير لسه مسودة' };
 
-    /* 1) مصروف واحد على نوع المصروفات الحالي */
-    var exp = { ok: false, msg: 'المصروفات مش محمّلة' }, expId = '';
+    var typeId = window.QExpenses.currentTypeId();
+    var label = 'مسير رواتب ' + monthLabel(month) + ' · ' + t.count + ' موظف';
+    var note = 'استحقاق ' + monthEnd(month) + ' · مرجع ' + run.no;
+    var attemptId = run.payAttemptId || ('paypro-' + run.no);
+
+    /* 1) مصروف واحد: إعادة استخدام مصروف نفس المرجع لو محاولة سابقة
+       سجلته (حتى لو حفظ مرجعه على المسير فشل)، بدل مصروف مكرر. */
+    var expId = run.expenseRef || '', expRow = null;
     try {
-      if (window.QExpenses && window.QExpenses.add) {
-        var typeId = window.QExpenses.currentTypeId();
-        var label = 'مسير رواتب ' + monthLabel(month) + ' · ' + t.count + ' موظف';
-        exp = window.QExpenses.add(typeId, { label: label, amount: t.net, due: monthEnd(month), note: 'مرجع ' + run.no });
-        if (exp.ok) {
-          var rows = window.QExpenses.rows(typeId) || [];
-          for (var i = rows.length - 1; i >= 0; i--) { if (rows[i].label === label && !rows[i].paid) { expId = rows[i].id; break; } }
-        }
-      }
-    } catch (e) { exp = { ok: false, msg: String(e.message || e) }; }
-    if (!exp.ok) return { ok: false, msg: exp.msg || 'مقدرتش أسجل المصروف' };
+      var rows = window.QExpenses.rows(typeId) || [];
+      var mine = rows.filter(function (r) { return String(r.note || '').indexOf('مرجع ' + run.no) > -1; });
+      if (!expId && mine.length > 1)
+        return { ok: false, msg: 'فيه ' + mine.length + ' مصروفات بنفس مرجع المسير ' + run.no + ' في «المصروفات» — راجعهم واحذف المكرر يدويًا قبل الاعتماد، مفيش دفع اتعمل' };
+      if (!expId && mine.length === 1) expId = mine[0].id;
+      expRow = rows.filter(function (r) { return r.id === expId; })[0] || null;
+    } catch (e) { return { ok: false, msg: 'مقدرتش أقرأ المصروفات: ' + String(e.message || e) + ' — الاعتماد ما اتعملش' }; }
 
-    /* 2) دفع المصروف = حركة خزنة واحدة (بنفس مسار شاشة المصروفات) */
-    var paid = { ok: false, msg: 'مفيش حركة خزنة' };
-    try { if (expId && window.QExpenses && window.QExpenses.pay) paid = window.QExpenses.pay(expId, { method: 'كاش' }); } catch (e) { paid = { ok: false, msg: String(e.message || e) }; }
-
-    /* 2ب) تاريخ الاستحقاق: المصروف وحركة الخزنة بيتسجلوا على آخر يوم في الشهر، مش يوم الاعتماد */
-    try {
-      var dueIso = monthEnd(month);
-      if (expId && window.QStore) {
-        var ex = window.QStore.kv('expenses.v1') || { items: [] };
-        (ex.items || []).forEach(function (r) { if (r.id === expId) r.paidAt = dueIso; });
-        window.QStore.setKv('expenses.v1', ex);
+    if (!expId) {
+      var exp;
+      try { exp = window.QExpenses.add(typeId, { label: label, amount: t.net, due: monthEnd(month), note: note }); }
+      catch (e) { exp = { ok: false, msg: String(e.message || e) }; }
+      if (!exp || !exp.ok) return { ok: false, msg: (exp && exp.msg) || 'مقدرتش أسجل المصروف — المسير لسه مسودة' };
+      expId = (exp.expense && exp.expense.id) || '';
+      if (!expId) {
+        try {
+          var after = window.QExpenses.rows(typeId) || [];
+          expRow = after.filter(function (r) { return String(r.note || '').indexOf('مرجع ' + run.no) > -1; })[0] || null;
+          expId = expRow ? expRow.id : '';
+        } catch (e) { expId = ''; }
       }
-      if (expId && window.QCashbox && window.QCashbox.load) {
-        var cb = window.QCashbox.load();
-        (cb.moves || []).forEach(function (m) {
-          if (m.tag === 'exp-' + expId) m.ts = dueIso + 'T12:00:00.000Z';
+      if (!expId) return { ok: false, msg: 'اتسجل مصروف الرواتب بس مقدرتش أوصل لمرجعه — راجعه في «المصروفات» بمرجع ' + run.no + ' قبل أي إعادة، عشان ما يتسجلش مرتين' };
+    }
+    if (expRow && Math.abs(num(expRow.amount) - t.net) > 0.004)
+      return { ok: false, msg: 'مصروف مرجع ' + run.no + ' مسجل بـ' + money(expRow.amount) + ' وصافي المسير ' + money(t.net) + ' — الاعتماد وقف من غير دفع، راجع المصروف في «المصروفات» الأول' };
+
+    /* تثبيت المرجع والمحاولة على المسير قبل أي فلوس تتحرك */
+    run.expenseRef = expId; run.payAttemptId = attemptId; run.dueDate = monthEnd(month);
+    if (!save(d)) return { ok: false, msg: 'مقدرتش أحفظ مرجع مصروف الرواتب على الجهاز — الدفع ما اتعملش والمسير لسه مسودة، جرّب تاني' };
+
+    /* 2) دفع المصروف = حركة خزنة واحدة بتاريخها الفعلي (مسار المصروفات) */
+    var paid;
+    try { paid = window.QExpenses.pay(expId, { method: 'كاش', attemptId: attemptId }); }
+    catch (e) { paid = { ok: false, msg: String(e.message || e) }; }
+    if (!paid || !paid.ok) {
+      /* المصروف ممكن يكون اتدفع يدويًا من شاشة المصروفات: علامة مدفوع
+         عندهم ما بتتحطش إلا بعد حركة خزنة، فده دفع حقيقي واحد — نقفل
+         عليه من غير خصم ثانٍ، بشرط المبلغ المسجل في سجل الدفع يطابق. */
+      var cur = null;
+      try { cur = (window.QExpenses.rows(typeId) || []).filter(function (r) { return r.id === expId; })[0] || null; } catch (e) { cur = null; }
+      var histPaid = cur && Array.isArray(cur.payHistory)
+        ? cur.payHistory.filter(function (h) { return h.status === 'paid'; }) : [];
+      var histAmt = histPaid.length ? num(histPaid[histPaid.length - 1].amount) : num(cur && cur.amount);
+      if (cur && cur.paid && Math.abs(histAmt - t.net) <= 0.004) {
+        paid = { ok: true, duplicate: true, tag: cur.cashTag || '', msg: 'المصروف كان مدفوعًا أصلًا — اتقفل المسير عليه من غير خصم ثانٍ' };
+      } else {
+        return { ok: false, cash: paid || { ok: false },
+          msg: 'حركة الخزنة ما اتسجلتش والمسير لسه مسودة والسلف ما اتصفّرتش: ' + ((paid && paid.msg) || 'الخزنة رفضت الحركة') + ' — صلّح السبب واعتمد تاني، إعادة المحاولة بنفس المرجع مش هتخصم مرتين' };
+      }
+    }
+
+    /* 3) تصفير السلف المخصومة — بعد دفع مؤكد بس، وفشله معلن والمسير
+       يفضل مسودة؛ إعادة الاعتماد duplicate في الخزنة وبتكمل من هنا. */
+    var needZero = (run.rows || []).some(function (r) { return r.advance > 0; });
+    if (needZero) {
+      try {
+        if (!window.QPay || !window.QPay.load || !window.QPay.save)
+          return { ok: false, cash: paid, msg: 'الرواتب اتدفعت واتسجلت في الخزنة، بس وحدة الموظفين مش محمّلة فالسلف ما اتصفّرتش والمسير لسه مسودة — اعتمد تاني بعد تحميلها، مش هيتخصم تاني' };
+        var P = window.QPay.load();
+        if (!P || typeof P !== 'object') throw new Error('بيانات مرتبات الموظفين مش مقروءة');
+        if (!P.rows || typeof P.rows !== 'object') P.rows = {};
+        (run.rows || []).forEach(function (r) {
+          if (!(r.advance > 0)) return;
+          if (!P.rows[r.empId]) P.rows[r.empId] = { mode: 'ثابت + نسبة', extra: {}, ded: {} };
+          P.rows[r.empId].ded = Object.assign({ absence: 0, late: 0, penalty: 0, advance: 0 }, P.rows[r.empId].ded || {});
+          P.rows[r.empId].ded.advance = 0;
         });
-        window.QCashbox.save(cb);
+        window.QPay.save(P);
+        /* QPay.save بيبتلع أخطاء الحفظ، فنتأكد بالقراءة من جديد */
+        var P2 = window.QPay.load(), still = (run.rows || []).some(function (r) {
+          return r.advance > 0 && P2 && P2.rows && P2.rows[r.empId] && P2.rows[r.empId].ded && num(P2.rows[r.empId].ded.advance) > 0;
+        });
+        if (still) return { ok: false, cash: paid, msg: 'الرواتب اتدفعت واتسجلت في الخزنة، بس تصفير السلف ما اتحفظش والمسير لسه مسودة — اعتمد تاني، إعادة المحاولة مش هتخصم تاني' };
+      } catch (e) {
+        return { ok: false, cash: paid, msg: 'الرواتب اتدفعت واتسجلت في الخزنة، بس تصفير السلف فشل (' + String(e.message || e) + ') والمسير لسه مسودة — اعتمد تاني، إعادة المحاولة مش هتخصم تاني' };
       }
-    } catch (e) {}
-
-    /* 3) تصفير السلف المخصومة عشان ما تتخصمش الشهر الجاي */
-    try {
-      var P = window.QPay.load(), touched = 0;
-      (run.rows || []).forEach(function (r) {
-        if (!(r.advance > 0)) return;
-        if (!P.rows[r.empId]) P.rows[r.empId] = { mode: 'ثابت + نسبة', extra: {}, ded: {} };
-        P.rows[r.empId].ded = Object.assign({ absence: 0, late: 0, penalty: 0, advance: 0 }, P.rows[r.empId].ded || {});
-        P.rows[r.empId].ded.advance = 0; touched++;
-      });
-      if (touched) window.QPay.save(P);
-    } catch (e) {}
+    }
 
     /* 4) قفل المسير */
     run.status = 'معتمد';
     run.approvedAt = new Date().toISOString();
-    run.expenseRef = expId || '';
-    run.cashRef = (paid && paid.ok) ? 'حركة خزنة' : '';
-    if (!save(d)) return { ok: false, msg: 'اتسجل المصروف بس مقدرتش أقفل المسير على الجهاز' };
+    run.paidAt = todayIso();
+    run.expenseRef = expId;
+    run.cashRef = paid.tag || 'حركة خزنة';
+    if (!save(d)) return { ok: false, cash: paid, msg: 'الرواتب اتدفعت واتسجلت في الخزنة والسلف اتصفّرت، بس قفل المسير ما اتحفظش على الجهاز — اعتمد تاني، إعادة المحاولة duplicate ومش هتخصم تاني' };
     audit('اعتماد مسير رواتب ' + monthLabel(month) + ' · ' + money(t.net), { module: 'payroll' });
-    return { ok: true, run: run, cash: paid };
+    return { ok: true, duplicate: !!paid.duplicate, run: run, cash: paid };
   }
 
   function removeDraft(month) {

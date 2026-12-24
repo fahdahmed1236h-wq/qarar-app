@@ -156,6 +156,20 @@
     if (!B.length) return { ok: false, msg: 'السلة فاضية' };
     var short = B.filter(function (l) { var it = findItem(p, l.id); return !it || it.qty < l.qty; });
     if (short.length) return { ok: false, msg: 'الكمية مش كفاية: ' + short.map(function (s) { return s.name; }).join(' · ') };
+    /* تشغيلة مقفولة QC ما تتصرفش: كل سطر هنا تشغيلة بعينها (batch على الصنف) */
+    for (var bi = 0; bi < B.length; bi++) {
+      var bit = findItem(p, B[bi].id);
+      try {
+        if (window.QBatchGuard && window.QBatchGuard.guard) {
+          var bg = window.QBatchGuard.guard({ itemId: bit.id, name: bit.name,
+            batch: bit.batch || '', matchByName: !bit.batch,
+            qty: B[bi].qty, stock: bit.qty, kind: 'dispense' });
+          if (!bg.ok) return bg;
+        }
+      } catch (eBg) {
+        return { ok: false, code: 'BATCH_GUARD_ERROR', msg: 'حارس قفل الدفعات وقع — الصرف اتوقف احتياطيًا' };
+      }
+    }
     B.forEach(function (l) {
       var it = findItem(p, l.id);
       it.qty -= l.qty; it.sold = (it.sold || 0) + l.qty;

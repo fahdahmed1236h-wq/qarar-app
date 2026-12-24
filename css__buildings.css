@@ -1,0 +1,43 @@
+/* QARAR — مباني المحل: هوية كريمي/أبيض/كحلي/كورال/خوخي/تيل.
+   حركة دلالية خفيفة transform/opacity فقط، دخول مرة واحدة، وهدوء كامل
+   مع reduced motion أو Save-Data/2G (.qb-calm). */
+.qb-card{background:#FFF8EE;border:1px solid #EAD9C2;border-radius:16px;padding:14px;margin:12px 0;box-sizing:border-box;max-width:100%}
+.qb-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.qb-head h2{margin:0;font-size:18px;color:#12233F}
+.qb-sub{color:#52637A;font-size:12.5px;flex:1}
+.qb-open{min-height:44px}
+.qb-scene{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:10px}
+.qb-b{appearance:none;background:transparent;border:2px solid transparent;border-radius:14px;
+  min-width:84px;min-height:112px;padding:6px 4px 8px;display:flex;flex-direction:column;align-items:center;gap:3px;
+  cursor:pointer;font:inherit;color:#12233F;animation:qb-in .28s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0ms)}
+.qb-b:hover{background:#FDEEE6}
+.qb-b:focus-visible{outline:3px solid #C7431F;outline-offset:2px}
+.qb-b.qb-sel{border-color:#0B5E57;background:#FFFFFF;box-shadow:0 2px 10px rgba(18,35,63,.10)}
+.qb-name{font-weight:700;font-size:13px;line-height:1.25;text-align:center;max-width:96px}
+.qb-badge{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px;background:#FDEEE6;color:#12233F;white-space:nowrap}
+.qb-badge.qb-ok{background:#E2F2EF;color:#0B5E57}
+.qb-badge.qb-warn{background:#FBF0D9;color:#8A5A00}
+.qb-badge.qb-danger{background:#FBE7DF;color:#C7431F}
+.qb-badge.qb-neutral{background:#E8EDF3;color:#12233F}
+.qb-ground{height:6px;border-radius:3px;background:linear-gradient(90deg,#EAD9C2,#FDEEE6,#EAD9C2);margin:2px 4px 8px}
+.qb-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#52637A;margin-bottom:10px}
+.qb-leg{display:inline-flex;align-items:center;gap:5px}
+.qb-leg i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.qb-inspector{background:#FFFFFF;border:1px solid #EAD9C2;border-radius:12px;padding:12px}
+.qb-inspector h3{margin:0 0 6px;font-size:16px;color:#12233F;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.qb-inspector p{margin:4px 0;color:#33415C;font-size:14px;line-height:1.6}
+.qb-cta{min-height:48px;margin-top:8px}
+.qb-empty{background:#FFFFFF;border:1px dashed #E0C9A8;border-radius:12px;padding:14px;color:#33415C}
+.qb-empty p{margin:4px 0;line-height:1.6}
+.qb-list{margin-top:10px;color:#33415C;font-size:13.5px}
+.qb-list summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700;color:#12233F}
+.qb-list ul{margin:4px 0;padding-inline-start:20px;line-height:1.9}
+@keyframes qb-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.qb-calm .qb-b{animation:none}
+@media (prefers-reduced-motion:reduce){.qb-b{animation:none}}
+@media (max-width:380px){
+  .qb-card{padding:11px}
+  .qb-b{min-width:76px;min-height:106px}
+  .qb-b svg{width:62px;height:55px}
+  .qb-name{font-size:12.5px;max-width:84px}
+}

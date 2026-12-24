@@ -1,7 +1,14 @@
 /* QARAR 2 · التحصيل والمدفوعات — وحدة مستقلة في ملف واحد
    بتقرا وتكتب: paypro.v1 (مدفوعات الوحدة) · بتقرا: invoices.v1 عن طريق QInvoices، الخزنة عن طريق QCashbox،
    وبيانات المحل والعملاء من data.v1 عن طريق QD. مفيش أي مكتبة خارجية ومفيش كتابة مباشرة على ملفات غيرها.
-   التوزيع بيتم على الفواتير بس (عن طريق QInvoices.pay). الطلبات الآجلة بتظهر في الأعمار والتذكير بس. */
+   التوزيع: فاتورة الوحدة الأصلية عن طريق QInvoices.pay، وفاتورة الكاشير
+   (src=retail) عن طريق QRetail.collect بمفتاح مشتق من الدفعة+الفاتورة —
+   QInvoices.pay بيرفض الكاشير أصلًا كحارس أخير. مسار المال: حركة خزنة
+   الدفعة نفسها (addPayment) هي التسجيل الوحيد لفلوس الدفعة؛ collect بيختم
+   الفاتورة وبيسجّل حركته بوسمها، فبنعوّض حركة collect فورًا بقيد موثق
+   (QCashbox.compensate بوسم cashTag+'-comp') عشان الدرج/المحفظة ما يزيدوش
+   مرتين — صافي التوزيع على الخزنة صفر زي مسار الفاتورة الأصلية بالظبط.
+   الطلبات الآجلة بتظهر في الأعمار والتذكير بس. */
 (function () {
   'use strict';
 
@@ -9,7 +16,16 @@
   var ROUTE = 'payments-pro';
   var TAB = 'collect';
   var DAY = '';
-  var PENDING = { receipt: '' };
+  var PENDING = { receipt: '', saveKey: '', saveSig: '' };
+
+  /* تبديل حساب: صورة إيصال معلّقة من حساب ما تتعرضش ولا تتعلق بدفعة غيره.
+     LAST_CUSTS بيتجدد عند الرسم أصلًا، وتصفيره هنا بيمنع اختيار عميل قديم
+     لو الحفظ اتضغط قبل إعادة الرسم. تصفير ذاكرة بس — صفر كتابة في مخزن الجديد. */
+  try {
+    window.addEventListener('qarar:account', function () {
+      PENDING.receipt = ''; PENDING.saveKey = ''; PENDING.saveSig = ''; TAB = 'collect'; DAY = ''; LAST_CUSTS = [];
+    });
+  } catch (e) {}
 
   /* ================= أدوات ================= */
   function num(v) { var n = Number(String(v == null ? '' : v).replace(/[^\d.-]/g, '')); return isFinite(n) ? n : 0; }
@@ -44,6 +60,19 @@
       var d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
     }
   }
+  /* يوم عمل محلي صريح من طابع UTC (QDay = توقيت الجهاز): قصّ أول 10 حروف
+     كان بيحسب 00:47 القاهرة على اليوم اللي فات UTC. تاريخ مجرد يمر كما هو. */
+  function localDay(iso) {
+    var t = String(iso || '');
+    if (!t) return '';
+    if (t.length === 10) return t;
+    try { return window.QDay.iso(t); } catch (e) {
+      var d = new Date(t);
+      return isFinite(d.getTime())
+        ? d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate())
+        : t.slice(0, 10);
+    }
+  }
   function arDate(iso) {
     if (!iso) return '—';
     try { if (window.QAr && window.QAr.date) return window.QAr.date(String(iso)); } catch (e) {}
@@ -61,6 +90,54 @@
   function guard(p, w) { try { return window.QSec ? window.QSec.guard(p, w) : { ok: true }; } catch (e) { return { ok: true }; } }
   function canMoney() { try { return !window.QSec || window.QSec.can('money'); } catch (e) { return true; } }
   function maskMoney(n) { return canMoney() ? money(n) : '•••'; }
+  /* بوابة تصدير/مشاركة: بيانات وهمية/demo أو تالفة/corrupt = قفل فعلي داخل
+     المعالج نفسه (مش disabled بس)، فالنقر القسري البرمجي أو إزالة disabled
+     ما يفتحش واتساب ولا ينسخ نص ولا يطبع. «ناقص للحكم» (canJudge) مش سبب
+     قفل: دي سجلات فعلية — من QDataGate بنقرا isDemo/isCorrupt بس.
+     المصادر: علم demo/corrupt في المستند، QTestData.active، أصناف موسومة
+     demo، أو مخزن الوحدة نفسه (paypro.v1) غير مقروء. */
+  function ownStoreCorrupt() {
+    try {
+      if (window.QStore && window.QStore.mode && window.QStore.mode !== 'local') return false;
+      var raw = window.localStorage.getItem('qarar2.kv.' + KEY);
+      if (!raw) return false;
+      var v = JSON.parse(raw);
+      return !v || typeof v !== 'object' || Array.isArray(v);
+    } catch (e) { return true; }
+  }
+  function exportGate(what) {
+    var D = null;
+    try { D = (window.QD && window.QD.load) ? window.QD.load() : null; } catch (e) { D = null; }
+    var corrupt = !!(D && D.corrupt === true);
+    var demo = !!(D && D.demo === true);
+    if (window.QDataGate && window.QDataGate.evaluate) {
+      try {
+        var g = window.QDataGate.evaluate(D || undefined);
+        if (g) { corrupt = corrupt || g.isCorrupt === true; demo = demo || g.isDemo === true; }
+      } catch (e2) {}
+    }
+    if (!demo) {
+      try { if (window.QTestData && window.QTestData.active) demo = !!window.QTestData.active(); } catch (e3) {}
+    }
+    if (!demo && D && Array.isArray(D.items))
+      demo = D.items.some(function (x) { return x && x.demo === true; });
+    if (!demo) {
+      try {
+        var made = (window.QStore && window.QStore.kv) ? window.QStore.kv('quickstart.demo') : null;
+        if (made && Array.isArray(made.items) && made.items.length) demo = true;
+      } catch (e4) {}
+    }
+    if (!corrupt) corrupt = ownStoreCorrupt();
+    if (corrupt) return { ok: false, blocked: true, gate: 'corrupt',
+      msg: 'مقفول: البيانات تالفة/غير مقروءة سليم — ' + what + ' واقف لحد ما تسترجع نسخة سليمة، عشان ما يطلعش رقم غلط لحد.' };
+    if (demo) return { ok: false, blocked: true, gate: 'demo',
+      msg: 'مقفول: دي بيانات وهمية/تجريبية — ' + what + ' واقف لحد ما تمسح التجريبي وتدخل أرقامك الحقيقية.' };
+    return null;
+  }
+  function gateAttr(what) {
+    var g = exportGate(what);
+    return g ? ' disabled title="' + esc(g.msg) + '"' : '';
+  }
   function norm(s) { return String(s == null ? '' : s).trim().replace(/\s+/g, ' ').toLowerCase(); }
   function digits(s) { return String(s == null ? '' : s).replace(/\D/g, ''); }
   function dnum(iso) {
@@ -82,7 +159,7 @@
   /* ================= الطرق وطرق الدفع ================= */
   var METHODS = [
     { k: 'كاش', t: 'كاش', acct: 'درج', need: [] },
-    { k: 'فودافون كاش', t: 'فودافون كاش', acct: 'بنك', need: ['wallet', 'ref'] },
+    { k: 'فودافون كاش', t: 'فودافون كاش', acct: 'محفظة', need: ['wallet', 'ref'] }, /* محفظة مش بنك ولا درج — نفس حساب تحصيل الكاشير للمحفظة */
     { k: 'إنستاباي', t: 'إنستاباي', acct: 'بنك', need: ['ref'] },
     { k: 'تحويل بنكي', t: 'تحويل بنكي', acct: 'بنك', need: ['bank', 'ref'] },
     { k: 'شيك', t: 'شيك', acct: 'بنك', need: ['chequeNo', 'bank'] },
@@ -114,56 +191,24 @@
   function save(d) {
     try { return window.QStore.setKv(KEY, d) !== false; } catch (e) { return false; }
   }
+  /* حركة خزنة اتسجلت وبعدين حفظ الدفعة/الحذف فشل: قيد تعويض عكسي موثق بوسم مربوط
+     (tag + '-comp') والأصلية باقية للتدقيق — صافي الخزنة يرجع زي ما كان، ولو
+     التعويض نفسه فشل الرسالة بتقول كده بالوسم للمراجعة اليدوية. */
+  function saveFailMsg(base, move) {
+    if (!move) return { ok: false, msg: base };
+    var comp = null;
+    try {
+      if (window.QCashbox && window.QCashbox.compensate)
+        comp = window.QCashbox.compensate(move.type, move.amount, move.tag, move.account, move.why);
+    } catch (e) { comp = { ok: false, msg: String(e.message || e) }; }
+    if (comp && (comp.ok || comp.duplicate)) return { ok: false, compensated: true, cashTag: move.tag,
+      msg: base + ' — حركة الخزنة اتعوّضت بقيد عكسي موثق بوسم ' + move.tag + '-comp، صافي الخزنة زي ما كان، وحاول تاني' };
+    return { ok: false, compensated: false, cashTag: move.tag,
+      msg: base + ' — تنبيه: تعويض حركة الخزنة فشل (' + ((comp && comp.msg) || 'الخزنة مش محمّلة') + ')، راجع الخزنة يدويًا: حركة «' + move.type + '» بوسم ' + move.tag + ' لسه من غير دفعة محفوظة' };
+  }
 
   /* ================= المدفوعات ================= */
-  /* دفعات الفواتير نفسها مصدرها الفواتير — مش سجل منفصل.
-     قبل كده الشاشة دي كانت بتقرا سجل خاص بيها، فصاحب المحل يشوف «محصّل الشهر ٠»
-     والفواتير والخزنة شايفين ٨٣. دلوقتي الاثنين بيتقراوا مع بعض. */
-  function localDayOf(ts) {
-    try {
-      var d = ts ? new Date(ts) : new Date();
-      if (isNaN(d.getTime())) return String(ts || '').slice(0, 10);
-      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-    } catch (e) { return String(ts || '').slice(0, 10); }
-  }
-  function invoicePayments() {
-    var out = [];
-    /* تاجات التحصيل اللي اتكتبت في السجل — دفعة الفاتورة المطابقة ليها ماتتعدّش تاني */
-    var inLedger = {};
-    try {
-      (db().payments || []).forEach(function (x) { if (x && x.invIdem) inLedger[String(x.invIdem)] = 1; });
-    } catch (e0) {}
-    try {
-      var r = window.QStore.kv('retail.invoices');
-      r = r && r.items ? r.items : (r || []);
-      (r || []).forEach(function (inv) {
-        if (!inv) return;
-        var pays = inv.payments || [];
-        pays.forEach(function (p, i) {
-          var amt = num(p && p.amount);
-          if (!(amt > 0)) return;
-          /* دفعة اتكتبت بتوزيع دفعة مسجلة في السجل: السجل هو اللي بيعدّها، مش الاتنين */
-          if (p && p.idem && String(p.idem).indexOf('PP-') === 0) return;
-          /* دفعة تحصيل اتكتبت في السجل كمان (recordCollection) — السجل هو اللي بيعدّها */
-          if (p && p.idem && inLedger['invpay-' + String(inv.id) + '-' + String(p.idem)]) return;
-          var at = inv.at || inv.date || '';
-          out.push({
-            id: 'invpay:' + (inv.id || inv.no || '') + ':' + i,
-            at: at, date: localDayOf(at),
-            amount: r2(amt), method: (p && p.method) || 'كاش',
-            customer: { name: String(inv.client || inv.customer || '').trim() || 'عميل نقدي' },
-            allocs: [{ invoiceId: inv.id, invoiceNo: inv.no, amount: r2(amt) }],
-            source: 'invoice', note: 'دفعة على فاتورة ' + (inv.no || '')
-          });
-        });
-      });
-    } catch (e) {}
-    return out;
-  }
-  function allPayments() {
-    var list = db().payments.concat(invoicePayments());
-    return list.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
-  }
+  function allPayments() { return db().payments.slice().sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); }); }
   function getPayment(id) { var a = allPayments(); for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
   function applied(p) {
     return r2((p.allocs || []).reduce(function (a, x) { return a + num(x.amount); }, 0));
@@ -203,60 +248,50 @@
     }
     if (o.wallet && digits(o.wallet).length < 8) return { ok: false, msg: 'رقم المحفظة مش مكتمل' };
     var d = db();
+    /* إعادة نفس الدفعة بنفس مفتاح عدم الازدواج = نفس القيد، لا خزنة ولا توزيع مرتين */
+    if (o.idemKey) {
+      for (var q = 0; q < d.payments.length; q++) {
+        if (d.payments[q].idemKey === o.idemKey) {
+          if (r2(d.payments[q].amount) !== amt || norm(d.payments[q].customer.name) !== norm(name))
+            return { ok: false, msg: 'مفتاح عدم الازدواج مستخدم قبل كده لدفعة مختلفة (' +
+              moneyTxt(d.payments[q].amount) + ' · ' + d.payments[q].customer.name + ') — ما اتسجلش حاجة، راجع الرقم' };
+          var dupOut = { ok: true, duplicate: true, payment: d.payments[q] };
+          if (o.autoAllocate) dupOut.alloc = autoAllocate(d.payments[q].id);
+          dupOut.payment = getPayment(d.payments[q].id) || d.payments[q];
+          return dupOut;
+        }
+      }
+    }
     var rec = {
-      id: uid('PP'), at: nowIso(), date: String(o.date || today()).slice(0, 10),
+      id: uid('PP'), at: nowIso(), date: localDay(o.date || today()), /* طابع كامل يتحول ليومه المحلي، مجرد يمر كما هو */
       method: m.k, amount: amt,
       customer: { name: name, phone: String(o.customer && o.customer.phone || o.phone || '').trim() },
       ref: String(o.ref || '').trim(), wallet: String(o.wallet || '').trim(),
       bank: String(o.bank || '').trim(), chequeNo: String(o.chequeNo || '').trim(),
       chequeDue: String(o.chequeDue || '').trim(), card4: String(o.card4 || '').trim(),
       note: String(o.note || '').trim(), receipt: String(o.receipt || ''),
-      allocs: [], cashbox: false, by: me().name || ''
+      idemKey: o.idemKey ? String(o.idemKey) : '',
+      allocs: [], cashbox: false, cashAccount: '', by: me().name || ''
     };
-    /* حركة الخزنة جزء من الدفعة: لو فشلت، الدفعة ماتتسجلش — مفيش نجاح كداب */
+    /* حركة الخزنة جزء من الدفعة: لو فشلت، الدفعة ماتتسجلش — مفيش نجاح كداب.
+       ولو الحركة مشيت وحفظ الدفعة فشل، بتتعوّض بقيد عكسي موثق (saveFailMsg). */
+    var cashMove = null;
     if (o.toCashbox) {
       if (!window.QCashbox || !window.QCashbox.addMove) return { ok: false, msg: 'الخزنة مش محمّلة — الدفعة ماتسجلتش' };
       var mv = window.QCashbox.addMove('تحصيل آجل', amt,
         'تحصيل من ' + name + ' — ' + m.t + (refOf(rec) !== '—' ? ' · ' + refOf(rec) : ''),
         { account: m.acct, tag: 'paypro-' + rec.id });
       if (!mv || !mv.ok) return { ok: false, msg: (mv && mv.msg) || 'الخزنة رفضت الحركة — الدفعة ماتسجلتش' };
-      rec.cashbox = true;
+      if (!mv.duplicate) cashMove = { type: 'تحصيل آجل', amount: amt, tag: 'paypro-' + rec.id, account: m.acct, why: 'فشل حفظ دفعة ' + name };
+      rec.cashbox = true; rec.cashAccount = m.acct;
     }
     d.payments.push(rec);
-    if (!save(d)) return { ok: false, msg: 'مقدرتش أحفظ الدفعة على الجهاز' };
+    if (!save(d)) return saveFailMsg('مقدرتش أحفظ الدفعة على الجهاز', cashMove);
     audit('دفعة ' + moneyTxt(amt) + ' · ' + m.t + ' · ' + name, { module: 'payments' });
     var out = { ok: true, payment: rec };
     if (o.autoAllocate) out.alloc = autoAllocate(rec.id);
     out.payment = getPayment(rec.id) || rec;
     return out;
-  }
-
-  /* تحصيل اتعمل من جوه فاتورة الكاشير: بيتكتب في السجل كمان عشان أي تقرير بيعدّ الدفعات يشوفه.
-     التاج واحد (invpay-<الفاتورة>-<التاج>) فالتكرار مرفوض، والمرآة مش بتتحسب مرتين في الشاشة. */
-  function recordCollection(o) {
-    o = o || {};
-    var amt = r2(num(o.amount));
-    if (!(amt > 0)) return { ok: false, msg: 'مبلغ التحصيل لازم يكون أكبر من صفر' };
-    var d = db();
-    var tag = String(o.idem || '');
-    if (tag) {
-      var dup = d.payments.filter(function (x) { return x && x.invIdem === tag; })[0];
-      if (dup) return { ok: true, duplicate: true, payment: dup };
-    }
-    var name = String(o.customer || '').trim() || 'عميل نقدي';
-    var rec = {
-      id: uid('PP'), at: String(o.at || nowIso()), date: String(o.date || today()).slice(0, 10),
-      method: methodOf(o.method).k, amount: amt,
-      customer: { name: name, phone: String(o.phone || '').trim() },
-      ref: String(o.invoiceNo || '').trim(), wallet: '', bank: '', chequeNo: '', chequeDue: '', card4: '',
-      note: 'تحصيل على فاتورة ' + (o.invoiceNo || ''), receipt: '',
-      allocs: [{ invoiceId: String(o.invoiceId || ''), invoiceNo: String(o.invoiceNo || ''), amount: amt }],
-      cashbox: o.cashbox === true, invIdem: tag, source: 'invoice', by: me().name || ''
-    };
-    d.payments.push(rec);
-    if (!save(d)) return { ok: false, msg: 'مقدرتش أحفظ الدفعة في سجل الدفعات' };
-    audit('تحصيل ' + moneyTxt(amt) + ' على فاتورة ' + (o.invoiceNo || '') + ' · ' + name, { module: 'payments' });
-    return { ok: true, payment: rec };
   }
 
   function deletePayment(id) {
@@ -265,16 +300,42 @@
     var d = db(), p = null;
     for (var i = 0; i < d.payments.length; i++) if (d.payments[i].id === id) p = d.payments[i];
     if (!p) return { ok: false, msg: 'الدفعة مش موجودة' };
-    /* سطر التحصيل مرآة لدفعة على الفاتورة — الحذف من هنا بيسيب الفاتورة مدفوعة والدرج ناقص */
-    if (p.invIdem) return { ok: false, msg: 'الدفعة دي مسجلة على الفاتورة نفسها — الغِ التحصيل من الفاتورة عشان الاتنين يتشالوا مع بعض' };
-    if (applied(p) > 0) return { ok: false, msg: 'الدفعة متوزعة على فواتير — الغِ التوزيع الأول' };
-    if (p.cashbox && window.QCashbox && window.QCashbox.addMove) {
-      var m = methodOf(p.method);
-      window.QCashbox.addMove('مصروف', num(p.amount),
-        'تصحيح: إلغاء دفعة مسجلة بالخطأ — ' + p.customer.name, { account: m.acct, tag: 'paypro-del-' + p.id });
+    /* ختم كاشير من محاولة توزيع فشل حفظها: بيتسجل alloc الأول، وإلا الحذف
+       يعكس خزنة الدفعة والفاتورة تفضل مختومة مدفوعة — فلوس بره ودين ناقص */
+    var sw = sweepRetail(p, d);
+    if (!sw.ok) return { ok: false, msg: sw.msg };
+    if (applied(p) > 0) return { ok: false, msg: hasRetailAlloc(p)
+      ? 'الدفعة متوزعة وفيها تحصيل مختوم على فاتورة كاشير — ما بتتحذفش ولا بيتلغي توزيعها من هنا، التصحيح من شاشة الكاشير (مرتجع/تسوية موثقة)'
+      : 'الدفعة متوزعة على فواتير — الغِ التوزيع الأول' };
+    var cashMove = null;
+    if (p.cashbox) {
+      if (!window.QCashbox || !window.QCashbox.addMove) return { ok: false, msg: 'الخزنة مش محمّلة — الدفعة ما اتحذفتش عشان العكس ما يضيعش' };
+      /* حساب العكس = حساب حركة الدفعة الأصلية نفسها (دفعة فودافون قديمة
+         دخلت «بنك» قبل ما تبقى «محفظة» تتعكس من البنك، مش من المحفظة) */
+      var acct = p.cashAccount || '';
+      if (!acct) {
+        try {
+          var orig = ((window.QCashbox.load && window.QCashbox.load().moves) || [])
+            .filter(function (x) { return x.tag === 'paypro-' + p.id; })[0];
+          if (orig) acct = orig.account || 'درج';
+        } catch (e) {}
+      }
+      if (!acct) acct = methodOf(p.method).acct;
+      var m = { acct: acct };
+      /* إعادة محاولة بعد تعويض سابق: وسم العكس الأصلي موجود واتعوّض، فالعكس الجديد
+         لازم وسم جديد وإلا duplicate هيعدّي الحذف والتعويض الوارد يفضل بلا مقابل */
+      var delTag = 'paypro-del-' + p.id;
+      try {
+        var existing = (window.QCashbox.load && window.QCashbox.load().moves) || [];
+        if (existing.some(function (x) { return x.tag === delTag + '-comp'; })) delTag = delTag + '-' + uid('R');
+      } catch (e) {}
+      var mv = window.QCashbox.addMove('عكس تحصيل', num(p.amount),
+        'تصحيح: إلغاء دفعة مسجلة بالخطأ — ' + p.customer.name, { account: m.acct, tag: delTag });
+      if (!mv || !mv.ok) return { ok: false, msg: (mv && mv.msg) || 'الخزنة رفضت قيد العكس — الدفعة ما اتحذفتش' };
+      if (!mv.duplicate) cashMove = { type: 'عكس تحصيل', amount: num(p.amount), tag: delTag, account: m.acct, why: 'فشل حفظ حذف دفعة ' + p.customer.name };
     }
     d.payments = d.payments.filter(function (x) { return x.id !== id; });
-    if (!save(d)) return { ok: false, msg: 'مقدرتش أحفظ الحذف' };
+    if (!save(d)) return saveFailMsg('مقدرتش أحفظ الحذف', cashMove);
     audit('حذف دفعة ' + moneyTxt(p.amount) + ' · ' + p.customer.name, { module: 'payments' });
     return { ok: true };
   }
@@ -283,28 +344,25 @@
   function openInvoices() {
     var rows = [];
     try { rows = window.QInvoices ? window.QInvoices.list({ status: 'سارية' }) : []; } catch (e) { rows = []; }
-    /* دفعات في السجل متوزعة على فاتورة والفاتورة نفسها لسه ماعرفهاش (توزيع قديم) —
-       بنخصمها هنا عشان «متأخرات العملاء» ماتقولش 128 وفواتير القايمة كلها مدفوعة. */
-    var led = [];
-    try { led = db().payments || []; } catch (e2) { led = []; }
     return rows.map(function (inv) {
       var c = window.QInvoices.calc(inv);
-      var idems = (inv.payments || []).map(function (p) { return String((p && p.idem) || ''); });
-      var extra = 0;
-      led.forEach(function (p) {
-        if (!p || p.invIdem) return;
-        (p.allocs || []).forEach(function (a) {
-          if (!a) return;
-          if (String(a.invoiceId) !== String(inv.id) && String(a.invoiceNo) !== String(inv.no)) return;
-          var mirrored = idems.some(function (t) { return t.indexOf(String(p.id)) === 0; });
-          if (!mirrored) extra += num(a.amount);
-        });
-      });
-      var dueAmt = Math.max(0, Math.round((num(c.due) - extra) * 100) / 100);
+      var dueAmt = c.due, paid = c.paid;
+      /* فاتورة كاشير: المتبقي الفعلي من QRetail.dueOf (بيخصم تخصيصات خارجية
+         ومرتجعات) مش remaining المحفوظة لوحدها — التوزيع على رقم أعلى من
+         الدين الحقيقي كان هيحصّل زيادة عن المتبقي */
+      if (inv.src === 'retail' && window.QRetail && window.QRetail.dueOf && window.QRetail.invoices) {
+        try {
+          var raw = (window.QRetail.invoices() || []).filter(function (x) {
+            return x && (String(x.id) === String(inv.ref || '') || String(x.no) === String(inv.no));
+          })[0];
+          if (raw) { dueAmt = r2(Math.max(0, num(window.QRetail.dueOf(raw)))); paid = r2(Math.max(0, c.total - dueAmt)); }
+        } catch (e) {}
+      }
       return {
         id: inv.id, no: inv.no, date: inv.date, due: inv.due || '',
+        src: inv.src || '', ref: inv.ref || '',
         customer: (inv.customer && inv.customer.name) || '', phone: (inv.customer && inv.customer.phone) || '',
-        total: c.total, paid: Math.round((num(c.paid) + extra) * 100) / 100, dueAmt: dueAmt
+        total: c.total, paid: paid, dueAmt: dueAmt
       };
     }).filter(function (x) { return x.dueAmt > 0.004; });
   }
@@ -348,64 +406,308 @@
     return { name: String(name || '').trim(), phone: '' };
   }
 
-  /* ================= التوزيع ================= */
-  function pushAlloc(p, inv, amt, d) {
-    /* التوزيع بيكتب على الفاتورة بس — الخزنة بتتكتب مرة واحدة في addPayment (الدفعة نفسها).
-       والتاج (رقم الدفعة + رقم الفاتورة) بيمنع أي كتابة تانية لنفس الدفعة. */
-    var idem = p.id + ':' + (inv.no || inv.id);
-    var res;
-    if (window.QRetail && window.QRetail.payInvoice && (inv.src === 'retail' || /^RT-/.test(String(inv.id || '')))) {
-      res = window.QRetail.payInvoice(inv.ref || inv.no, amt, { method: p.method, toCashbox: false, idem: idem });
-    } else {
-      res = window.QInvoices.pay(inv.id, amt, { method: p.method, toCashbox: false, idem: idem });
+  /* ================= التوزيع =================
+     اتساق paid/allocs عند فشل الحفظ (موجة 3): تعديل الفاتورة بيتحفظ في
+     invoices.v1 قبل ما allocs تتحفظ في paypro.v1، فلو حفظ الدفعة فشل كانت
+     الفاتورة تفضل مدفوعة والدفعة «غير مطبقة» وإعادة المحاولة تطبّق تاني.
+     الحل: snapshot لـ paid/tendered/change قبل لمس كل فاتورة، ولو حفظ
+     paypro فشل (أو فشل جزئي في إلغاء التوزيع) بنرجّع الـ snapshots بـ
+     QInvoices.restorePaid — قيد adjustment موثق، بلا حركة خزنة (فلوس الدفعة
+     في الخزنة زي ما هي، التوزيع مجرد تطبيق على فواتير). لو التراجع نفسه
+     فشل بنقول كده صراحة بـ rolledBack:false بدل ادعاء اتساق. */
+  function invSnap(invId) {
+    try {
+      var inv = window.QInvoices.get(invId);
+      if (!inv) return null;
+      var c = window.QInvoices.calc(inv);
+      return { invId: invId, no: inv.no, paid: c.paid, tendered: c.tendered, change: c.change };
+    } catch (e) { return null; }
+  }
+  function rollbackSnaps(snaps, why) {
+    var seen = {}, bad = [];
+    (snaps || []).forEach(function (s) {
+      if (seen[s.invId]) return; /* نفس الفاتورة مرتين: أول snapshot هي الأصل */
+      seen[s.invId] = true;
+      var r = null;
+      try { r = window.QInvoices.restorePaid(s.invId, s, why); }
+      catch (e) { r = { ok: false, msg: String((e && e.message) || e) }; }
+      if (!r || !r.ok) bad.push('فاتورة ' + s.no + ': ' + ((r && r.msg) || 'التراجع فشل'));
+    });
+    return bad; /* [] = التراجع كامل */
+  }
+  function allocFail(snaps, base, why) {
+    if (!snaps || !snaps.length) return { ok: false, rolledBack: true,
+      msg: base + ' — مفيش فاتورة اتعدلت، paid وallocs زي ما كانوا بالظبط' };
+    var bad = rollbackSnaps(snaps, why);
+    if (!bad.length) return { ok: false, rolledBack: true,
+      msg: base + ' — تعديل الفواتير اتراجع بقيد تسوية موثق، paid وallocs زي ما كانوا بالظبط، وحاول تاني' };
+    return { ok: false, rolledBack: false,
+      msg: base + ' — تنبيه: التراجع عن تعديل الفواتير فشل (' + bad.join('؛ ') +
+        ')، paid ممكن يكون مختلف عن allocs — راجع الفواتير يدويًا قبل أي إعادة محاولة' };
+  }
+  /* ===== فاتورة الكاشير (retail) في التوزيع =====
+     QInvoices.pay بيرفض src=retail («بتتحصّل من شاشة الكاشير») — كان التوزيع
+     يفشل بعد ما الدفعة وحركة خزنتها اتسجلوا: فلوس في الدرج ودين قائم =
+     تحصيل مزدوج مستني. دلوقتي التخصيص على كاشير بيمر بـ QRetail.collect
+     (ختم paid/remaining + قيد في payments الفاتورة) بمفتاح مشتق ثابت من
+     الدفعة+الفاتورة+ترتيب التخصيص عليها، فإعادة المحاولة duplicate بلا
+     ختم ولا حركة تانية، وتخصيص تاني مقصود من نفس الدفعة بياخد ترتيب جديد.
+     collect بيسجّل حركة خزنة للكاش/المحفظة، وفلوس الدفعة مسجلة أصلًا
+     بحركتها في addPayment (أو غير مرحّلة باختيار المستخدم) — فحركة
+     collect بتتعوّض فورًا بقيد موثق بوسم cashTag+'-comp'، وصافي الخزنة
+     من التوزيع صفر زي الفاتورة الأصلية. فودافون كاش بتتوجّه «محفظة»
+     (حساب محفظة لا درج ولا بنك) زي مسار CRM، وباقي الوسائل بتمر باسمها
+     وcollect ما بيسجلش لها خزنة فحركة الدفعة البنكية تفضل الوحيدة. */
+  function collectMethodOf(p) { return p.method === 'فودافون كاش' ? 'محفظة' : p.method === 'تحويل بنكي' ? 'تحويل' : p.method === 'بطاقة' ? 'كارت' : p.method; }
+  function retailEntry(no, idemKey) {
+    try {
+      var invs = (window.QRetail && window.QRetail.invoices) ? (window.QRetail.invoices() || []) : [];
+      for (var i = 0; i < invs.length; i++) {
+        if (!invs[i] || String(invs[i].no) !== String(no)) continue;
+        var pays = invs[i].payments || [];
+        for (var j = 0; j < pays.length; j++)
+          if (pays[j] && pays[j].idemKey === idemKey) return { inv: invs[i], entry: pays[j] };
+        return { inv: invs[i], entry: null };
+      }
+    } catch (e) {}
+    return null;
+  }
+  function cashMoves() {
+    try { return (window.QCashbox && window.QCashbox.load) ? (window.QCashbox.load().moves || []) : []; }
+    catch (e) { return []; }
+  }
+  /* تسوية خزنة تخصيص كاشير واحد: حركة collect موجودة ولسه ما اتعوّضتش =
+     تعويض موثق دلوقتي؛ معلّقة عند الكاشير (ما دخلتش) = الصافي صح أصلًا
+     لأن حركة الدفعة هي الوحيدة، وإعادة المحاولة (retryPending) بتعيد
+     إرسالها بنفس الوسم وبعدين تعوّضها عشان العلامة تتصفّر. الفشل هنا
+     عمره ما بيتلغي بصمت: warning برقم وحساب وخطوة إعادة واحدة. */
+  function settleRetailAlloc(p, alloc, retryPending) {
+    var found = retailEntry(alloc.no, alloc.idemKey);
+    if (!found || !found.entry)
+      return { state: 'missing', warning: 'فاتورة كاشير ' + alloc.no + ': قيد التحصيل بمفتاح الدفعة مش لاقيه على الفاتورة — راجعها من شاشة الكاشير قبل أي تحصيل تاني عليها' };
+    var entry = found.entry;
+    if (!entry.cashTag)
+      return { state: 'none', warning: '' }; /* وسيلة بلا حركة collect: حركة الدفعة وحدها */
+    var acct = entry.cashAccount || (entry.method === 'محفظة' || entry.method === 'فودافون كاش' ? 'محفظة'
+      : (entry.method === 'تحويل' || entry.method === 'تحويل بنكي' || entry.method === 'كارت' || entry.method === 'بطاقة' ? 'بنك' : 'درج'));
+    var acctTxt = acct === 'درج' ? 'الدرج' : acct === 'محفظة' ? 'حساب المحفظة' : 'حساب البنك';
+    function has(tag) { return cashMoves().some(function (m) { return m.tag === tag; }); }
+    if (has(entry.cashTag + '-comp')) return { state: 'settled', warning: '' };
+    if (!has(entry.cashTag) && retryPending && window.QRetail && window.QRetail.collect) {
+      try { window.QRetail.collect({ invoiceNo: alloc.no, amount: entry.amount, method: entry.method, idemKey: alloc.idemKey }); } catch (e) {}
+      if (has(entry.cashTag + '-comp')) return { state: 'settled', warning: '' };
     }
-    if (!res || !res.ok) return { ok: false, msg: (res && res.msg) || 'الفاتورة رفضت التحصيل' };
+    if (!has(entry.cashTag))
+      return { state: 'pending', warning: 'فاتورة ' + alloc.no + ' اتختمت والمتبقي نقص، وحركة خزنة التحصيل معلّقة عند الكاشير ولسه ما دخلتش ' + acctTxt +
+        ' — حركة الدفعة نفسها هي المسجلة الوحيدة فالصافي صح دلوقتي، وإعادة التوزيع على نفس الدفعة هتسوي علامة الخزنة بس من غير تحصيل تاني' };
+    if (!window.QCashbox || !window.QCashbox.compensate)
+      return { state: 'pending', warning: 'فاتورة ' + alloc.no + ' اتختمت بمبلغ ' + moneyTxt(entry.amount) + ' لكن الخزنة مش محمّلة لتعويض حركة التحصيل — ' +
+        acctTxt + ' فيه زيادة مؤقتة ' + moneyTxt(entry.amount) + ' فوق حركة الدفعة، أعد التوزيع على نفس الدفعة للتسوية وما تحصّلش من الكاشير تاني' };
+    var comp = null;
+    try {
+      comp = window.QCashbox.compensate('تحصيل آجل', entry.amount, entry.cashTag, acct,
+        'منع ازدواج خزنة: تحصيل فاتورة كاشير ' + alloc.no + ' من دفعة مدفوعات ' + p.id +
+        (p.cashbox ? ' — فلوس الدفعة مسجلة أصلًا بحركة الدفعة بوسم paypro-' + p.id
+                   : ' — الدفعة غير مرحّلة للخزنة باختيار المستخدم') +
+        '، فحركة collect بتتعوّض ويفضل الختم على الفاتورة');
+    } catch (e) { comp = { ok: false, msg: String((e && e.message) || e) }; }
+    if (comp && (comp.ok || comp.duplicate)) return { state: 'settled', warning: '' };
+    return { state: 'pending', warning: 'فاتورة ' + alloc.no + ' اتختمت بمبلغ ' + moneyTxt(entry.amount) +
+      ' لكن تعويض حركة خزنة التحصيل فشل (' + ((comp && comp.msg) || 'سبب غير معروف') + ') — ' + acctTxt +
+      ' فيه زيادة مؤقتة ' + moneyTxt(entry.amount) + ' فوق حركة الدفعة، أعد التوزيع على نفس الدفعة للتسوية وما تحصّلش من الكاشير تاني' };
+  }
+  function hasRetailAlloc(p) {
+    return (p.allocs || []).some(function (a) {
+      if (a.src === 'retail') return true;
+      try { var inv = window.QInvoices && window.QInvoices.get(a.invId); return !!(inv && inv.src === 'retail'); }
+      catch (e) { return false; }
+    });
+  }
+  /* مسح تسوية قبل أي توزيع/إلغاء/حذف: ختم كاشير من محاولة فشل حفظ
+     allocs بتاعتها بيتسجل هنا من قيد الفاتورة نفسه (المفتاح فيه معرّف
+     الدفعة)، وإلا الباقي من الدفعة يتصرف على فاتورة تانية والختم الأول
+     يبقى تطبيق مزدوج. وتخصيصات كاشير خزنتها معلّقة بتتسوى في نفس المسح.
+     فشل حفظ المسح = وقوف معلن، مفيش توزيع فوق حالة مش متسجلة. */
+  function sweepRetail(p, d) {
+    var warnings = [], recorded = 0, changed = false;
     p.allocs = p.allocs || [];
-    p.allocs.push({ invId: inv.id, no: inv.no, amount: r2(amt), at: nowIso() });
-    return { ok: true };
+    try {
+      var prefix = 'paypro:' + p.id + ':';
+      var known = {};
+      p.allocs.forEach(function (a) { if (a.idemKey) known[a.idemKey] = true; });
+      var invs = (window.QRetail && window.QRetail.invoices) ? (window.QRetail.invoices() || []) : [];
+      invs.forEach(function (inv) {
+        (inv.payments || []).forEach(function (e) {
+          if (!e || !e.idemKey || String(e.idemKey).indexOf(prefix) !== 0 || known[e.idemKey]) return;
+          known[e.idemKey] = true;
+          p.allocs.push({ invId: 'RT-' + String(inv.id || inv.no), no: inv.no, amount: r2(e.amount),
+            at: e.at || nowIso(), src: 'retail', ref: String(inv.id || ''), idemKey: e.idemKey,
+            method: e.method || '', treasury: '' });
+          recorded++; changed = true;
+        });
+      });
+    } catch (e) {}
+    p.allocs.forEach(function (a) {
+      if (a.src !== 'retail' || !a.idemKey) return;
+      if (a.treasury === 'settled' || a.treasury === 'none') return;
+      var st = settleRetailAlloc(p, a, true);
+      if (a.treasury !== st.state) { a.treasury = st.state; changed = true; }
+      if (st.warning) warnings.push(st.warning);
+    });
+    if (changed && !save(d))
+      return { ok: false, recorded: recorded, warnings: warnings,
+        msg: 'مقدرتش أحفظ تسوية توزيع الكاشير على الجهاز — وقفت قبل أي توزيع/حذف جديد عشان الباقي ما يتصرفش مرتين، وحاول تاني' };
+    return { ok: true, recorded: recorded, warnings: warnings };
+  }
+  /* فشل بعد ختم كاشير: الأصلية بتتراجع بـ snapshot، وختم الكاشير ما
+     بيتلغيش (مفيش uncollect) — بيبقى معلن برقمه، وإعادة التوزيع على نفس
+     الدفعة بتسجّل alloc بتاعه من المسح بلا ختم ولا خزنة تانية. */
+  function allocFailEx(snaps, retailStamps, base, why) {
+    if (!retailStamps || !retailStamps.length) return allocFail(snaps, base, why);
+    var bad = rollbackSnaps(snaps, why);
+    var stamped = retailStamps.map(function (a) { return 'فاتورة كاشير ' + a.no + ' بمبلغ ' + moneyTxt(a.amount); }).join('، ');
+    return { ok: false, rolledBack: false, partial: true,
+      msg: base + ' — تنبيه جزئي دقيق: ' + stamped + ' اتختمت فعلًا والمتبقي نقص، لكن alloc بتاعها ما اتحفظش' +
+        (bad.length ? '، وتراجع الفواتير الأصلية فشل كمان (' + bad.join('؛ ') + ')' : '، والفواتير الأصلية اتراجعت') +
+        ' — أعد التوزيع على نفس الدفعة: الختم هيتسجل من غير تحصيل ولا خزنة تانية، وما توزعش الباقي على فواتير تانية قبل الإعادة' };
+  }
+  function pushAlloc(p, inv, amt, snaps, retailStamps) {
+    p.allocs = p.allocs || [];
+    if (inv.src === 'retail') {
+      if (!window.QRetail || !window.QRetail.collect)
+        return { ok: false, msg: 'فاتورة كاشير ' + inv.no + ' ما اتوزعتش: وحدة الكاشير مش محمّلة — حصّلها من شاشة الكاشير، والدفعة لسه غير مطبقة عليها' };
+      var ordinal = p.allocs.filter(function (a) { return a.invId === inv.id; }).length;
+      var key = 'paypro:' + p.id + ':' + inv.id + ':' + ordinal;
+      var res = null;
+      try { res = window.QRetail.collect({ invoiceNo: inv.no, amount: amt, method: collectMethodOf(p), idemKey: key }); }
+      catch (e) { res = { ok: false, msg: String((e && e.message) || e) }; }
+      if (!res || !res.ok) return { ok: false, msg: 'فاتورة كاشير ' + inv.no + ': ' + ((res && res.msg) || 'التحصيل اترفض') + ' — مفيش ختم ولا خزنة اتسجلوا منها' };
+      var appliedR = r2(res.applied != null ? res.applied : amt);
+      var alloc = { invId: inv.id, no: inv.no, amount: appliedR, at: nowIso(), src: 'retail',
+        ref: inv.ref || '', idemKey: key, method: collectMethodOf(p), treasury: '' };
+      var st = settleRetailAlloc(p, alloc, !!res.duplicate);
+      alloc.treasury = st.state;
+      p.allocs.push(alloc);
+      if (retailStamps) retailStamps.push(alloc);
+      var warn = st.warning || '';
+      if (res.duplicate && Math.abs(appliedR - r2(amt)) > 0.004)
+        warn = (warn ? warn + '؛ ' : '') + 'فاتورة ' + inv.no + ' كانت مختومة قبل كده بمبلغ ' + moneyTxt(appliedR) + ' من نفس الدفعة، فاتسجل الختم القائم بلا تحصيل تاني';
+      if (num(res.change) > 0.004)
+        warn = (warn ? warn + '؛ ' : '') + 'فاتورة ' + inv.no + ': فكة ' + moneyTxt(res.change) + ' للعميل ما دخلتش الخزنة';
+      return { ok: true, applied: appliedR, change: r2(res.change || 0), duplicate: !!res.duplicate, warning: warn };
+    }
+    var snap = invSnap(inv.id);
+    if (!snap) return { ok: false, msg: 'فاتورة ' + inv.no + ' مش موجودة' };
+    var res2 = window.QInvoices.pay(inv.id, amt, { method: p.method });
+    if (!res2 || !res2.ok) return { ok: false, msg: (res2 && res2.msg) || 'الفاتورة رفضت التحصيل' };
+    var applied = res2.applied != null ? r2(res2.applied) : r2(amt);
+    snaps.push(snap);
+    p.allocs.push({ invId: inv.id, no: inv.no, amount: applied, at: nowIso(), src: 'invoices' });
+    return { ok: true, applied: applied, change: r2(res2.change || 0), warning: '' };
+  }
+  /* تنفيذ خطة توزيع: الأصلية الأول وبعدين الكاشير (المبالغ محسوبة قبلها
+     بترتيب الأقدم/المستخدم) — فشل أصلية أو أول كاشير قبل الختم يتراجع
+     نضيف، وختم كاشير ما بيحصلش إلا بعد ما كل اللي قبله نجح. */
+  function execPlan(p, plan, snaps, retailStamps) {
+    var ordered = plan.filter(function (x) { return x.inv.src !== 'retail'; })
+      .concat(plan.filter(function (x) { return x.inv.src === 'retail'; }));
+    var appliedSum = 0, countDone = 0, warnings = [], change = 0;
+    for (var k = 0; k < ordered.length; k++) {
+      if (restOf(p) <= 0.004 && countDone > 0) { /* ختم سابق أكبر من الخطة أكل الباقي */
+        warnings.push('باقي خطة التوزيع ما اتنفذش لأن ختمًا سابقًا من نفس الدفعة أكل الباقي كله — راجع التوزيع قبل أي دفعة تانية');
+        break;
+      }
+      var r = pushAlloc(p, ordered[k].inv, ordered[k].amount, snaps, retailStamps);
+      if (!r.ok) return { ok: false, msg: r.msg, applied: appliedSum, count: countDone, warnings: warnings, change: change };
+      appliedSum = r2(appliedSum + r.applied); countDone++;
+      change = r2(change + num(r.change));
+      if (r.warning) warnings.push(r.warning);
+    }
+    return { ok: true, applied: appliedSum, count: countDone, warnings: warnings, change: change };
   }
   function autoAllocate(id) {
     var d = db(), p = null;
     for (var i = 0; i < d.payments.length; i++) if (d.payments[i].id === id) p = d.payments[i];
     if (!p) return { ok: false, msg: 'الدفعة مش موجودة' };
+    var sw = sweepRetail(p, d);
+    if (!sw.ok) return { ok: false, msg: sw.msg };
+    var sweepNote = (sw.recorded ? 'تسجل ختم كاشير سابق كان ناقص alloc. ' : '') + sw.warnings.join('؛ ');
     var left = restOf(p);
-    if (!(left > 0.004)) return { ok: false, msg: 'الدفعة موزعة بالكامل' };
+    if (!(left > 0.004)) return { ok: false, msg: 'الدفعة موزعة بالكامل' + (sweepNote ? ' — ' + sweepNote : '') };
     var list = invoicesFor(p.customer.name, p.customer.phone);
-    if (!list.length) return { ok: false, msg: 'مفيش فواتير مفتوحة للعميل «' + p.customer.name + '» — الدفعة هتفضل غير مطبقة' };
-    var start = left, touched = 0, lastErr = '';
-    for (var j = 0; j < list.length && left > 0.004; j++) {
-      var inv = list[j];
-      if (!(inv.dueAmt > 0.004)) continue;
-      var amt = r2(Math.min(left, inv.dueAmt));
-      if (!(amt > 0)) continue;
-      var r = pushAlloc(p, inv, amt, d);
-      if (r.ok) { left = r2(left - amt); touched++; } else { lastErr = r.msg; }
+    if (!list.length) return { ok: false, change: left,
+      msg: 'مفيش فواتير مفتوحة للعميل «' + p.customer.name + '» — الدفعة هتفضل غير مطبقة' + (sweepNote ? ' — ' + sweepNote : '') };
+    /* المبالغ بترتيب الأقدم أولًا زي ما هي، والتنفيذ أصلية ثم كاشير */
+    var plan = [], planLeft = left, duesSum = 0;
+    list.forEach(function (inv) {
+      duesSum = r2(duesSum + inv.dueAmt);
+      if (planLeft <= 0.004 || !(inv.dueAmt > 0.004)) return;
+      var amt = r2(Math.min(planLeft, inv.dueAmt));
+      if (amt > 0) { plan.push({ inv: inv, amount: amt }); planLeft = r2(planLeft - amt); }
+    });
+    var snaps = [], retailStamps = [], origAllocs = (p.allocs || []).length;
+    var ex = execPlan(p, plan, snaps, retailStamps);
+    var warnings = (sweepNote ? [sweepNote] : []).concat(ex.warnings || []);
+    if (!ex.ok && !retailStamps.length && !(ex.applied > 0)) {
+      p.allocs.length = origAllocs;
+      return allocFail(snaps, ex.msg, 'تراجع توزيع تلقائي: فاتورة رفضت في النص');
     }
-    if (!touched) return { ok: false, msg: lastErr || 'مفيش فاتورة اتطبقت عليها الدفعة' };
-    if (!save(d)) return { ok: false, msg: 'مقدرتش أحفظ التوزيع' };
-    audit('توزيع ' + moneyTxt(start - left) + ' على ' + count(touched, F_INV) + ' · ' + p.customer.name, { module: 'payments' });
-    return { ok: true, applied: r2(start - left), count: touched, left: left };
+    if (!save(d)) {
+      p.allocs.length = origAllocs;
+      return allocFailEx(snaps, retailStamps, 'مقدرتش أحفظ التوزيع', 'تراجع توزيع دفعة: حفظ الدفعة فشل بعد تعديل الفاتورة');
+    }
+    var leftAfter = restOf(p);
+    var change = r2(num(ex.change) + (leftAfter > 0.004 && duesSum <= r2(left + 0.004) ? leftAfter : 0));
+    if (change > 0.004)
+      warnings.push('باقي ' + moneyTxt(change) + ' فكة/غير مطبق للعميل — ما اتوزعش على فاتورة فوق متبقيها، وفضل من الدفعة زي ما هو لحد ما يرجع للعميل أو يتطبق على فاتورة جاية');
+    audit('توزيع ' + moneyTxt(ex.applied) + ' على ' + count(ex.count, F_INV) + ' · ' + p.customer.name, { module: 'payments' });
+    if (!ex.ok) /* جزئي معلن: اللي اتختم/اتطبق اتحفظ، والباقي غير مطبق */
+      return { ok: true, partial: true, applied: ex.applied, count: ex.count, left: leftAfter, change: change,
+        warning: ex.msg + ' — اتطبق ' + moneyTxt(ex.applied) + ' وفضل ' + moneyTxt(leftAfter) + ' غير مطبق، أعد التوزيع بعد إصلاح السبب' +
+          (warnings.length ? '؛ ' + warnings.join('؛ ') : '') };
+    return { ok: true, applied: ex.applied, count: ex.count, left: leftAfter, change: change,
+      warning: warnings.join('؛ ') };
   }
   function manualAllocate(id, pairs) {
     var d = db(), p = null;
     for (var i = 0; i < d.payments.length; i++) if (d.payments[i].id === id) p = d.payments[i];
     if (!p) return { ok: false, msg: 'الدفعة مش موجودة' };
-    var left = restOf(p), done = 0, appliedSum = 0;
+    var sw = sweepRetail(p, d);
+    if (!sw.ok) return { ok: false, msg: sw.msg };
+    /* تحقق كامل قبل لمس أي فاتورة: الرفض في النص كان بيخلّي فواتير اتعدلت
+       وallocs ما اتحفظتش — نفس تباين فشل الحفظ من غير فشل حفظ. */
+    var left = restOf(p), plan = [], perInv = {}, planSum = 0;
     for (var j = 0; j < (pairs || []).length; j++) {
       var pr = pairs[j], amt = r2(num(pr.amount));
       if (!(amt > 0)) continue;
       var inv = invById(pr.invId);
       if (!inv) return { ok: false, msg: 'فاتورة مش مفتوحة أو مش موجودة' };
-      if (amt > left + 0.004) return { ok: false, msg: 'المجموع أكبر من الباقي من الدفعة (' + moneyTxt(left) + ')' };
-      if (amt > inv.dueAmt + 0.004) return { ok: false, msg: 'المبلغ أكبر من المتبقي على الفاتورة ' + inv.no };
-      var r = pushAlloc(p, inv, amt, d);
-      if (!r.ok) return { ok: false, msg: r.msg };
-      left = r2(left - amt); appliedSum = r2(appliedSum + amt); done++;
+      planSum = r2(planSum + amt);
+      if (planSum > left + 0.004) return { ok: false, msg: 'المجموع أكبر من الباقي من الدفعة (' + moneyTxt(left) + ')' };
+      perInv[inv.id] = r2((perInv[inv.id] || 0) + amt);
+      if (perInv[inv.id] > inv.dueAmt + 0.004)
+        return { ok: false, msg: 'المبلغ أكبر من المتبقي على الفاتورة ' + inv.no + ' (' + moneyTxt(inv.dueAmt) + ') — الزيادة فكة/باقي للعميل ما بتتوزعش على الفاتورة ولا بتدخل خزنة زيادة' };
+      plan.push({ inv: inv, amount: amt });
     }
-    if (!done) return { ok: false, msg: 'مفيش مبلغ اتحدد لتوزيعه' };
-    if (!save(d)) return { ok: false, msg: 'مقدرتش أحفظ التوزيع' };
-    audit('توزيع يدوي ' + moneyTxt(appliedSum) + ' · ' + p.customer.name, { module: 'payments' });
-    return { ok: true, applied: appliedSum, count: done };
+    if (!plan.length) return { ok: false, msg: 'مفيش مبلغ اتحدد لتوزيعه' };
+    var snaps = [], retailStamps = [], origAllocs = (p.allocs || []).length;
+    var ex = execPlan(p, plan, snaps, retailStamps);
+    var warnings = sw.warnings.concat(ex.warnings || []);
+    if (!ex.ok && !retailStamps.length) {
+      p.allocs.length = origAllocs;
+      return allocFail(snaps, ex.msg, 'تراجع توزيع يدوي: فاتورة رفضت في النص');
+    }
+    if (!save(d)) {
+      p.allocs.length = origAllocs;
+      return allocFailEx(snaps, retailStamps, 'مقدرتش أحفظ التوزيع', 'تراجع توزيع يدوي: حفظ الدفعة فشل بعد تعديل الفاتورة');
+    }
+    audit('توزيع يدوي ' + moneyTxt(ex.applied) + ' · ' + p.customer.name, { module: 'payments' });
+    if (!ex.ok) /* ختم كاشير حصل وبعده فشل: الجزئي اتحفظ ومعلن، مش صامت */
+      return { ok: false, partial: true, applied: ex.applied, count: ex.count, left: restOf(p),
+        msg: ex.msg + ' — تنبيه جزئي: اتطبق واتحفظ ' + moneyTxt(ex.applied) + ' فعلًا (منه ختم كاشير ما بيتلغيش من هنا)، وفضل ' +
+          moneyTxt(restOf(p)) + ' غير مطبق؛ عدّل المبالغ على الباقي وحاول تاني' + (warnings.length ? '؛ ' + warnings.join('؛ ') : '') };
+    return { ok: true, applied: ex.applied, count: ex.count, left: restOf(p), change: r2(ex.change || 0),
+      warning: warnings.join('؛ ') };
   }
   function unallocate(id) {
     var g = guard('cancel', 'إلغاء توزيع');
@@ -413,24 +715,49 @@
     var d = db(), p = null;
     for (var i = 0; i < d.payments.length; i++) if (d.payments[i].id === id) p = d.payments[i];
     if (!p) return { ok: false, msg: 'الدفعة مش موجودة' };
+    var sw = sweepRetail(p, d);
+    if (!sw.ok) return { ok: false, msg: sw.msg };
     if (!(p.allocs || []).length) return { ok: false, msg: 'مفيش توزيع يتلغي' };
-    var back = 0, bad = '';
-    (p.allocs || []).forEach(function (a) {
+    /* ختم الكاشير ما بيتلغيش من هنا (مفيش uncollect في عقد retail، وحركة
+       خزنته اتعوّضت خلاص) — وقوف كامل قبل لمس أي فاتورة، حتى الأصلية،
+       عشان ما يبقاش إلغاء نصفي صامت. التصحيح مرتجع/تسوية من الكاشير. */
+    if (hasRetailAlloc(p)) {
+      var rList = (p.allocs || []).filter(function (a) { return a.src === 'retail'; })
+        .map(function (a) { return a.no + ' (' + moneyTxt(a.amount) + ')'; }).join('، ');
+      return { ok: false, retailBlocked: true,
+        msg: 'التوزيع فيه تحصيل مختوم على فاتورة كاشير' + (rList ? ' ' + rList : '') +
+          ' — إلغاء التوزيع من شاشة المدفوعات مش متاح له، ومفيش حاجة اتعدلت. التصحيح من شاشة الكاشير بمرتجع أو تسوية موثقة، وبعدها راجع الدفعة هنا' };
+    }
+    /* كل فاتورة بتنقص paid/tendered بقدر التوزيع بقيد adjustment وبلا خزنة
+       (restorePaid) — update القديم كان ممكن يعكس تحصيل خزنة سابق ويمسح
+       tendered/change. أي فشل في النص أو في حفظ paypro = تراجع الكل وallocs
+       تفضل زي ما هي، فإعادة المحاولة ما تنقصش paid مرتين. */
+    var snaps = [], back = 0, bad = '';
+    var allocs = (p.allocs || []).slice();
+    for (var j = 0; j < allocs.length; j++) {
+      var a = allocs[j], snap = invSnap(a.invId);
+      if (!snap) { bad = 'فاتورة ' + a.no + ' مش موجودة'; break; }
+      var target = Math.max(0, r2(snap.paid - num(a.amount)));
+      var delta = r2(target - snap.paid);
+      var r = null;
       try {
-        var inv = window.QInvoices.get(a.invId);
-        if (!inv) { bad = 'فاتورة ' + a.no + ' مش موجودة'; return; }
-        var c = window.QInvoices.calc(inv);
-        var newPaid = r2(c.paid - num(a.amount));
-        var r = window.QInvoices.update(a.invId, { paid: Math.max(0, newPaid) });
-        if (!r || !r.ok) { bad = (r && r.msg) || 'تعديل الفاتورة فشل'; return; }
-        back = r2(back + num(a.amount));
-      } catch (e) { bad = String(e.message || e); }
-    });
-    if (!back) return { ok: false, msg: bad || 'مقدرتش أرجّع التوزيع' };
+        r = window.QInvoices.restorePaid(a.invId,
+          { paid: target, tendered: Math.max(0, r2(snap.tendered + delta)), change: snap.change },
+          'إلغاء توزيع دفعة');
+      } catch (e) { r = { ok: false, msg: String((e && e.message) || e) }; }
+      if (!r || !r.ok) { bad = (r && r.msg) || 'تعديل الفاتورة فشل'; break; }
+      snaps.push(snap);
+      back = r2(back - delta);
+    }
+    if (bad) return allocFail(snaps, bad, 'تراجع إلغاء توزيع: فشل في النص والتوزيع لسه قائم');
+    var oldAllocs = p.allocs;
     p.allocs = [];
-    if (!save(d)) return { ok: false, msg: 'مقدرتش أحفظ' };
+    if (!save(d)) {
+      p.allocs = oldAllocs;
+      return allocFail(snaps, 'مقدرتش أحفظ إلغاء التوزيع', 'تراجع إلغاء توزيع: حفظ الدفعة فشل بعد تعديل الفاتورة');
+    }
     audit('إلغاء توزيع ' + moneyTxt(back) + ' · ' + p.customer.name, { module: 'payments' });
-    return { ok: true, back: back, msg: bad };
+    return { ok: true, back: back, msg: '' };
   }
 
   /* ================= أعمار الديون ================= */
@@ -446,7 +773,7 @@
   }
   function aging() {
     var invs = openInvoices().map(function (x) {
-      var base = x.due || x.date;
+      var base = localDay(x.due || x.date);
       var age = Math.max(0, daysSince(base));
       return { kind: 'فاتورة', id: x.id, no: x.no, customer: x.customer, phone: x.phone, amount: x.dueAmt,
         base: base, age: age, overdue: age > 0, bucket: bucketOf(age) };
@@ -455,7 +782,7 @@
     try {
       ((window.QD && window.QD.load && window.QD.load() || {}).orders || []).forEach(function (o) {
         if (!o || o.status === 'مدفوع') return;
-        var base = String(o.due || o.date || '').slice(0, 10);
+        var base = localDay(o.due || o.date || '');
         var age = Math.max(0, daysSince(base));
         orders.push({ kind: 'طلب', id: o.id, no: o.id, customer: o.customer || '', phone: '', amount: num(o.total),
           base: base, age: age, overdue: age > 0, bucket: bucketOf(age) });
@@ -498,6 +825,7 @@
   }
   function template() { return String(db().settings.template || DEF_TMPL); }
   function reminderText(cust) {
+    if (exportGate('تذكير الواتساب')) return ''; /* نص بمبلغ وهمي/تالف ما يتولّدش أصلًا */
     var a = aging(), row = null;
     for (var i = 0; i < a.rows.length; i++) if (a.rows[i].key === cust.key || norm(a.rows[i].name) === norm(cust.name)) row = a.rows[i];
     if (!row) return '';
@@ -529,6 +857,7 @@
     return base + '?text=' + encodeURIComponent(text);
   }
   function copyText(t) {
+    if (exportGate('نسخ نص التذكير')) return false;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t); return true; }
     } catch (e) {}
@@ -544,8 +873,10 @@
   }
 
   /* ================= يومية الكاش ================= */
-  var IN_TYPES = ['مبيعات كاش', 'تحصيل آجل', 'رصيد افتتاحي', 'تحويل وارد', 'إيداع مالك'];
-  var OUT_TYPES = ['مصروف', 'مصروف ثابت', 'سحب مالك', 'تحويل صادر'];
+  /* نفس تصنيف js__cashbox.js بالظبط: داخل/خارج صريحين (المرتجعات والتعويضات بره/جوه
+     بالقائمة) — نوع مش مصنّف = صفر في اليومية، مش خارج بالافتراض */
+  var IN_TYPES = ['مبيعات كاش', 'مبيعات بنكية', 'محفظة', 'تحصيل آجل', 'رصيد افتتاحي', 'تحويل وارد', 'إيداع مالك', 'مبيعات', 'تعويض فشل حفظ (وارد)', 'عكس مصروف']; /* 'مبيعات' نوع تحصيل قديم قبل موجة 3 · 'عكس مصروف' فك دفع مصروف = وارد موجب في الدرج/البنك زي الخزنة بالظبط، وغيابه كان بيصفّره في اليومية */
+  var OUT_TYPES = ['مصروف', 'مصروف ثابت', 'سحب مالك', 'تحويل صادر', 'عكس تحصيل', 'مرتجع نقدي', 'مرتجع محفظة', 'تعويض فشل حفظ (صادر)'];
   function cashboxDoc() {
     try { return window.QCashbox && window.QCashbox.load ? window.QCashbox.load() : { moves: [], shifts: [] }; }
     catch (e) { return { moves: [], shifts: [] }; }
@@ -553,29 +884,30 @@
   function cashDay(day) {
     day = day || today();
     var p = cashboxDoc();
-    var moves = (p.moves || []).filter(function (m) { return String(m.ts || '').slice(0, 10) === day && (m.account || 'درج') === 'درج'; })
+    var moves = (p.moves || []).filter(function (m) { return localDay(m.ts) === day && (m.account || 'درج') === 'درج'; })
       .sort(function (a, b) { return String(a.ts).localeCompare(String(b.ts)); });
-    var before = (p.moves || []).filter(function (m) { return String(m.ts || '').slice(0, 10) < day && (m.account || 'درج') === 'درج'; });
+    var before = (p.moves || []).filter(function (m) { return localDay(m.ts) < day && (m.account || 'درج') === 'درج'; });
     function signed(list) {
       return r2(list.reduce(function (a, m) {
-        return a + (IN_TYPES.indexOf(m.type) > -1 ? num(m.amount) : -num(m.amount));
+        return a + (IN_TYPES.indexOf(m.type) > -1 ? num(m.amount)
+          : (OUT_TYPES.indexOf(m.type) > -1 ? -num(m.amount) : 0));
       }, 0));
     }
     var opening = signed(before);
     var inSum = 0, outSum = 0, byType = {};
     moves.forEach(function (m) {
-      var v = num(m.amount), isIn = IN_TYPES.indexOf(m.type) > -1;
-      if (isIn) inSum = r2(inSum + v); else outSum = r2(outSum + v);
+      var v = num(m.amount), isIn = IN_TYPES.indexOf(m.type) > -1, isOut = OUT_TYPES.indexOf(m.type) > -1;
+      if (isIn) inSum = r2(inSum + v); else if (isOut) outSum = r2(outSum + v);
       var bt = byType[m.type] || (byType[m.type] = { type: m.type, in: 0, out: 0, count: 0 });
       bt.count++;
-      if (isIn) bt.in = r2(bt.in + v); else bt.out = r2(bt.out + v);
+      if (isIn) bt.in = r2(bt.in + v); else if (isOut) bt.out = r2(bt.out + v);
     });
     var expected = r2(opening + inSum - outSum);
     var d = db();
     var counted = d.counts[day] || null;
     var diff = counted ? r2(num(counted.amount) - expected) : null;
     /* تحصيلات الوحدة النهاردة */
-    var pays = d.payments.filter(function (x) { return String(x.date) === day; });
+    var pays = d.payments.filter(function (x) { return localDay(x.date || x.at) === day; });
     var byMethod = {};
     pays.forEach(function (x) {
       var b = byMethod[x.method] || (byMethod[x.method] = { method: x.method, amount: 0, count: 0, posted: 0, unposted: 0 });
@@ -583,7 +915,7 @@
       if (x.cashbox) b.posted = r2(b.posted + num(x.amount)); else b.unposted = r2(b.unposted + num(x.amount));
     });
     var unposted = r2(pays.filter(function (x) { return !x.cashbox; }).reduce(function (a, x) { return a + num(x.amount); }, 0));
-    var shifts = (p.shifts || []).filter(function (s) { return String(s.opened || '').slice(0, 10) === day; });
+    var shifts = (p.shifts || []).filter(function (s) { return localDay(s.opened) === day; });
     var history = Object.keys(d.counts).sort().reverse().slice(0, 7).map(function (k) {
       var c = d.counts[k];
       return { day: k, amount: num(c.amount), at: c.at, by: c.by || '',
@@ -615,11 +947,11 @@
       '.pp-kpis.three{grid-template-columns:repeat(3,minmax(0,1fr))}' +
       '@media (max-width:1180px){.pp-kpis,.pp-kpis.four,.pp-kpis.three{grid-template-columns:repeat(3,minmax(0,1fr))}}' +
       '@media (max-width:820px){.pp-kpis,.pp-kpis.four,.pp-kpis.three{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}' +
-      '@media (max-width:820px){.pp-kpis .kpi{padding:11px 12px}.pp-kpis .kpi .v{font-size:1.375rem}.pp-kpis .kpi .d{font-size:0.71875rem}}' +
+      '@media (max-width:820px){.pp-kpis .kpi{padding:11px 12px}.pp-kpis .kpi .v{font-size:22px}.pp-kpis .kpi .d{font-size:11.5px}}' +
       '.pp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}' +
       '.pp-form{padding:14px}' +
       '.pp-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}' +
-      '.pp-chk{display:flex;gap:8px;align-items:center;font-size:0.78125rem;color:var(--muted);cursor:pointer;padding:6px 0}' +
+      '.pp-chk{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);cursor:pointer;padding:6px 0}' +
       '.pp-chk input{width:18px;height:18px;accent-color:#FFC700}' +
       '.pp-tbl{width:100%;border-collapse:collapse}' +
       '.pp-acts{display:flex;gap:6px;flex-wrap:wrap}' +
@@ -627,7 +959,7 @@
       '.pp-big{width:100%;max-height:70vh;object-fit:contain;border-radius:14px;background:#0B1020;display:block}' +
       '.pp-mono{font-variant-numeric:tabular-nums}' +
       '.pp-cell{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:right}' +
-      '.pp-cell>span{font-size:0.71875rem;color:var(--dim);line-height:1.7}' +
+      '.pp-cell>span{font-size:11.5px;color:var(--dim);line-height:1.7}' +
       '.pp-empty-cell{text-align:center;color:var(--dim);padding:18px 10px}' +
       '.pp-bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}' +
       '.pp-b{height:8px;border-radius:6px;background:#1A2432;overflow:hidden;min-width:80px}' +
@@ -643,7 +975,7 @@
         '.pp-tbl tbody tr{display:block;border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin:0 0 10px;background:var(--panel2)}' +
         '.pp-tbl tbody tr:hover td{background:transparent}' +
         '.pp-tbl tbody td{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border:0;padding:4px 0;white-space:normal;text-align:right;min-height:0}' +
-        '.pp-tbl tbody td::before{content:attr(data-l);color:var(--dim);font-size:0.75rem;font-weight:700;flex:0 0 auto}' +
+        '.pp-tbl tbody td::before{content:attr(data-l);color:var(--dim);font-size:12px;font-weight:700;flex:0 0 auto}' +
         '.pp-tbl tbody td:not([data-l])::before{content:none}' +
         '.pp-tbl tbody td.pp-acts{justify-content:flex-start;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}' +
         '.pp-tbl tbody tr.pp-empty-tr{background:transparent;border:0;padding:0;margin:0}' +
@@ -663,7 +995,7 @@
   function kpiStrip() {
     var t = totals(), a = aging();
     return '<div class="pp-kpis">' +
-      kpi('محصّل الشهر', maskMoney(t.month), 'دفعات مسجلة في ' + monthName(today().slice(0, 7)), 'green') +
+      kpi('محصّل الشهر', maskMoney(t.month), monthName(today().slice(0, 7)) + ' · كل الوسائل: كاش=درج، تحويل/كارت=بنك، محفظة لوحدها. رصيد العميل تسوية مرتجع، مش تحصيل جديد', 'green') +
       kpi('دفعات غير مطبقة', maskMoney(t.unapplied), t.unappliedCount ? count(t.unappliedCount, F_PAY) + ' محتاجة مطابقة' : 'كله مطبّق', t.unappliedCount ? 'red' : 'green') +
       kpi('متأخرات العملاء', maskMoney(a.total.inv), a.total.count ? count(a.total.count, F_INV) + ' مفتوحة' : 'مفيش فواتير مفتوحة', a.total.inv > 0 ? 'gold' : 'green') +
       kpi('أقدم من 90 يوم', maskMoney(a.total.b4), a.total.b4 > 0 ? 'محتاج متابعة فورية' : 'مفيش ديون قديمة', a.total.b4 > 0 ? 'red' : 'green') +
@@ -682,17 +1014,168 @@
       return '<button class="btn' + (x.k === TAB ? ' primary' : '') + '" data-pp="tab" data-k="' + x.k + '">' + esc(x.t) + '</button>';
     }).join('') + '</div>';
   }
+  /* «محصّل الشهر» مصدر حقيقة واحد مشتق (بلاغ 83: 3 فواتير كاش 27+27+29
+     في invoice.payments والخزنة 83، والشاشة 0 لأنها كانت بتقرا دفتر
+     paypro بس). الاشتقاق قراءة فقط — صفر كتابة/ترحيل، فإعادة التحميل
+     والحفظ والمزامنة المحلية ما يضاعفوش، والبيانات القديمة بتتحسب كما هي:
+       محصّل الشهر = دفعات paypro المنفصلة (بشهر تاريخ الدفعة)
+                   + دفعات الفواتير نفسها (بيع كاش/جزئي/تحصيل مباشر،
+                     بشهر يومها المحلي، والباقي change مش داخل أصلًا
+                     لأن amount هو المطبق)
+                   − نسخة التخصيص: توزيع دفعة paypro بيكتب قيدًا على
+                     الفاتورة بنفس المبلغ، فالقيد ده بيتلغي من الجمع
+                     ويفضل أصل الدفعة مرة واحدة. كاشير: القيد موسوم
+                     idemKey يبدأ paypro: فيتلغي يقينًا وبيستهلك تخصيصه.
+                     فاتورة أصلية: قيد QInvoices.pay بلا علامة، فبيتطابق
+                     مع تخصيص غير مستهلك لنفس الفاتورة+المبلغ+الشهر
+                     (قيد مباشر بنفس المبلغ بيبدّل مكانه بس، المجموع
+                     والشهر ثابتين). إلغاء التوزيع بيكتب adjustment
+                     سالبًا على الفاتورة ويمسح التخصيص، فالصافي يفضل
+                     مبلغ الدفعة مرة واحدة برضه.
+     مستثنى غير النقدي: مرتجع «تخفيض متبقي آجل» (تخفيض دين مش تحصيل)،
+     ووسيلتا «آجل»/«استبدال»، وفواتير ملغية. مرتجع نقدي/بنفس الوسيلة
+     بيقلل paid بلا قيد سالب، فبيتخصم paidOut من returnAdjustments بشهره.
+     adjustment موقّع بيتحسب بإشارته (تعديل مدفوع/تراجع). تكرار مخزن:
+     دفعة بمعرف/idemKey وقيد فاتورة بمعرف وفاتورة بمعرف — مرة واحدة.
+     فواتير الكاشير بتتقرا خام من QRetail (الدمج في QInvoices بيضيّع
+     kind/idemKey)، ولو مش محمّلة بنرجع لصفوف الدمج. عزل الحسابات:
+     كل المصادر من مخزن الحساب الحالي (QStore/QInvoices/QRetail). */
   function totals() {
-    var m = today().slice(0, 7);
-    var month = 0, unapplied = 0, unappliedCount = 0, count = 0;
-    allPayments().forEach(function (p) {
+    var d = db(), m = today().slice(0, 7);
+    var monthLedger = 0, monthInvoices = 0, unapplied = 0, unappliedCount = 0, count = 0;
+    var allocPool = [], seenPay = {};
+    (d.payments || []).forEach(function (p) {
+      if (!p) return;
+      var pk = p.id ? 'id:' + p.id : (p.idemKey ? 'idem:' + p.idemKey : '');
+      if (pk && seenPay[pk]) return;
+      if (pk) seenPay[pk] = 1;
       count++;
-      var pd = p.date || localDayOf(p.at);
-      if (String(pd).slice(0, 7) === m) month = r2(month + num(p.amount));
+      if (localDay(p.date || p.at).slice(0, 7) === m) monthLedger = r2(monthLedger + num(p.amount));
       var r = restOf(p);
       if (r > 0.004) { unapplied = r2(unapplied + r); unappliedCount++; }
+      (p.allocs || []).forEach(function (a) {
+        if (a && num(a.amount) > 0) allocPool.push({
+          invId: String(a.invId || '').replace(/^RT-/, ''), no: String(a.no || ''),
+          amount: r2(num(a.amount)), idemKey: String(a.idemKey || ''),
+          month: localDay(a.at || p.date || p.at).slice(0, 7), used: false });
+      });
     });
-    return { count: count, month: month, unapplied: unapplied, unappliedCount: unappliedCount };
+    var seenInv = {}, seenEntry = {};
+    function addEntry(invKey, no, e, fallbackDay) {
+      if (!e || e.kind === 'مرتجع') return;
+      if (e.method === 'آجل' || e.method === 'استبدال' || e.method === 'تخفيض متبقي آجل' || e.method === 'رصيد عميل') return; /* رصيد العميل تسوية من مرتجع سابق، مش تحصيل جديد */
+      var amt = r2(num(e.amount));
+      if (!amt || (amt < 0 && e.kind !== 'adjustment')) return;
+      if (e.id) {
+        var ek = invKey + '|' + e.id;
+        if (seenEntry[ek]) return;
+        seenEntry[ek] = 1;
+      }
+      var em = localDay(e.at || fallbackDay).slice(0, 7), i, a;
+      if (e.idemKey && String(e.idemKey).indexOf('paypro:') === 0) {
+        for (i = 0; i < allocPool.length; i++)
+          if (!allocPool[i].used && allocPool[i].idemKey === String(e.idemKey)) { allocPool[i].used = true; break; }
+        return; /* نسخة تخصيص كاشير — أصلها في دفتر paypro */
+      }
+      if (amt > 0 && e.kind !== 'adjustment') {
+        for (i = 0; i < allocPool.length; i++) {
+          a = allocPool[i];
+          if (a.used || a.idemKey || a.month !== em || Math.abs(a.amount - amt) > 0.004) continue;
+          if (a.invId === invKey || (a.no && a.no === String(no || ''))) { a.used = true; return; }
+        }
+      }
+      if (em === m) monthInvoices = r2(monthInvoices + amt);
+    }
+    function addInvoice(inv, rawRetail) {
+      if (!inv || inv.status === 'ملغية') return;
+      var key = String(inv.id || inv.no || '').replace(/^RT-/, '');
+      var sk = (rawRetail ? 'r:' : 'q:') + key;
+      if (key && seenInv[sk]) return;
+      if (key) seenInv[sk] = 1;
+      (inv.payments || []).forEach(function (e) { addEntry(key, inv.no, e, inv.date || inv.at); });
+      (inv.returnAdjustments || []).forEach(function (ra) {
+        if (!ra || !(num(ra.paidOut) > 0)) return;
+        var rk = 'ra:' + key + '|' + String(ra.cn || '');
+        if (ra.cn && seenEntry[rk]) return;
+        if (ra.cn) seenEntry[rk] = 1;
+        if (localDay(ra.at).slice(0, 7) === m) monthInvoices = r2(monthInvoices - num(ra.paidOut));
+      });
+    }
+    var rows = [];
+    try { rows = window.QInvoices ? window.QInvoices.list({}) : []; } catch (e) { rows = []; }
+    var retailRaw = null;
+    try { if (window.QRetail && window.QRetail.invoices) retailRaw = window.QRetail.invoices(); } catch (e2) {}
+    (rows || []).forEach(function (inv) { if (inv && inv.src !== 'retail') addInvoice(inv, false); });
+    var retailRows = Array.isArray(retailRaw) ? retailRaw
+      : (rows || []).filter(function (x) { return x && x.src === 'retail'; });
+    retailRows.forEach(function (inv) { addInvoice(inv, true); });
+    return { count: count, month: r2(monthLedger + monthInvoices),
+      monthLedger: monthLedger, monthInvoices: monthInvoices,
+      unapplied: unapplied, unappliedCount: unappliedCount };
+  }
+
+  /* مصالحة تاريخية قراءة فقط: الدفعات المكررة بمعرفات مختلفة (بلاغ a10:
+     32+32 و44 ثانية) ما تتحذفش ولا تتعكس صامتًا — ممكن تكون دفعتين
+     مشروعتين بنفس المبلغ. بنعلّم المؤكد (مدفوع فاتورة فوق إجماليها)
+     والمشتبه (نفس العميل/المبلغ/الوسيلة في 15 دقيقة وتوزيع متداخل أو
+     واحدة معلقة) لمراجعة بشرية وقيد عكس موثق عند التأكد. */
+  function reconcile() {
+    var definite = [], suspects = [], seenPair = {};
+    function scanInvoice(inv) {
+      if (!inv || inv.status === 'ملغية') return;
+      var total = num(inv.total);
+      if (!(total > 0)) {
+        try { total = num(window.QInvoices.calc(inv).total); } catch (e) {}
+      }
+      var paidSum = (inv.payments || []).reduce(function (a, e) {
+        if (!e || e.kind === 'مرتجع' || e.method === 'آجل' || e.method === 'استبدال' ||
+            e.method === 'تخفيض متبقي آجل') return a;
+        return a + num(e.amount);
+      }, 0);
+      var excess = r2(paidSum - total);
+      if (total > 0 && excess > 0.01)
+        definite.push({ kind: 'invoice-overpaid', invoiceNo: inv.no || '', amount: excess,
+          msg: 'فاتورة ' + (inv.no || '') + ': مجموع قيود الدفع فوق إجماليها بـ' + moneyTxt(excess) });
+    }
+    try { (window.QRetail && window.QRetail.invoices ? window.QRetail.invoices() : []).forEach(scanInvoice); } catch (e) {}
+    try { (window.QInvoices ? window.QInvoices.list({}) : []).forEach(function (inv) {
+      if (inv && inv.src !== 'retail') scanInvoice(inv);
+    }); } catch (e2) {}
+    var pays = allPayments().slice(0, 300);
+    for (var i = 0; i < pays.length && suspects.length < 20; i++) {
+      for (var j = i + 1; j < pays.length && suspects.length < 20; j++) {
+        var a = pays[i], b = pays[j];
+        if (!a || !b || a.id === b.id) continue;
+        if (a.idemKey && a.idemKey === b.idemKey) continue;
+        if (norm(a.customer && a.customer.name) !== norm(b.customer && b.customer.name)) continue;
+        if (Math.abs(num(a.amount) - num(b.amount)) > 0.004 || a.method !== b.method) continue;
+        var dt = Math.abs(Date.parse(a.at || a.date) - Date.parse(b.at || b.date));
+        if (!isFinite(dt) || dt > 15 * 60 * 1000) continue;
+        var aInv = (a.allocs || []).map(function (x) { return x.no || x.invId; });
+        var overlap = (b.allocs || []).some(function (x) { return aInv.indexOf(x.no || x.invId) > -1; });
+        var onePending = (restOf(a) > 0.004) !== (restOf(b) > 0.004);
+        if (!overlap && !onePending && aInv.length && (b.allocs || []).length) continue;
+        var pk = [a.id, b.id].sort().join('|');
+        if (seenPair[pk]) continue;
+        seenPair[pk] = 1;
+        suspects.push({ kind: 'payment-pair', amount: r2(a.amount), customer: a.customer.name,
+          paymentIds: [a.id, b.id], invoices: aInv.concat((b.allocs || []).map(function (x) { return x.no || x.invId; })),
+          msg: 'دفعتان ' + moneyTxt(a.amount) + ' لنفس العميل «' + a.customer.name + '» بنفس الوسيلة في أقل من 15 دقيقة' +
+            (overlap ? ' ومتوزعتان على فاتورة مشتركة' : onePending ? ' وواحدة منهما غير مطبقة' : '') });
+      }
+    }
+    return { definite: definite, suspects: suspects,
+      count: definite.length + suspects.length,
+      note: 'قراءة فقط: لم يُحذف أو يُعكس شيء تلقائيًا؛ التأكد ثم العكس بقيد موثق من مسار حذف/إلغاء الدفعة المكررة.' };
+  }
+  function reconcileNote() {
+    var r;
+    try { r = reconcile(); } catch (e) { return ''; }
+    if (!r.count) return '';
+    var first = (r.definite[0] || r.suspects[0] || {}).msg || '';
+    return '<div class="qm-note bad" role="alert" style="margin-bottom:12px"><b>تنبيه مصالحة:</b> ' +
+      esc(count(r.count, ['حالة', 'حالتين', 'حالات', 'حالة'])) + ' تحتاج مراجعة قبل تحصيل جديد على نفس العميل/الفاتورة. ' +
+      esc(first) + '. لم يُحذف أو يُعكس شيء تلقائيًا — لو ثبت التكرار، العكس بقيد موثق من حذف/إلغاء الدفعة المكررة.</div>';
   }
 
   /* ================= تبويب: تسجيل دفعة ================= */
@@ -737,7 +1220,7 @@
       '<div id="ppReceiptPrev" style="margin-top:8px"></div>' +
       '<div class="pp-row" style="margin-top:6px">' +
         '<label class="pp-chk"><input type="checkbox" id="ppAuto" checked> وزّع المبلغ على أقدم الفواتير تلقائيًا</label>' +
-        '<label class="pp-chk"><input type="checkbox" id="ppPost" checked> سجّل الحركة في الخزنة</label>' +
+        '<label class="pp-chk"><input type="checkbox" id="ppPost" checked> سجّل الحركة في الخزنة (كاش=درج، تحويل/كارت=بنك) — شيل العلامة بس لو الفلوس بره الخزنة فعلًا</label>' +
       '</div>' +
       '<div class="pp-bar" style="margin-top:12px"><button class="btn primary" data-pp="save">سجّل الدفعة</button>' +
         '<button class="btn ghost" data-pp="reset">مسح الحقول</button></div>';
@@ -809,6 +1292,7 @@
   /* ================= تبويب: أعمار الديون ================= */
   function agingTab() {
     var a = aging(), d = db();
+    var remindAttr = gateAttr('تذكير الواتساب');
     var buckets = '<div class="pp-kpis four">' +
       BUCKETS.map(function (b, i) {
         var tones = ['green', 'gold', 'orange', 'red'];
@@ -832,7 +1316,7 @@
         '<td data-l="أقدم دين">' + dec(c.oldest) + ' يوم</td>' +
         '<td data-l="آخر تذكير">' + esc(last) + '</td>' +
         '<td class="pp-acts" data-l="">' +
-          '<button class="btn sm primary" data-pp="remind" data-key="' + esc(c.key) + '">تذكير واتساب</button>' +
+          '<button class="btn sm primary" data-pp="remind" data-key="' + esc(c.key) + '"' + remindAttr + '>تذكير واتساب</button>' +
         '</td></tr>';
     }).join('');
     var body = a.rows.length ? rows :
@@ -862,23 +1346,23 @@
         '<div class="pp-bar" style="margin:0">' +
           '<button class="btn primary" data-pp="day">اعرض اليوم</button>' +
           '<button class="btn" data-pp="count">سجّل عدّ الدرج</button>' +
-          '<button class="btn ghost" data-pp="print">طباعة</button>' +
+          '<button class="btn ghost" data-pp="print"' + gateAttr('طباعة يومية الكاش') + '>طباعة</button>' +
         '</div>' +
       '</div></div></div>';
     var kpis = '<div class="pp-kpis three">' +
       kpi('رصيد أول اليوم', maskMoney(c.opening), 'من حركات الخزنة قبل اليوم', '') +
-      kpi('داخل النهاردة', maskMoney(c.inSum), 'مبيعات وتحصيل وإيداع', 'green') +
-      kpi('خارج النهاردة', maskMoney(c.outSum), 'مصروفات وسحب وتحويل', 'orange') +
+      kpi('داخل النهاردة', maskMoney(c.inSum), 'مبيعات وتحصيل وإيداع وعكس مصروف', 'green') +
+      kpi('خارج النهاردة', maskMoney(c.outSum), 'مصروفات وسحب وتحويل ومرتجعات نقدية وعكس تحصيل', 'orange') +
       kpi('المتوقع في الدرج', maskMoney(c.expected), 'محسوب من الحركات المسجلة', 'gold') +
       kpi('المسجل (العدّ)', c.counted ? maskMoney(c.counted.amount) : '—', c.counted ? ('عدّه ' + esc(c.counted.by || '') + ' · ' + esc(arDT(c.counted.at))) : 'لسه ما اتعملش عدّ', c.counted ? '' : 'red') +
       kpi('الفرق', c.diff == null ? '—' : maskMoney(c.diff), c.diff == null ? 'سجّل العدّ عشان يتحسب' : (Math.abs(c.diff) < 0.5 ? 'مطابق تمامًا' : (c.diff > 0 ? 'زيادة في الدرج' : 'عجز في الدرج')), diffTone) +
       '</div>';
     var movesBody = c.moves.length ? c.moves.map(function (m) {
-      var isIn = IN_TYPES.indexOf(m.type) > -1;
+      var isIn = IN_TYPES.indexOf(m.type) > -1, isOut = OUT_TYPES.indexOf(m.type) > -1;
       return '<tr><td data-l="الوقت">' + esc(arDT(m.ts)) + '</td>' +
-        '<td data-l="النوع"><span class="tag ' + (isIn ? 'ok' : 'bad') + '">' + esc(m.type) + '</span></td>' +
+        '<td data-l="النوع"><span class="tag ' + (isIn ? 'ok' : (isOut ? 'bad' : '')) + '">' + esc(m.type) + '</span></td>' +
         '<td data-l="البيان">' + esc(m.reason || '—') + '</td>' +
-        '<td data-l="المبلغ" class="num pp-mono">' + (isIn ? '' : '− ') + maskMoney(m.amount) + '</td></tr>';
+        '<td data-l="المبلغ" class="num pp-mono">' + (isOut ? '− ' : (isIn ? '' : '؟ ')) + maskMoney(m.amount) + '</td></tr>';
     }).join('') : '<tr class="pp-empty-tr"><td colspan="4" class="pp-empty-cell">مفيش حركات نقدية على الدرج في اليوم ده.</td></tr>';
     var movesPanel = '<div class="panel" style="margin-bottom:12px"><div class="panel-head"><h2>حركات الدرج</h2>' +
       '<div class="spacer"></div><span class="chip">' + dec(c.moves.length) + ' حركة</span></div>' +
@@ -937,14 +1421,14 @@
     if (!invs.length) { toast('مفيش فواتير مفتوحة للعميل «' + p.customer.name + '»'); return; }
     var rest = restOf(p);
     var rows = invs.map(function (x, i) {
-      return '<tr><td data-l="الفاتورة">' + esc(x.no) + '</td>' +
+      return '<tr><td data-l="الفاتورة">' + esc(x.no) + (x.src === 'retail' ? ' <span class="tag">كاشير</span>' : '') + '</td>' +
         '<td data-l="الاستحقاق">' + esc(arDate(x.due || x.date)) + '</td>' +
         '<td data-l="المتبقي" class="num">' + esc(moneyTxt(x.dueAmt)) + '</td>' +
         '<td data-l="المبلغ"><input class="input" id="ppAl' + i + '" inputmode="decimal" placeholder="0" style="height:34px;text-align:center"></td></tr>';
     }).join('');
     var body = '<div class="qm-note" style="margin-bottom:10px">الباقي من الدفعة <b>' + esc(moneyTxt(rest)) + '</b> · العميل <b>' + esc(p.customer.name) + '</b></div>' +
       '<div class="pp-row" style="margin-bottom:8px"><button class="btn sm" data-ppm="fill">وزّع الباقي على الأقدم</button></div>' +
-      '<div style="max-height:44vh;overflow:auto"><table class="pp-tbl" style="font-size:0.78125rem"><thead><tr>' +
+      '<div style="max-height:44vh;overflow:auto"><table class="pp-tbl" style="font-size:12.5px"><thead><tr>' +
       '<th>الفاتورة</th><th>الاستحقاق</th><th>المتبقي</th><th>المبلغ</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     window.QUI.modal({
       title: 'توزيع يدوي للدفعة', sub: 'اكتب المبلغ اللي هيتحسب على كل فاتورة', okText: 'طبّق التوزيع',
@@ -971,7 +1455,8 @@
         if (!pairs.length) { api.msg('اكتب مبلغ على فاتورة واحدة على الأقل', true); return false; }
         var r = manualAllocate(id, pairs);
         if (!r.ok) { api.msg(r.msg, true); return false; }
-        toast('اتوزّع ' + moneyTxt(r.applied) + ' على ' + count(r.count, F_INV));
+        toast('اتوزّع ' + moneyTxt(r.applied) + ' على ' + count(r.count, F_INV) +
+          (r.warning ? ' · ' + r.warning : ''), r.warning ? 6000 : 3600);
         rerender();
         return true;
       }
@@ -979,6 +1464,8 @@
   }
 
   function reminderDialog(key) {
+    var eg = exportGate('تذكير الواتساب');
+    if (eg) { toast(eg.msg); return eg; }
     var a = aging(), row = null;
     for (var i = 0; i < a.rows.length; i++) if (a.rows[i].key === key) row = a.rows[i];
     if (!row) { toast('العميل مش موجود في قائمة المستحقات'); return; }
@@ -995,13 +1482,17 @@
       onMount: function (el) {
         var c = el.querySelector('[data-ppm="copymsg"]');
         if (c) c.onclick = function () {
+          var eg2 = exportGate('نسخ نص التذكير');
+          if (eg2) { toast(eg2.msg); return; }
           var t = (el.querySelector('#ppMsg') || {}).value || '';
           if (copyText(t)) toast('النص اتنسخ'); else toast('مقدرتش أنسخ — حدد النص بيدك');
         };
         var t2 = el.querySelector('[data-ppm="tmpl"]');
         if (t2) t2.onclick = function () { templateDialog(); };
       },
-      onOk: function (el) {
+      onOk: function (el, api) {
+        var eg3 = exportGate('تذكير الواتساب');
+        if (eg3) { if (api && api.msg) api.msg(eg3.msg, true); else toast(eg3.msg); return false; }
         var t = (el.querySelector('#ppMsg') || {}).value || '';
         if (!String(t).trim()) return false;
         var w = null;
@@ -1093,7 +1584,7 @@
     if (!host) return;
     host.innerHTML = PENDING.receipt
       ? '<div class="pp-row"><img class="pp-thumb" src="' + PENDING.receipt + '" alt="معاينة الإيصال">' +
-        '<span style="font-size:0.75rem;color:var(--muted)">الإيصال جاهز — هيتحفظ مع الدفعة</span>' +
+        '<span style="font-size:12px;color:var(--muted)">الإيصال جاهز — هيتحفظ مع الدفعة</span>' +
         '<button class="btn sm ghost" data-pp="rmreceipt">شيل الصورة</button></div>'
       : '';
   }
@@ -1109,7 +1600,7 @@
     injectCss();
     var isCash = TAB === 'cash';
     var body = TAB === 'unapplied' ? unappliedTab() : TAB === 'aging' ? agingTab() : isCash ? cashTab() : collectTab();
-    return '<div id="ppRoot">' + pageHead() + tabsBar() + (isCash ? '' : kpiStrip()) + '<div id="ppBody">' + body + '</div></div>';
+    return '<div id="ppRoot">' + pageHead() + tabsBar() + (isCash ? '' : kpiStrip() + reconcileNote()) + '<div id="ppBody">' + body + '</div></div>';
   }
   function afterRender() {
     try { if (document.getElementById('ppDay')) window.QUI.bindDate('ppDay'); } catch (e) {}
@@ -1141,6 +1632,19 @@
       var e = document.getElementById('ppF_' + f); if (e) o[f] = e.value;
     });
     if (document.getElementById('ppF_chequeDue')) o.chequeDue = window.QUI.dateValue('ppF_chequeDue') || '';
+    /* مفتاح محاولة الفورم: إعادة النقر/المحاولة بنفس المدخلات = نفس الدفعة
+       (duplicate بلا خزنة/توزيع ثانٍ، ولو التوزيع كان معلّقًا بيكمل).
+       أي تعديل في الحقول بيصفّر المفتاح من مستمع input، فدفعة جديدة
+       مشروعة بنفس الرقم بعد التعديل/الإدخال من جديد ما تتحجبش. */
+    var sig = [o.customer.name, o.customer.phone, o.amount, o.method, o.note,
+      o.ref || '', o.wallet || '', o.bank || '', o.chequeNo || '', o.card4 || '',
+      o.toCashbox ? 1 : 0, o.autoAllocate ? 1 : 0].join('|');
+    if (!PENDING.saveKey || PENDING.saveSig !== sig) {
+      PENDING.saveKey = 'paypro-ui-' + Date.now().toString(36) + '-' +
+        Math.floor(Math.random() * 1679616).toString(36);
+      PENDING.saveSig = sig;
+    }
+    o.idemKey = PENDING.saveKey;
     return o;
   }
   function doSave() {
@@ -1149,12 +1653,13 @@
     var extra = '';
     if (r.alloc) {
       extra = r.alloc.ok
-        ? ' · اتوزّع ' + moneyTxt(r.alloc.applied) + ' على ' + count(r.alloc.count, F_INV)
+        ? ' · اتوزّع ' + moneyTxt(r.alloc.applied) + ' على ' + count(r.alloc.count, F_INV) +
+          (r.alloc.warning ? ' · ' + r.alloc.warning : '')
         : ' · ' + (r.alloc.msg || '');
     }
     var left = restOf(r.payment);
-    if (left > 0.004) extra += ' · فاضل ' + moneyTxt(left) + ' غير مطبق';
-    toast('الدفعة اتسجلت' + extra, 3600);
+    if (left > 0.004 && !(r.alloc && r.alloc.change > 0.004)) extra += ' · فاضل ' + moneyTxt(left) + ' غير مطبق';
+    toast((r.duplicate ? 'دي نفس محاولة الدفعة — ما اتسجلش مبلغ تاني' : 'الدفعة اتسجلت') + extra, extra.length > 90 ? 7000 : 3600);
     PENDING.receipt = '';
     TAB = 'collect';
     rerender();
@@ -1177,9 +1682,10 @@
     if (act === 'rmreceipt') { PENDING.receipt = ''; renderReceiptPrev(); var f = document.getElementById('ppReceipt'); if (f) f.value = ''; return; }
     if (act === 'auto') {
       var r = autoAllocate(id);
-      if (!r.ok) toast(r.msg);
+      if (!r.ok) toast(r.msg, 6000);
       else toast('اتوزّع ' + moneyTxt(r.applied) + ' على ' + count(r.count, F_INV) +
-        (r.left > 0.004 ? ' · فاضل ' + moneyTxt(r.left) + ' غير مطبق' : ''), 3600);
+        (r.warning ? ' · ' + r.warning : (r.left > 0.004 ? ' · فاضل ' + moneyTxt(r.left) + ' غير مطبق' : '')),
+        r.warning ? 7000 : 3600);
       rerender(); return;
     }
     if (act === 'manual') { manualDialog(id); return; }
@@ -1203,7 +1709,11 @@
       DAY = iso; rerender(); return;
     }
     if (act === 'count') { countDialog(); return; }
-    if (act === 'print') { try { window.QUI.print(document.getElementById('ppCash')); } catch (e2) { toast('الطباعة مش متاحة'); } return; }
+    if (act === 'print') {
+      var egp = exportGate('طباعة يومية الكاش');
+      if (egp) { toast(egp.msg); return; }
+      try { window.QUI.print(document.getElementById('ppCash')); } catch (e2) { toast('الطباعة مش متاحة'); } return;
+    }
   }
   function onDocChange(e) {
     var t = e.target;
@@ -1277,6 +1787,12 @@
     }, true);
     document.addEventListener('click', onDocClick);
     document.addEventListener('change', onDocChange);
+    document.addEventListener('input', function (e) {
+      var t = e.target, root = document.getElementById('ppRoot');
+      if (t && root && root.contains(t) && /^pp/.test(t.id || '')) {
+        PENDING.saveKey = ''; PENDING.saveSig = '';
+      }
+    });
     registerNav();
     if (document.readyState !== 'loading') setTimeout(registerNav, 300);
     else document.addEventListener('DOMContentLoaded', function () { setTimeout(registerNav, 300); });
@@ -1288,16 +1804,18 @@
     go: go,
     tab: function (k) { TAB = k || TAB; return TAB; },
     add: addPayment,
-    recordCollection: recordCollection,
     auto: autoAllocate,
     manual: manualAllocate,
     unallocate: unallocate,
     remove: deletePayment,
     payments: allPayments,
+    totals: totals,
+    reconcile: reconcile,
     aging: aging,
     cashDay: cashDay,
     setCount: setCount,
     reminderText: reminderText,
+    exportGate: exportGate,
     openInvoices: openInvoices,
     template: template,
     ui: { receipt: receiptDialog, count: countDialog, remind: reminderDialog, manual: manualDialog }

@@ -1,0 +1,62 @@
+/* QARAR power-new10 — 10 ميزات جديدة. بيكمّل css__power.css (كلاسات qp-) بهوية
+   كريمي #FFF8EE / أبيض / كحلي #12233F / كورال، خط نظام عادي، لمس ≥44px، RTL.
+   التحميل: بعد css__power.css مباشرة. الكلاسات هنا n10- بس. */
+.n10-wrap{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",Tahoma,Arial,sans-serif}
+.n10-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;
+  border-radius:16px;padding:6px}
+.n10-tabs .qp-tab{flex:0 0 auto;min-height:44px;white-space:nowrap}
+.n10-card .qp-item{align-items:flex-start}
+.n10-card .qp-item .qp-btn{flex:0 0 auto}
+.n10-merge-form{grid-template-columns:1fr}
+.n10-merge-form .qp-textarea{min-height:84px}
+.n10-foot{margin:4px 2px 0;line-height:1.8}
+@media (min-width:760px){
+  .n10-merge-form{grid-template-columns:repeat(3,1fr)}
+}
+@media (max-width:680px){
+  .n10-tabs{margin-inline:-2px}
+  .n10-card .qp-item .qp-btn{flex:1 1 auto}
+}
+@media (prefers-reduced-motion:reduce){
+  .n10-wrap *{animation-duration:.001s !important;transition-duration:.001s !important}
+}
+@media print{
+  .n10-tabs{display:none !important}
+}
+
+/* Audit contrast final layer: this stylesheet loads last, so accessible
+   action colours win over earlier coral-as-text-background rules. */
+[data-theme="b"] .btn.primary,.btn.primary,.btn.gold,.sp-btn.primary,.sp-dash-card button,.qp-btn.qp-primary{
+  background:#C7431F!important;background-image:none!important;border-color:#C7431F!important;color:#fff!important;
+}
+[data-theme="b"] .btn.primary:hover,.btn.primary:hover,.btn.gold:hover,.sp-btn.primary:hover,.sp-dash-card button:hover,.qp-btn.qp-primary:hover{
+  background:#A93418!important;border-color:#A93418!important;
+}
+.sp-link{color:#A93418!important}
+.chip.gold,.tag.warn{background:#FDEEE6!important;color:#8F2D12!important;border-color:#E8B49C!important}
+
+/* Visual QA fixes from mobile screenshots: selected staff tab must not
+   become white-on-peach via the generic aria-selected rule; permission
+   chips wrap inside the card; topbar fits without horizontal clipping. */
+.st-tab[aria-selected="true"],.st-tab.st-tab-on{
+  background:#12233F!important;border-color:#12233F!important;color:#fff!important;
+}
+.st-check{max-width:100%;box-sizing:border-box}
+.st-check-txt{min-width:0;overflow-wrap:anywhere}
+.st-check-t,.st-check-d{white-space:normal;overflow-wrap:anywhere}
+@media (max-width:760px){
+  .topbar{overflow:hidden!important;gap:8px!important;padding-inline:10px!important}
+  #btnMenu{flex:0 0 44px;width:44px;height:44px}
+  #branchHost{flex:1 1 auto!important;min-width:0!important;gap:6px!important}
+  #branchHost select{flex:1 1 110px!important;min-width:0!important;max-width:150px!important}
+  #branchHost .chip{display:none!important}
+  #qLangPick{flex:0 0 112px!important;width:112px!important;max-width:112px!important;height:44px!important;font-size:13px!important;padding-inline:8px!important}
+  #branchHost select{font-size:14px!important;padding-inline:10px!important}
+  #spCoverageBadge:not(.sp-coverage-active){display:none!important}
+  .topbar>#trialChip,.topbar>#syncChip,.topbar>#pwaChip{display:none!important}
+  .topbar>#demoChip,.topbar>#offChip,.topbar>#saveChip,.topbar>#spaceChip{
+    flex:0 1 auto;max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+}
+
+.q-motion-success-sm{width:34px;height:34px;vertical-align:middle;margin-inline-end:6px}.q-motion-success-sm svg{width:20px;height:20px}

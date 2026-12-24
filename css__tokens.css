@@ -144,5 +144,5 @@ svg[stroke][width="14"],svg[stroke][width="15"]{stroke-width:2}
 #view .panel .telemetry .row{min-height:38px}
 
 /* ===== توست: تأكيد سريع بعد أي إجراء ===== */
-.qToast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#0F172A;color:#fff;padding:10px 18px;border-radius:12px;font-size:0.84375rem;z-index:99999;box-shadow:0 10px 30px rgba(0,0,0,.28);max-width:80vw;text-align:center;animation:qToastIn .18s ease-out}
+.qToast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#0F172A;color:#fff;padding:10px 18px;border-radius:12px;font-size:13.5px;z-index:99999;box-shadow:0 10px 30px rgba(0,0,0,.28);max-width:80vw;text-align:center;animation:qToastIn .18s ease-out}
 @keyframes qToastIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}

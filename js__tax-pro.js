@@ -76,6 +76,34 @@
   }
   function canSee() { try { return !window.QSec || !window.QSec.can || window.QSec.can('money'); } catch (e) { return true; } }
   function canExport() { try { return !window.QSec || !window.QSec.can || window.QSec.can('export'); } catch (e) { return true; } }
+  /* بوابة تصدير الملف الضريبي (موجة 3): مستند مالي بيروح للمحاسب/الإقرار،
+     فبيانات وهمية/تجريبية أو تالفة = قفل فعلي جوه downloadCsv نفسه، فيغطي
+     csvnow وcsvdownload وأي نداء برمجي QTaxPro.download()، وصفر Blob/تنزيل.
+     الإشارات: علم demo/corrupt على مستند QD (نفس ما QDataGate بيقراه) +
+     أصناف موسومة demo بلا علم + QTestData.active() إن توفر + بذرة
+     quickstart.demo احتياطيًا. مفيش قفل canJudge: دي فواتير فعلية مسجلة،
+     مش توصية. ولا طباعة في الملف ده أصلًا (اتفحص: لا print/clipboard/share).
+     حدّ موثق: مخزن الفواتير ما بيعرّضش علم corrupt، فإشارة التلف هي QD. */
+  function exportBlockReason(what) {
+    var d = {};
+    try { d = (window.QD && window.QD.load) ? (window.QD.load() || {}) : {}; } catch (e) { d = {}; }
+    var corrupt = !!(d && d.corrupt === true);
+    var demo = !!(d && (d.demo === true ||
+      (Array.isArray(d.items) && d.items.some(function (x) { return x && x.demo === true; }))));
+    if (!demo) {
+      try { demo = !!(window.QTestData && window.QTestData.active && window.QTestData.active()); } catch (e) {}
+    }
+    if (!demo) {
+      try {
+        var made = (window.QStore && window.QStore.kv) ? window.QStore.kv('quickstart.demo') : null;
+        demo = !!(made && Array.isArray(made.items) && made.items.length);
+      } catch (e) {}
+    }
+    var label = what || 'التصدير';
+    if (corrupt) return label + ' مقفول: بيانات المحل تالفة ومش مقروءة سليم — صلّح البيانات أو استرجع نسخة احتياطية الأول، عشان ما يطلعش ملف ضريبي ناقص أو غلط للمحاسب.';
+    if (demo) return label + ' مقفول: دي بيانات وهمية/تجريبية مش أرقام محلك الحقيقي — امسح التجريبي من الإعدادات ودخّل أرقامك الأول، عشان ما يطلعش ملف ضريبي بأرقام وهمية للمحاسب.';
+    return '';
+  }
   /* تأكيد: بالـ PIN لو المحل مفعّل PIN، وإلا تأكيد عادي */
   function confirmThen(reason, run) {
     try {
@@ -310,7 +338,7 @@
   }
 
   /* ================= CSV ================= */
-  function csvCell(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
+  function csvCell(v) { var s = String(v == null ? '' : v); if (typeof v !== 'number' && (/^[ \t\r\n]*[=+\-@]/.test(s) || /^[\t\r]/.test(s))) s = "'" + s; /* منع حقن صيغ CSV */ return '"' + s.replace(/"/g, '""') + '"'; }
   function csvOf(m) {
     var s = summary(m);
     var head = ['الفترة', 'نوع المستند', 'الرقم', 'التاريخ', 'البيان', 'قبل الضريبة', 'النسبة', 'الضريبة', 'الإجمالي'];
@@ -340,6 +368,8 @@
     return '\ufeff' + lines.join('\r\n');
   }
   function downloadCsv(m) {
+    var blocked = exportBlockReason('تصدير الملف الضريبي');
+    if (blocked) { toast(blocked); return; }
     var g = guard('export', 'تصدير ملف');
     if (!g.ok) { toast(g.msg); return; }
     var s = summary(m);
@@ -790,7 +820,7 @@
     invoices: allInvoices, invCalc: invCalc,
     addAdj: addAdj, delAdj: delAdj,
     markReturn: markReturn, unmarkReturn: unmarkReturn,
-    csv: csvOf, download: downloadCsv,
+    csv: csvOf, download: downloadCsv, exportBlockReason: exportBlockReason,
     setTab: function (t) { if (t) st.tab = t; return st.tab; },
     setMonth: function (m) { if (m) st.month = m; return st.month || monthNow(); }
   };

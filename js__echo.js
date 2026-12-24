@@ -190,7 +190,7 @@
     if (!/[0-9]/.test(clean) || !/[+\-*/%]/.test(clean)) return null;
     if (clean.replace(/\s/g, '').length < 3) return null;
     try {
-      var v = Function('"use strict";return (' + clean + ')')();
+      var v = window.QSafeMath.evaluate(clean, {});
       if (typeof v !== 'number' || !isFinite(v)) return null;
       return v;
     } catch (e) { return null; }

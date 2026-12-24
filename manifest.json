@@ -1,32 +1,39 @@
 {
-  "name": "قرار — إدارة المحل والقرارات",
-  "short_name": "قرار",
-  "description": "قرار: بيع ومخزون ومصروفات وقرارات الشهر — كل البيانات محفوظة على جهازك.",
-  "lang": "ar",
+  "background_color": "#FAF6EF",
+  "categories": [
+    "business",
+    "productivity",
+    "finance"
+  ],
+  "description": "قرار (بيتا): بيع ومخزون ومصروفات وقرارات الشهر — البيانات على جهازك، والمزامنة اختيارية (بيتا).",
   "dir": "rtl",
-  "start_url": "./?src=pwa",
-  "scope": "./",
   "display": "standalone",
-  "background_color": "#FFF1E6",
-  "theme_color": "#EA580C",
   "icons": [
     {
-      "src": "icon-192.png",
+      "purpose": "any",
       "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
+      "src": "icon-192.png",
+      "type": "image/png"
     },
     {
-      "src": "icon-512.png",
+      "purpose": "any",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
+      "src": "icon-512.png",
+      "type": "image/png"
     },
     {
-      "src": "icon-512.png",
+      "purpose": "maskable",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
+      "src": "icon-maskable-512.png",
+      "type": "image/png"
     }
-  ]
+  ],
+  "id": "./?src=pwa",
+  "lang": "ar",
+  "name": "قرار — إدارة المحل والقرارات (بيتا)",
+  "orientation": "any",
+  "scope": "./",
+  "short_name": "قرار",
+  "start_url": "./?src=pwa",
+  "theme_color": "#12233F"
 }

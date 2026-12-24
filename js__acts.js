@@ -172,14 +172,40 @@
   }
 
   /* ===== التنفيذ ===== */
-  var pending = null;
+  var pending = null, acctGen = 0;
+  /* تبديل الحساب: الأمر المستني تأكيد وتراجع آخر عملية — وهم إغلاقات على
+     كيانات الحساب اللي فات — بيتصفّروا فورًا، فلا execute ولا undoLast
+     بعد التبديل يلمسوا حساب B. صفر كتابة في مخزن الحساب الجديد هنا. */
+  try {
+    window.addEventListener('qarar:account', function () {
+      acctGen++;
+      pending = null;
+      window.__lastUndo = null;
+    });
+  } catch (e) {}
+  /* المعاينة بتتختم بجيل الحساب اللي اتعملت تحته: لو حد احتفظ بمعاينة A
+     وحطها pending بعد التبديل، التنفيذ بيترفض بدل ما يشتغل على B. */
+  function parseStamped(text) {
+    var r = parse(text);
+    if (r && r.action) r.action.__acctGen = acctGen;
+    return r;
+  }
   function execute() {
     if (!pending) return 'مفيش أمر مستني تأكيد.';
     var a = pending.action; pending = null;
+    if (a.__acctGen != null && a.__acctGen !== acctGen) {
+      return 'اتبدل الحساب — الأمر اللي كان مستني تأكيد بتاع الحساب اللي فات واتلغى، متنفذش.';
+    }
     var res = a.apply();
     log({ type: a.type, text: a.label + ' — ' + res, undo: a.undo ? { id: a.label } : null, before: a.before });
     var d = load(); if (d.items[0]) { d.items[0].undoFn = null; }
-    window.__lastUndo = a.undo || null;
+    /* التراجع نفسه محروس بالجيل: حتى لو مرجع __lastUndo اتحفظ قبل التبديل
+       واتنادى بعده، مش هيشتغل على حساب تاني. */
+    var gen = acctGen, undoFn = a.undo || null;
+    window.__lastUndo = undoFn ? function () {
+      if (gen !== acctGen) return 'اتبدل الحساب — التراجع ده بتاع الحساب اللي فات واتلغى.';
+      return undoFn();
+    } : null;
     return res;
   }
   function cancel() { pending = null; return 'تمام، مش هعمل حاجة.'; }
@@ -187,9 +213,9 @@
   function hasPending() { return !!pending; }
   function undoLast() {
     if (!window.__lastUndo) return 'مفيش حاجة أرجّعها.';
-    var r = window.__lastUndo(); window.__lastUndo = null; return r;
+    var f = window.__lastUndo; window.__lastUndo = null; return f();
   }
 
-  window.QActs = { parse: parse, setPending: setPending, hasPending: hasPending, execute: execute, cancel: cancel,
+  window.QActs = { parse: parseStamped, setPending: setPending, hasPending: hasPending, execute: execute, cancel: cancel,
     undoLast: undoLast, log: log, todayLog: todayLog, logPanel: logPanel };
 })();

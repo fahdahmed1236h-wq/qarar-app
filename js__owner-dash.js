@@ -84,7 +84,7 @@
     if (inv.length) {
       inv.forEach(function (it) {
         if (!it || it.status === 'ملغية') return;
-        var day = (window.QDay && window.QDay.local) ? window.QDay.local(it.date || it.at || '') : String(it.date || it.at || '').slice(0, 10);
+        var day = (window.QInvoices && window.QInvoices.dayOf) ? window.QInvoices.dayOf(it) : dayOf(it.date || it.at || ''); /* يوم محلي مش قصّ UTC (Origin) */
         if (!day) return;
         var c = null;
         try { c = window.QInvoices.calc(it); } catch (e) { c = null; }
@@ -149,6 +149,26 @@
     return (d && d.items) ? d.items.filter(function (x) { return x; }) : [];
   }
 
+  /* بوابة كفاية البيانات: «مفيش قرار مستعجل / المخزون مش ناقص» ما تتقالش إلا ببيانات تكفي للحكم.
+     بنمرر نفس مصدر مبيعات الشاشة (فواتير أو طلبات) صراحة — مفيش إعادة حساب ولا مصدر تاني. */
+  function gateOf(D, srcRows, cash) {
+    var input = { items: (D && D.items) || [], suppliers: (D && D.suppliers) || [],
+      salesRows: (srcRows || []).map(function (r) { return { date: r.day, total: r.sales }; }),
+      demo: !!(D && D.demo), corrupt: !!(D && D.corrupt) };
+    var cashOpt = cash && cash.known
+      ? { amount: cash.amount, known: true, confirmed: true, source: 'ledger' }
+      : { known: false };
+    try { if (window.QDataGate) return window.QDataGate.evaluate(input, { cash: cashOpt }); } catch (e) {}
+    var ok = input.items.length > 0 && input.salesRows.length > 0;
+    return { level: ok ? 'usable' : 'insufficient', canJudge: ok, canRecommend: false, missing: [],
+      headline: 'البيانات الحالية مش كفاية لحكم موثوق', detail: '',
+      nextStep: 'سجّل أصنافك بالتكلفة والسعر والكمية، وسجّل مبيعات حديثة من الكاشير.' };
+  }
+  function gateBanner(S) {
+    try { if (window.QDataGate && S.gate) return window.QDataGate.banner(S.gate); } catch (e) {}
+    return '';
+  }
+
   function cashState() {
     try {
       var cb = window.QCashbox && window.QCashbox.load ? window.QCashbox.load() : null;
@@ -173,9 +193,6 @@
     var D = null;
     try { D = window.QD.load() || {}; } catch (e) { D = {}; }
     var items = D.items || [], orders = D.orders || [], customers = D.customers || [];
-    /* نفس مصدر شاشات المخزون والعملاء — مش نسخة قديمة في المستند */
-    try { if (window.QItems && QItems.list) { var li = QItems.list() || []; if (li.length) items = li; } } catch (e) {}
-    try { if (window.QCRM && QCRM.customers) { var lc = QCRM.customers() || []; if (lc.length) customers = lc; } } catch (e) {}
     var src = salesSource(orders);
     var t = today(), y = isoAdd(t, -1), lm = sameDayLastMonth(t), mk = t.slice(0, 7);
 
@@ -260,6 +277,7 @@
       coverDays: (stockValue > 0 && cost30 > 0) ? stockValue / (cost30 / 30) : null,
       cashDays: (cash.known && avgDailyExpense > 0) ? cash.amount / avgDailyExpense : null
     };
+    S.gate = gateOf(D, src.rows, cash);
     S.decisions = decisions(S, branchRows);
     return S;
   }
@@ -386,7 +404,7 @@
         tag: 'نسخة احتياطية',
         title: b ? 'آخر نسخة احتياطية من ' + fmt(b.age) + ' يوم' : 'مفيش نسخة احتياطية على الجهاز',
         detail: b
-          ? 'الشغل محفوظ على الجهاز، وبيتوصل بالسحابة أول ما تشغّل المزامنة. عطل واحد أو مسح للمتصفح من غير مزامنة أو نسخة = الشغل يضيع.'
+          ? 'الشغل محفوظ على الجهاز، والمزامنة اختيارية (بيتا) لو فعّلتها. عطل واحد أو مسح للمتصفح من غير نسخة أو مزامنة = الشغل يضيع — اعمل نسخة.'
           : 'مفيش نسخة احتياطية ولا مزامنة شغالة. اعمل نسخة النهاردة، أو شغّل المزامنة من شاشة المزامنة.',
         money: '', cta: 'اعمل نسخة', route: 'backup'
       });
@@ -530,10 +548,17 @@
   function decisionsHtml(S) {
     var list = S.decisions || [];
     if (!list.length) {
+      if (S.gate && !S.gate.canJudge) {
+        return '<div class="panel">' +
+          '<div class="panel-head"><h2>أهم 5 حاجات محتاجة قرار</h2></div>' +
+          '<div class="odx-empty"><b>مش قادرين نقول «مفيش قرار مستعجل» لسه</b>' +
+          '<div>' + esc(S.gate.headline) + (S.gate.nextStep ? ' — ' + esc(S.gate.nextStep) : '') +
+          ' غياب التنبيه هنا معناه نقص بيانات، مش إن المحل متوازن.</div></div></div>';
+      }
       return '<div class="panel">' +
         '<div class="panel-head"><h2>أهم 5 حاجات محتاجة قرار</h2></div>' +
         '<div class="odx-empty"><b>مفيش قرار مستعجل النهاردة</b>' +
-        '<div>المخزون مش ناقص، مفيش تحصيل متأخر، والفروع ثابتة. راجع تاني بعد نص اليوم.</div></div></div>';
+        '<div>على البيانات المسجلة الكافية للحكم: مفيش نقص مخزون ظاهر ولا تحصيل متأخر ولا فرع نازل. راجع تاني بعد نص اليوم.</div></div></div>';
     }
     var rows = list.map(function (d, i) {
       return '<div class="odx-dec-row">' +
@@ -568,7 +593,7 @@
       kpiCard('نسبة الآجل', h.creditRatio == null ? '—' : P(h.creditRatio, true),
         h.creditRatio == null ? 'مفيش مبيعات الشهر ده' : 'آجل ' + M(S.month.credit) + ' من مبيعات الشهر') +
       kpiCard('دوران المخزون', h.turns == null ? '—' : (Math.round(h.turns * 100) / 100).toLocaleString('en-US') + ' مرة/شهر',
-        h.turns == null ? 'مفيش مخزون مسجل'
+        h.turns == null ? ((S.items || []).length ? 'مش محسوب — محتاج مخزون بتكلفة معروفة ومبيعات آخر 30 يوم' : 'مفيش مخزون مسجل')
           : 'المخزون يكفي ' + fmt(h.coverDays) + ' يوم بمعدل البيع · قيمته ' + M(S.stockValue)) +
       kpiCard('أيام الكاش', cashTxt + (h.cashDays == null ? '' : ' يوم'), cashDetail) +
       '</div>';
@@ -641,7 +666,7 @@
     var foot = '<div class="odx-foot">الأرقام بتتحسب من ' + esc(S.sourceLabel) +
       ' + المصروفات المسجلة + الخزنة. مفيش تقديرات مخترعة — أي رقم مش معروف بيظهر «—» مع السبب.</div>';
 
-    return '<div class="odx">' + head + kpis + table + decisionsHtml(S) + healthHtml(S) + chartHtml(S) + foot + '</div>';
+    return '<div class="odx">' + head + gateBanner(S) + kpis + table + decisionsHtml(S) + healthHtml(S) + chartHtml(S) + foot + '</div>';
   }
 
   /* ================= «ابدأ يومي» ================= */
@@ -650,14 +675,15 @@
     var due = (S.decisions || []).filter(function (d) { return d.key === 'due'; })[0];
     return [
       { id: 'shift', t: 'افتح وردية الكاشير', d: 'من غير وردية مفتوحة الدرج مالوش رقم متوقع في آخر اليوم.', route: 'cashier', cta: 'افتح الكاشير' },
-      { id: 'stock', t: 'راجع النواقص واطلب', d: lowN ? 'فيه صنف أو أكتر محتاج طلب النهاردة.' : 'المخزون مش ناقص — نظرة سريعة وبس.', route: 'stock', cta: 'افتح المخزون' },
-      { id: 'collect', t: 'حصّل من العملاء', d: due ? 'أهم تحصيل مستني: ' + due.title + '.' : 'مفيش تحصيل متأخر النهاردة.', route: 'customers', cta: 'افتح العملاء' },
+      { id: 'stock', t: 'راجع النواقص واطلب', d: lowN ? 'فيه صنف أو أكتر محتاج طلب النهاردة.' : (S.gate && S.gate.canJudge ? 'المخزون مش ناقص على البيانات المسجلة — نظرة سريعة وبس.' : 'لسه مش قادرين نحكم على النواقص — كمّل بيانات الأصناف والمبيعات وبعدين راجع.'), route: 'stock', cta: 'افتح المخزون' },
+      { id: 'collect', t: 'حصّل من العملاء', d: due ? 'أهم تحصيل مستني: ' + due.title + '.' : ((S.customers || []).length || (S.orders || []).length ? 'مفيش تحصيل متأخر ظاهر في المسجل النهاردة.' : 'مفيش عملاء أو طلبات آجلة مسجلة نحكم منها على التحصيل — سجّل الآجل أول بأول.'), route: 'customers', cta: 'افتح العملاء' },
       { id: 'expenses', t: 'سجّل مصاريف النهاردة', d: S.today.expenses > 0 ? 'مصاريف النهاردة ' + M(S.today.expenses) + ' — راجعها قبل قفل اليوم.' : 'مفيش بند مستحق النهاردة، بس سجّل أي مصروف دفعته كاش.', route: 'expenses', cta: 'افتح المصاريف' },
       { id: 'close', t: 'اقفل اليوم', d: 'قفل اليوم بيطلع الفرق في الدرج ويقفل الورديات المفتوحة.', route: 'dayclose', cta: 'افتح قفل اليوم' }
     ];
   }
 
   function startDay() {
+    var gen = acctGen; /* لو الحساب اتبدل والنافذة مفتوحة، ضغطة خطوة ما تكتبش تقدم A في B */
     var S = LAST || build();
     var prog = kv(KV, null);
     if (!prog || prog.date !== S.t) prog = { date: S.t, opened: {} };
@@ -680,6 +706,7 @@
       onMount: function (h, api) {
         h.querySelectorAll('[data-step]').forEach(function (b) {
           b.onclick = function () {
+            if (gen !== acctGen) { api.close(); return; }
             var id = b.getAttribute('data-step'), r = b.getAttribute('data-route');
             var p = kv(KV, null) || { date: S.t, opened: {} };
             if (p.date !== S.t) p = { date: S.t, opened: {} };
@@ -700,7 +727,14 @@
     try { if (window.__qarar2 && window.__qarar2.go) return window.__qarar2.go(r); } catch (e) {}
   }
 
-  var LAST = null;
+  var LAST = null, acctGen = 0;
+
+  /* تبديل الحساب: لقطة اللوحة بتاعة الحساب اللي فات تتمسح فورًا، فـ startDay
+     لو اتنادى قبل أول رسم بعد التبديل يبني من بيانات الحساب الحالي بس —
+     مش خطوات «ابدأ يومي» فيها أهم تحصيل بتاع الحساب اللي فات. صفر كتابة هنا. */
+  try {
+    window.addEventListener('qarar:account', function () { acctGen++; LAST = null; });
+  } catch (e) {}
 
   function paintChart(S) {
     var host = document.getElementById('odxChart');
@@ -753,67 +787,67 @@
     '.odx .odx-kpis-5{grid-template-columns:repeat(5,minmax(0,1fr))}',
     '.odx .odx-kpis-4{grid-template-columns:repeat(4,minmax(0,1fr))}',
     '.odx .odx-kpis .kpi{min-width:0}',
-    '.odx .odx-kpis-5 .kpi .v{font-size:1.5rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.odx .odx-kpis-4 .kpi .v{font-size:1.625rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.odx .odx-kpis .kpi .d{font-size:0.6875rem;line-height:1.7}',
+    '.odx .odx-kpis-5 .kpi .v{font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.odx .odx-kpis-4 .kpi .v{font-size:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.odx .odx-kpis .kpi .d{font-size:11px;line-height:1.7}',
     '.odx .odx-kpis .kpi .v{text-align:right}',
     '.odx .odx-kpis .kpi .d{text-align:right}',
     '.odx .odx-neg{color:var(--red)}',
     '@media (max-width:1180px){.odx .odx-kpis-5{grid-template-columns:repeat(3,minmax(0,1fr))}.odx .odx-kpis-4{grid-template-columns:repeat(2,minmax(0,1fr))}}',
-    '@media (max-width:600px){.odx .odx-kpis-5,.odx .odx-kpis-4{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.odx .odx-kpis-5 .kpi .v,.odx .odx-kpis-4 .kpi .v{font-size:1.25rem}.odx .odx-kpis-5>.kpi:last-child{grid-column:1/-1}}',
+    '@media (max-width:600px){.odx .odx-kpis-5,.odx .odx-kpis-4{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.odx .odx-kpis-5 .kpi .v,.odx .odx-kpis-4 .kpi .v{font-size:20px}.odx .odx-kpis-5>.kpi:last-child{grid-column:1/-1}}',
     '.odx .panel{margin-bottom:14px}',
     '.odx .panel:last-child{margin-bottom:0}',
-    '.odx .panel-head .chip{height:24px;font-size:0.71875rem}',
+    '.odx .panel-head .chip{height:24px;font-size:11.5px}',
     '.odx-up{color:var(--green);font-weight:700}',
     '.odx-down{color:var(--red);font-weight:700}',
-    '.odx .odx-tbl .odx-table{width:100%;border-collapse:collapse;font-size:0.78125rem}',
+    '.odx .odx-tbl .odx-table{width:100%;border-collapse:collapse;font-size:12.5px}',
     '.odx .odx-tbl .odx-table thead th{text-align:right;padding:9px 10px}',
     '.odx .odx-tbl .odx-table tbody td{padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}',
     '.odx .odx-tbl .odx-table tbody tr:last-child td{border-bottom:0}',
     '.odx .odx-tbl .odx-table tbody td:first-child{white-space:normal}',
-    '@media (min-width:601px) and (max-width:900px){.odx .odx-tbl .odx-table{font-size:0.71875rem}.odx .odx-tbl .odx-table thead th,.odx .odx-tbl .odx-table tbody td{padding:8px 6px}}',
+    '@media (min-width:601px) and (max-width:900px){.odx .odx-tbl .odx-table{font-size:11.5px}.odx .odx-tbl .odx-table thead th,.odx .odx-tbl .odx-table tbody td{padding:8px 6px}}',
     '.odx .qSearchBar,.odx .qSearchEmpty{display:none}',
     '.odx .odx-narrow{display:none}',
     '@media (max-width:600px){.odx .odx-wide{display:none}.odx .odx-narrow{display:block}}',
     '.odx .odx-cm{display:flex;flex-direction:column;gap:10px;padding:12px}',
     '.odx .odx-cm-card{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface)}',
     '.odx .odx-cm-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}',
-    '.odx .odx-cm-top span{font-size:0.78125rem;font-weight:700;color:var(--text)}',
-    '.odx .odx-cm-top b{font-size:1.0625rem;font-weight:800;white-space:nowrap}',
-    '.odx .odx-cm-row{display:flex;align-items:baseline;gap:8px;padding-top:7px;font-size:0.71875rem;color:var(--text-2)}',
-    '.odx .odx-cm-row b{font-size:0.78125rem;color:var(--text);font-weight:700;margin-right:auto;white-space:nowrap}',
-    '.odx .odx-cm-row em{font-style:normal;font-size:0.71875rem;white-space:nowrap;min-width:52px;text-align:left}',
+    '.odx .odx-cm-top span{font-size:12.5px;font-weight:700;color:var(--text)}',
+    '.odx .odx-cm-top b{font-size:17px;font-weight:800;white-space:nowrap}',
+    '.odx .odx-cm-row{display:flex;align-items:baseline;gap:8px;padding-top:7px;font-size:11.5px;color:var(--text-2)}',
+    '.odx .odx-cm-row b{font-size:12.5px;color:var(--text);font-weight:700;margin-right:auto;white-space:nowrap}',
+    '.odx .odx-cm-row em{font-style:normal;font-size:11.5px;white-space:nowrap;min-width:52px;text-align:left}',
     '.odx .odx-dec{display:flex;flex-direction:column}',
     '.odx .odx-dec-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:start;padding:13px 16px;border-top:1px solid var(--line)}',
     '.odx .odx-dec-row:first-child{border-top:0}',
-    '.odx .odx-dec-n{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-weight:800;font-size:0.78125rem;background:var(--surface-2);color:var(--text-2);border:1px solid var(--line);flex:0 0 auto}',
-    '.odx .odx-dec-t{font-weight:700;font-size:0.875rem;line-height:1.65;display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
-    '.odx .odx-dec-d{font-size:0.78125rem;color:var(--text-2);margin-top:4px;line-height:1.85}',
-    '.odx .odx-dec-m{font-size:0.75rem;color:var(--gold);margin-top:5px;font-weight:700}',
+    '.odx .odx-dec-n{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-weight:800;font-size:12.5px;background:var(--surface-2);color:var(--text-2);border:1px solid var(--line);flex:0 0 auto}',
+    '.odx .odx-dec-t{font-weight:700;font-size:14px;line-height:1.65;display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
+    '.odx .odx-dec-d{font-size:12.5px;color:var(--text-2);margin-top:4px;line-height:1.85}',
+    '.odx .odx-dec-m{font-size:12px;color:var(--gold);margin-top:5px;font-weight:700}',
     '@media (max-width:600px){.odx .odx-dec-row{grid-template-columns:26px minmax(0,1fr);padding:12px}.odx .odx-dec-row .btn{grid-column:1/-1;width:100%}}',
-    '.odx .odx-empty{padding:26px 18px;text-align:center;color:var(--text-2);font-size:0.8125rem;line-height:1.9}',
-    '.odx .odx-empty b{display:block;font-size:0.9375rem;color:var(--text);margin-bottom:6px}',
+    '.odx .odx-empty{padding:26px 18px;text-align:center;color:var(--text-2);font-size:13px;line-height:1.9}',
+    '.odx .odx-empty b{display:block;font-size:15px;color:var(--text);margin-bottom:6px}',
     '.odx .odx-chart{padding:12px 12px 0;min-width:0}',
     '.odx .odx-svg{display:block;width:100%;height:auto;overflow:visible;direction:ltr}',
     '.odx .odx-grid{stroke:var(--line);stroke-width:1;stroke-dasharray:3 5}',
-    '.odx .odx-axis{fill:var(--text-3);font-size:0.65625rem;font-family:var(--mono)}',
+    '.odx .odx-axis{fill:var(--text-3);font-size:10.5px;font-family:var(--mono)}',
     '.odx .odx-area{fill:url(#odxGrad)}',
     '.odx .odx-line{fill:none;stroke:var(--gold);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}',
     '.odx .odx-profit{fill:none;stroke:var(--secondary);stroke-width:1.7;stroke-dasharray:5 4;opacity:.95}',
     '.odx .odx-dot{fill:var(--gold);stroke:var(--panel);stroke-width:1}',
-    '.odx .odx-legend{display:flex;gap:14px;font-size:0.71875rem;color:var(--text-2);align-items:center}',
+    '.odx .odx-legend{display:flex;gap:14px;font-size:11.5px;color:var(--text-2);align-items:center}',
     '.odx .odx-legend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-left:6px;vertical-align:middle}',
     '.odx .odx-l1{background:var(--gold)}',
     '.odx .odx-l2{background:var(--secondary)}',
     '.odx .odx-chart-foot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 16px 14px;border-top:1px solid var(--line);margin-top:10px}',
-    '.odx .odx-chart-foot span{font-size:0.71875rem;color:var(--text-2)}',
-    '.odx .odx-chart-foot b{display:block;font-size:0.84375rem;color:var(--text);margin-top:3px;font-weight:700}',
+    '.odx .odx-chart-foot span{font-size:11.5px;color:var(--text-2)}',
+    '.odx .odx-chart-foot b{display:block;font-size:13.5px;color:var(--text);margin-top:3px;font-weight:700}',
     '@media (max-width:600px){.odx .odx-chart-foot{grid-template-columns:1fr;gap:8px}}',
-    '.odx .odx-foot{margin-top:12px;font-size:0.71875rem;color:var(--text-3);line-height:1.9}',
+    '.odx .odx-foot{margin-top:12px;font-size:11.5px;color:var(--text-3);line-height:1.9}',
     '.odx-steps{display:flex;flex-direction:column;gap:8px}',
     '.odx-step{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px}',
-    '.odx-step b{font-size:0.8125rem}',
-    '.odx-step span{display:block;font-size:0.71875rem;color:var(--text-2);margin-top:2px;line-height:1.7}',
+    '.odx-step b{font-size:13px}',
+    '.odx-step span{display:block;font-size:11.5px;color:var(--text-2);margin-top:2px;line-height:1.7}',
     '@media (max-width:600px){.odx-step{grid-template-columns:24px minmax(0,1fr)}.odx-step .btn{grid-column:1/-1;width:100%}}'
   ].join('\n');
 
